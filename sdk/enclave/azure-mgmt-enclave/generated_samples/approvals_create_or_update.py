@@ -45,7 +45,7 @@ def main():
                 ],
                 "createdAt": "2023-03-17T20:43:17.760Z",
                 "grandparentResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/testrg/providers/Microsoft.Mission/communities/TestMyCommunity",
-                "parentResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/TestMyRg/providers/microsoft.mission/virtualenclaves/TestMyEnclave",
+                "parentResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/TestMyRg/providers/Microsoft.Mission/virtualEnclaves/TestMyEnclave",
                 "requestMetadata": {
                     "approvalCallbackPayload": '{\n  "key1": "value1",\n  "key2": "value2"\n}',
                     "approvalCallbackRoute": "approvalCallback",
@@ -60,6 +60,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-01-preview/Approvals_CreateOrUpdate.json
+# x-ms-original-file: 2026-11-01-preview/Approvals_CreateOrUpdate.json
 if __name__ == "__main__":
     main()

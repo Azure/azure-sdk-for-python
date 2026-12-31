@@ -83,7 +83,7 @@ def main():
                         "roleDefinitionId": "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9",
                     },
                 ],
-                "dnsServers": ["azure.net"],
+                "dnsServers": ["10.0.0.4"],
                 "firewallSku": "Standard",
                 "governedServiceList": [
                     {"enforcement": "Enabled", "option": "Allow", "policyAction": "None", "serviceId": "AKS"},
@@ -153,6 +153,7 @@ def main():
                         "diagnosticSettingsName": "customName",
                     },
                 },
+                "subnetJoinPolicyMode": "Deny",
             },
             "tags": {"sampletag": "samplevalue"},
         },
@@ -160,6 +161,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-01-preview/Community_CreateOrUpdate.json
+# x-ms-original-file: 2026-11-01-preview/Community_CreateOrUpdate.json
 if __name__ == "__main__":
     main()

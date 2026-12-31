@@ -1,11 +1,30 @@
 {
-  "apiVersion": "2026-10-01-preview",
+  "apiVersion": "2026-11-01-preview",
   "apiVersions": {
-    "Microsoft.Mission": "2026-10-01-preview"
+    "Microsoft.Mission": "2026-11-01-preview"
   },
-  "commit": "e3fff2b88bcbe2bfaebff4afd066b69bc82098b8",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-11-01-preview",
+      "providerNamespace": "Microsoft.Mission",
+      "resourceTypes": [
+        "approvals",
+        "catalogServices",
+        "communities",
+        "communities/communityEndpoints",
+        "communities/dedicatedHubs",
+        "communities/transitHubs",
+        "enclaveConnections",
+        "serviceCatalogs",
+        "virtualEnclaves",
+        "virtualEnclaves/enclaveEndpoints",
+        "virtualEnclaves/workloads"
+      ]
+    }
+  ],
+  "commit": "262a4df171c9c85a3906cf822f95775b53cbb335",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/mission/resource-manager/Microsoft.Mission/Mission",
-  "emitterVersion": "0.63.12",
-  "httpClientPythonVersion": "0.40.1"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

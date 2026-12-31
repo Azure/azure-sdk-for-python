@@ -21,6 +21,8 @@ from ._operations import EnclaveConnectionOperations  # type: ignore
 from ._operations import EnclaveEndpointsOperations  # type: ignore
 from ._operations import CommunityEndpointsOperations  # type: ignore
 from ._operations import DedicatedHubOperations  # type: ignore
+from ._operations import ServiceCatalogOperations  # type: ignore
+from ._operations import CatalogServicesOperations  # type: ignore
 from ._operations import ApprovalOperations  # type: ignore
 
 from ._patch import __all__ as _patch_all
@@ -37,6 +39,8 @@ __all__ = [
     "EnclaveEndpointsOperations",
     "CommunityEndpointsOperations",
     "DedicatedHubOperations",
+    "ServiceCatalogOperations",
+    "CatalogServicesOperations",
     "ApprovalOperations",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore

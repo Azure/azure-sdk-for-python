@@ -60,8 +60,9 @@ def main():
                     "enclaveMaintenanceMode": {"approvalPolicy": "NotRequired"},
                 },
                 "bastionEnabled": True,
-                "communityResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/TestMyRg/providers/microsoft.mission/communities/TestMyCommunity",
+                "communityResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/TestMyRg/providers/Microsoft.Mission/communities/TestMyCommunity",
                 "dedicatedHubResourceId": "/subscriptions/c64f6eca-bdc5-4bc2-88d6-f8f1dc23f86c/resourceGroups/TestResourceGroup/providers/Microsoft.Mission/communities/TestMyCommunity/dedicatedHubs/TestDedicatedHub",
+                "dnsServers": ["10.1.0.4", "10.1.0.5"],
                 "enclaveDefaultSettings": {"diagnosticDestination": "Both"},
                 "enclaveRoleAssignments": [
                     {
@@ -124,6 +125,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-01-preview/VirtualEnclave_CreateOrUpdate.json
+# x-ms-original-file: 2026-11-01-preview/VirtualEnclave_CreateOrUpdate.json
 if __name__ == "__main__":
     main()

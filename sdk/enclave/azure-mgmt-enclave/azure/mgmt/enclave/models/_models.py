@@ -743,6 +743,87 @@ class Approver(_Model):  # pylint: disable=docstring-keyword-should-match-keywor
         super().__init__(*args, **kwargs)
 
 
+class CatalogServiceProperties(_Model):
+    """Properties of a service that can be added to a service catalog.
+
+    :ivar display_name: Display name of the service. Required.
+    :vartype display_name: str
+    :ivar group: Manifest group the service belongs to, e.g. common.
+    :vartype group: str
+    :ivar versions: Active versions of the service, ordered newest first. Any of these can be used
+     as services[].version. Required.
+    :vartype versions: list[str]
+    """
+
+    display_name: str = rest_field(name="displayName", visibility=["read"])
+    """Display name of the service. Required."""
+    group: Optional[str] = rest_field(visibility=["read"])
+    """Manifest group the service belongs to, e.g. common."""
+    versions: list[str] = rest_field(visibility=["read"])
+    """Active versions of the service, ordered newest first. Any of these can be used as
+     services[].version. Required."""
+
+
+class ProxyResource(Resource):
+    """Proxy Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.enclave.models.SystemData
+    """
+
+
+class CatalogServiceResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A service that can be added to a service catalog. The resource name is the service name to use
+    as services[].serviceName, e.g. keyVaultV2. Returns the services offered in this cloud; the
+    list doesn't depend on the calling subscription.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.enclave.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.enclave.models.CatalogServiceProperties
+    """
+
+    properties: Optional["_models.CatalogServiceProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.CatalogServiceProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class CheckAddressSpaceAvailabilityRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Request to the action call to check address space availability.
 
@@ -3046,6 +3127,234 @@ class RoleAssignmentItem(_Model):  # pylint: disable=docstring-keyword-should-ma
         super().__init__(*args, **kwargs)
 
 
+class ServiceCatalogItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Service Catalog Item.
+
+    :ivar service_name: Service name. Required.
+    :vartype service_name: str
+    :ivar version: Version of the service. If omitted, the newest active version is used, which
+     upgrades an installed service. To keep an installed service unchanged, specify its installed
+     version.
+    :vartype version: str
+    :ivar available_versions: Active versions of this service, newest first. Any of these can be
+     set as version. If version is not the first entry, an update is available; if version is not in
+     the list, the installed version is retired.
+    :vartype available_versions: list[str]
+    :ivar template_spec_id: Template spec resource ID.
+    :vartype template_spec_id: str
+    """
+
+    service_name: str = rest_field(name="serviceName", visibility=["read", "create", "update", "delete", "query"])
+    """Service name. Required."""
+    version: Optional[str] = rest_field(visibility=["read", "create", "update"])
+    """Version of the service. If omitted, the newest active version is used, which upgrades an
+     installed service. To keep an installed service unchanged, specify its installed version."""
+    available_versions: Optional[list[str]] = rest_field(name="availableVersions", visibility=["read"])
+    """Active versions of this service, newest first. Any of these can be set as version. If version
+     is not the first entry, an update is available; if version is not in the list, the installed
+     version is retired."""
+    template_spec_id: Optional[str] = rest_field(name="templateSpecId", visibility=["read"])
+    """Template spec resource ID."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        service_name: str,
+        version: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServiceCatalogPatchModel(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Service Catalog Patch Resource.
+
+    :ivar properties: The ServiceCatalog resource properties.
+    :vartype properties: ~azure.mgmt.enclave.models.ServiceCatalogPatchProperties
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    """
+
+    properties: Optional["_models.ServiceCatalogPatchProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The ServiceCatalog resource properties."""
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.ServiceCatalogPatchProperties"] = None,
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServiceCatalogPatchProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Service Catalog patchable Properties.
+
+    :ivar services: The complete set of services in the service catalog. When sent, the list
+     replaces the installed services as a whole: listed services are installed or updated, and
+     installed services not in the list are removed; an empty list removes all services. Each
+     serviceName (case-insensitive) may appear at most once. To keep an installed service unchanged,
+     list it with its installed version; this is accepted even if that version is no longer offered.
+     Omitting services leaves the installed services unchanged.
+    :vartype services: list[~azure.mgmt.enclave.models.ServiceCatalogItem]
+    """
+
+    services: Optional[list["_models.ServiceCatalogItem"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The complete set of services in the service catalog. When sent, the list replaces the installed
+     services as a whole: listed services are installed or updated, and installed services not in
+     the list are removed; an empty list removes all services. Each serviceName (case-insensitive)
+     may appear at most once. To keep an installed service unchanged, list it with its installed
+     version; this is accepted even if that version is no longer offered. Omitting services leaves
+     the installed services unchanged."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        services: Optional[list["_models.ServiceCatalogItem"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServiceCatalogProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Describes the properties of a Service Catalog.
+
+    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", "Accepted", "Creating", "Deleting", "NotSpecified", "Running", and
+     "Updating".
+    :vartype provisioning_state: str or ~azure.mgmt.enclave.models.ProvisioningState
+    :ivar managed_resource_group_name: Managed resource group name.
+    :vartype managed_resource_group_name: str
+    :ivar managed_on_behalf_of_configuration: Managed On Behalf Of Configuration.
+    :vartype managed_on_behalf_of_configuration:
+     ~azure.mgmt.enclave.models.ManagedOnBehalfOfConfiguration
+    :ivar services: The complete set of services in the service catalog. Each serviceName
+     (case-insensitive) may appear at most once; an empty list means an empty catalog. On create or
+     update, listed services are installed or updated, and installed services not in the list are
+     removed. To keep an installed service unchanged, list it with its installed version; this is
+     accepted even if that version is no longer offered. Required.
+    :vartype services: list[~azure.mgmt.enclave.models.ServiceCatalogItem]
+    """
+
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
+     \"Accepted\", \"Creating\", \"Deleting\", \"NotSpecified\", \"Running\", and \"Updating\"."""
+    managed_resource_group_name: Optional[str] = rest_field(name="managedResourceGroupName", visibility=["read"])
+    """Managed resource group name."""
+    managed_on_behalf_of_configuration: Optional["_models.ManagedOnBehalfOfConfiguration"] = rest_field(
+        name="managedOnBehalfOfConfiguration", visibility=["read"]
+    )
+    """Managed On Behalf Of Configuration."""
+    services: list["_models.ServiceCatalogItem"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The complete set of services in the service catalog. Each serviceName (case-insensitive) may
+     appear at most once; an empty list means an empty catalog. On create or update, listed services
+     are installed or updated, and installed services not in the list are removed. To keep an
+     installed service unchanged, list it with its installed version; this is accepted even if that
+     version is no longer offered. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        services: list["_models.ServiceCatalogItem"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServiceCatalogResource(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """ServiceCatalog Model Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.enclave.models.SystemData
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    :ivar properties: The resource-specific properties for this resource. Required.
+    :vartype properties: ~azure.mgmt.enclave.models.ServiceCatalogProperties
+    """
+
+    properties: "_models.ServiceCatalogProperties" = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        location: str,
+        properties: "_models.ServiceCatalogProperties",
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class SubnetConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Subnet Configuration.
 
@@ -3680,6 +3989,10 @@ class VirtualEnclavePatchProperties(_Model):  # pylint: disable=docstring-keywor
     :vartype address_spaces: list[~azure.mgmt.enclave.models.AddressSpaceEntry]
     :ivar subnet_configurations: Subnet configurations for the enclave network.
     :vartype subnet_configurations: list[~azure.mgmt.enclave.models.SubnetConfiguration]
+    :ivar dns_servers: Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or
+     omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves
+     the current setting unchanged.
+    :vartype dns_servers: list[str]
     :ivar enclave_default_settings: Enclave default settings.
     :vartype enclave_default_settings: ~azure.mgmt.enclave.models.EnclaveDefaultSettingsPatchModel
     :ivar maintenance_mode_configuration: Maintenance Mode configuration.
@@ -3731,6 +4044,12 @@ class VirtualEnclavePatchProperties(_Model):  # pylint: disable=docstring-keywor
         name="subnetConfigurations", visibility=["read", "create", "update", "delete", "query"]
     )
     """Subnet configurations for the enclave network."""
+    dns_servers: Optional[list[str]] = rest_field(
+        name="dnsServers", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the
+     property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current
+     setting unchanged."""
     enclave_default_settings: Optional["_models.EnclaveDefaultSettingsPatchModel"] = rest_field(
         name="enclaveDefaultSettings", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -3764,6 +4083,7 @@ class VirtualEnclavePatchProperties(_Model):  # pylint: disable=docstring-keywor
         governed_service_list: Optional[list["_models.GovernedServiceItem"]] = None,
         address_spaces: Optional[list["_models.AddressSpaceEntry"]] = None,
         subnet_configurations: Optional[list["_models.SubnetConfiguration"]] = None,
+        dns_servers: Optional[list[str]] = None,
         enclave_default_settings: Optional["_models.EnclaveDefaultSettingsPatchModel"] = None,
         maintenance_mode_configuration: Optional["_models.MaintenanceModeConfigurationPatchModel"] = None,
         dedicated_hub_resource_id: Optional[str] = None,
@@ -3827,6 +4147,10 @@ class VirtualEnclaveProperties(_Model):  # pylint: disable=docstring-keyword-sho
     :ivar allow_subnet_communication: Whether subnets within the enclave can communicate with each
      other.
     :vartype allow_subnet_communication: bool
+    :ivar dns_servers: Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or
+     omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves
+     the current setting unchanged.
+    :vartype dns_servers: list[str]
     :ivar enclave_default_settings: Enclave default settings.
     :vartype enclave_default_settings: ~azure.mgmt.enclave.models.EnclaveDefaultSettingsModel
     :ivar maintenance_mode_configuration: Maintenance Mode configuration.
@@ -3904,6 +4228,12 @@ class VirtualEnclaveProperties(_Model):  # pylint: disable=docstring-keyword-sho
         name="allowSubnetCommunication", visibility=["read", "create"]
     )
     """Whether subnets within the enclave can communicate with each other."""
+    dns_servers: Optional[list[str]] = rest_field(
+        name="dnsServers", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the
+     property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current
+     setting unchanged."""
     enclave_default_settings: Optional["_models.EnclaveDefaultSettingsModel"] = rest_field(
         name="enclaveDefaultSettings", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -3939,6 +4269,7 @@ class VirtualEnclaveProperties(_Model):  # pylint: disable=docstring-keyword-sho
         address_spaces: Optional[list["_models.AddressSpaceEntry"]] = None,
         subnet_configurations: Optional[list["_models.SubnetConfiguration"]] = None,
         allow_subnet_communication: Optional[bool] = None,
+        dns_servers: Optional[list[str]] = None,
         enclave_default_settings: Optional["_models.EnclaveDefaultSettingsModel"] = None,
         maintenance_mode_configuration: Optional["_models.MaintenanceModeConfigurationModel"] = None,
         dedicated_hub_resource_id: Optional[str] = None,

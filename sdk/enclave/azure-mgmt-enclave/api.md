@@ -3,12 +3,14 @@ namespace azure.mgmt.enclave
 
     class azure.mgmt.enclave.EnclaveMgmtClient: implements ContextManager 
         approval: ApprovalOperations
+        catalog_services: CatalogServicesOperations
         community: CommunityOperations
         community_endpoints: CommunityEndpointsOperations
         dedicated_hub: DedicatedHubOperations
         enclave_connection: EnclaveConnectionOperations
         enclave_endpoints: EnclaveEndpointsOperations
         operations: Operations
+        service_catalog: ServiceCatalogOperations
         transit_hub: TransitHubOperations
         virtual_enclave: VirtualEnclaveOperations
         workload: WorkloadOperations
@@ -40,12 +42,14 @@ namespace azure.mgmt.enclave.aio
 
     class azure.mgmt.enclave.aio.EnclaveMgmtClient: implements AsyncContextManager 
         approval: ApprovalOperations
+        catalog_services: CatalogServicesOperations
         community: CommunityOperations
         community_endpoints: CommunityEndpointsOperations
         dedicated_hub: DedicatedHubOperations
         enclave_connection: EnclaveConnectionOperations
         enclave_endpoints: EnclaveEndpointsOperations
         operations: Operations
+        service_catalog: ServiceCatalogOperations
         transit_hub: TransitHubOperations
         virtual_enclave: VirtualEnclaveOperations
         workload: WorkloadOperations
@@ -206,6 +210,27 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> AsyncItemPaged[ApprovalResource]: ...
 
 
+    class azure.mgmt.enclave.aio.operations.CatalogServicesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'catalog_service_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                catalog_service_name: str, 
+                **kwargs: Any
+            ) -> CatalogServiceResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[CatalogServiceResource]: ...
+
+
     class azure.mgmt.enclave.aio.operations.CommunityEndpointsOperations:
 
         def __init__(
@@ -332,7 +357,7 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> AsyncLROPoller[ApprovalActionResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'community_endpoint_name', 'accept']}, api_versions_list=['2026-10-01-preview'])
+        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'community_endpoint_name', 'accept']}, api_versions_list=['2026-10-01-preview', '2026-11-01-preview'])
         async def begin_sync(
                 self, 
                 resource_group_name: str, 
@@ -581,7 +606,7 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> AsyncLROPoller[DedicatedHubResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -627,7 +652,7 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> AsyncLROPoller[DedicatedHubResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -637,7 +662,7 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> DedicatedHubResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def list_by_community_resource(
                 self, 
                 resource_group_name: str, 
@@ -646,7 +671,7 @@ namespace azure.mgmt.enclave.aio.operations
             ) -> AsyncItemPaged[DedicatedHubResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def list_by_subscription(
                 self, 
                 community_name: str, 
@@ -1017,6 +1042,111 @@ namespace azure.mgmt.enclave.aio.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> AsyncItemPaged[Operation]: ...
+
+
+    class azure.mgmt.enclave.aio.operations.ServiceCatalogOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: ServiceCatalogResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: ServiceCatalogResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'service_catalog_name']}, api_versions_list=['2026-11-01-preview'])
+        async def begin_delete(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: ServiceCatalogPatchModel, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: ServiceCatalogPatchModel, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        async def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[ServiceCatalogResource]: ...
+
+        @distributed_trace_async
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'service_catalog_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        async def get(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                **kwargs: Any
+            ) -> ServiceCatalogResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[ServiceCatalogResource]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ServiceCatalogResource]: ...
 
 
     class azure.mgmt.enclave.aio.operations.TransitHubOperations:
@@ -1715,6 +1845,30 @@ namespace azure.mgmt.enclave.models
                 action_performed: Optional[Union[str, ActionPerformed]] = ..., 
                 approver_entra_id: str, 
                 last_updated_at: datetime
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.enclave.models.CatalogServiceProperties(_Model):
+        display_name: str
+        group: Optional[str]
+        versions: list[str]
+
+
+    class azure.mgmt.enclave.models.CatalogServiceResource(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[CatalogServiceProperties]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[CatalogServiceProperties] = ...
             ) -> None: ...
 
         @overload
@@ -2673,6 +2827,13 @@ namespace azure.mgmt.enclave.models
         UPDATING = "Updating"
 
 
+    class azure.mgmt.enclave.models.ProxyResource(Resource):
+        id: str
+        name: str
+        system_data: SystemData
+        type: str
+
+
     class azure.mgmt.enclave.models.RbacInheritanceMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "Disabled"
         ENABLED = "Enabled"
@@ -2756,6 +2917,93 @@ namespace azure.mgmt.enclave.models
     class azure.mgmt.enclave.models.SecurityProvider(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         AZURE_FIREWALL = "AzureFirewall"
         NONE = "None"
+
+
+    class azure.mgmt.enclave.models.ServiceCatalogItem(_Model):
+        available_versions: Optional[list[str]]
+        service_name: str
+        template_spec_id: Optional[str]
+        version: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                service_name: str, 
+                version: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.enclave.models.ServiceCatalogPatchModel(_Model):
+        properties: Optional[ServiceCatalogPatchProperties]
+        tags: Optional[dict[str, str]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[ServiceCatalogPatchProperties] = ..., 
+                tags: Optional[dict[str, str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.enclave.models.ServiceCatalogPatchProperties(_Model):
+        services: Optional[list[ServiceCatalogItem]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                services: Optional[list[ServiceCatalogItem]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.enclave.models.ServiceCatalogProperties(_Model):
+        managed_on_behalf_of_configuration: Optional[ManagedOnBehalfOfConfiguration]
+        managed_resource_group_name: Optional[str]
+        provisioning_state: Optional[Union[str, ProvisioningState]]
+        services: list[ServiceCatalogItem]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                services: list[ServiceCatalogItem]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.enclave.models.ServiceCatalogResource(TrackedResource):
+        id: str
+        location: str
+        name: str
+        properties: ServiceCatalogProperties
+        system_data: SystemData
+        tags: dict[str, str]
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                location: str, 
+                properties: ServiceCatalogProperties, 
+                tags: Optional[dict[str, str]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.enclave.models.ServiceIdentifier(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -3073,6 +3321,7 @@ namespace azure.mgmt.enclave.models
         approval_settings: Optional[VirtualEnclaveApprovalSettingsPatchProperties]
         bastion_enabled: Optional[bool]
         dedicated_hub_resource_id: Optional[str]
+        dns_servers: Optional[list[str]]
         enclave_default_settings: Optional[EnclaveDefaultSettingsPatchModel]
         enclave_role_assignments: Optional[list[RoleAssignmentItem]]
         governed_service_list: Optional[list[GovernedServiceItem]]
@@ -3091,6 +3340,7 @@ namespace azure.mgmt.enclave.models
                 approval_settings: Optional[VirtualEnclaveApprovalSettingsPatchProperties] = ..., 
                 bastion_enabled: Optional[bool] = ..., 
                 dedicated_hub_resource_id: Optional[str] = ..., 
+                dns_servers: Optional[list[str]] = ..., 
                 enclave_default_settings: Optional[EnclaveDefaultSettingsPatchModel] = ..., 
                 enclave_role_assignments: Optional[list[RoleAssignmentItem]] = ..., 
                 governed_service_list: Optional[list[GovernedServiceItem]] = ..., 
@@ -3114,6 +3364,7 @@ namespace azure.mgmt.enclave.models
         community_resource_id: str
         computed_address_spaces: Optional[list[ComputedAddressSpaceEntry]]
         dedicated_hub_resource_id: Optional[str]
+        dns_servers: Optional[list[str]]
         enclave_default_settings: Optional[EnclaveDefaultSettingsModel]
         enclave_role_assignments: Optional[list[RoleAssignmentItem]]
         governed_service_list: Optional[list[GovernedServiceItem]]
@@ -3139,6 +3390,7 @@ namespace azure.mgmt.enclave.models
                 bastion_enabled: Optional[bool] = ..., 
                 community_resource_id: str, 
                 dedicated_hub_resource_id: Optional[str] = ..., 
+                dns_servers: Optional[list[str]] = ..., 
                 enclave_default_settings: Optional[EnclaveDefaultSettingsModel] = ..., 
                 enclave_role_assignments: Optional[list[RoleAssignmentItem]] = ..., 
                 governed_service_list: Optional[list[GovernedServiceItem]] = ..., 
@@ -3355,6 +3607,27 @@ namespace azure.mgmt.enclave.operations
             ) -> ItemPaged[ApprovalResource]: ...
 
 
+    class azure.mgmt.enclave.operations.CatalogServicesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'catalog_service_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                catalog_service_name: str, 
+                **kwargs: Any
+            ) -> CatalogServiceResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> ItemPaged[CatalogServiceResource]: ...
+
+
     class azure.mgmt.enclave.operations.CommunityEndpointsOperations:
 
         def __init__(
@@ -3481,7 +3754,7 @@ namespace azure.mgmt.enclave.operations
             ) -> LROPoller[ApprovalActionResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'community_endpoint_name', 'accept']}, api_versions_list=['2026-10-01-preview'])
+        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'community_endpoint_name', 'accept']}, api_versions_list=['2026-10-01-preview', '2026-11-01-preview'])
         def begin_sync(
                 self, 
                 resource_group_name: str, 
@@ -3730,7 +4003,7 @@ namespace azure.mgmt.enclave.operations
             ) -> LROPoller[DedicatedHubResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -3776,7 +4049,7 @@ namespace azure.mgmt.enclave.operations
             ) -> LROPoller[DedicatedHubResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'dedicated_hub_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -3786,7 +4059,7 @@ namespace azure.mgmt.enclave.operations
             ) -> DedicatedHubResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def list_by_community_resource(
                 self, 
                 resource_group_name: str, 
@@ -3795,7 +4068,7 @@ namespace azure.mgmt.enclave.operations
             ) -> ItemPaged[DedicatedHubResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview'])
+        @api_version_validation(method_added_on='2025-11-01-preview', params_added_on={'2025-11-01-preview': ['api_version', 'subscription_id', 'community_name', 'accept']}, api_versions_list=['2025-11-01-preview', '2026-03-01-preview', '2026-04-01', '2026-10-01-preview', '2026-11-01-preview'])
         def list_by_subscription(
                 self, 
                 community_name: str, 
@@ -4166,6 +4439,111 @@ namespace azure.mgmt.enclave.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> ItemPaged[Operation]: ...
+
+
+    class azure.mgmt.enclave.operations.ServiceCatalogOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: ServiceCatalogResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: ServiceCatalogResource, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                resource: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'service_catalog_name']}, api_versions_list=['2026-11-01-preview'])
+        def begin_delete(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: ServiceCatalogPatchModel, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: ServiceCatalogPatchModel, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @overload
+        def begin_update(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                properties: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[ServiceCatalogResource]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'service_catalog_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def get(
+                self, 
+                resource_group_name: str, 
+                service_catalog_name: str, 
+                **kwargs: Any
+            ) -> ServiceCatalogResource: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_resource_group(
+                self, 
+                resource_group_name: str, 
+                **kwargs: Any
+            ) -> ItemPaged[ServiceCatalogResource]: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-11-01-preview', params_added_on={'2026-11-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-11-01-preview'])
+        def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ServiceCatalogResource]: ...
 
 
     class azure.mgmt.enclave.operations.TransitHubOperations:
@@ -4638,7 +5016,7 @@ namespace azure.mgmt.enclave.types
         ticketId: str
 
 
-    class azure.mgmt.enclave.types.ApprovalResource(ExtensionResource):
+    class azure.mgmt.enclave.types.ApprovalResource(ExtensionResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ApprovalProperties', module='types')
@@ -4760,7 +5138,7 @@ namespace azure.mgmt.enclave.types
         updateMode: Union[str, UpdateMode]
 
 
-    class azure.mgmt.enclave.types.CommunityEndpointResource(TrackedResource):
+    class azure.mgmt.enclave.types.CommunityEndpointResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -4832,7 +5210,7 @@ namespace azure.mgmt.enclave.types
         subnetJoinPolicyMode: Union[str, SubnetJoinPolicyMode]
 
 
-    class azure.mgmt.enclave.types.CommunityResource(TrackedResource):
+    class azure.mgmt.enclave.types.CommunityResource(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -4883,7 +5261,7 @@ namespace azure.mgmt.enclave.types
         vHubResourceId: str
 
 
-    class azure.mgmt.enclave.types.DedicatedHubResource(TrackedResource):
+    class azure.mgmt.enclave.types.DedicatedHubResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -4928,7 +5306,7 @@ namespace azure.mgmt.enclave.types
         updateMode: Union[str, UpdateMode]
 
 
-    class azure.mgmt.enclave.types.EnclaveConnectionResource(TrackedResource):
+    class azure.mgmt.enclave.types.EnclaveConnectionResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -4992,7 +5370,7 @@ namespace azure.mgmt.enclave.types
         updateMode: Union[str, UpdateMode]
 
 
-    class azure.mgmt.enclave.types.EnclaveEndpointResource(TrackedResource):
+    class azure.mgmt.enclave.types.EnclaveEndpointResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -5008,7 +5386,7 @@ namespace azure.mgmt.enclave.types
         type: str
 
 
-    class azure.mgmt.enclave.types.EnclaveResource(TrackedResource):
+    class azure.mgmt.enclave.types.EnclaveResource(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -5026,7 +5404,7 @@ namespace azure.mgmt.enclave.types
         type: str
 
 
-    class azure.mgmt.enclave.types.ExtensionResource(Resource):
+    class azure.mgmt.enclave.types.ExtensionResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -5169,6 +5547,53 @@ namespace azure.mgmt.enclave.types
         roleDefinitionId: str
 
 
+    class azure.mgmt.enclave.types.ServiceCatalogItem(TypedDict, total=False):
+        key "serviceName": Required[str]
+        key "templateSpecId": str
+        key "version": str
+        availableVersions: list[str]
+        serviceName: str
+        templateSpecId: str
+        version: str
+
+
+    class azure.mgmt.enclave.types.ServiceCatalogPatchModel(TypedDict, total=False):
+        key "properties": ForwardRef('ServiceCatalogPatchProperties', module='types')
+        properties: ServiceCatalogPatchProperties
+        tags: dict[str, str]
+
+
+    class azure.mgmt.enclave.types.ServiceCatalogPatchProperties(TypedDict, total=False):
+        services: list[ServiceCatalogItem]
+
+
+    class azure.mgmt.enclave.types.ServiceCatalogProperties(TypedDict, total=False):
+        key "managedOnBehalfOfConfiguration": ForwardRef('ManagedOnBehalfOfConfiguration', module='types')
+        key "managedResourceGroupName": str
+        key "provisioningState": Union[str, ProvisioningState]
+        key "services": Required[list[ServiceCatalogItem]]
+        managedOnBehalfOfConfiguration: ManagedOnBehalfOfConfiguration
+        managedResourceGroupName: str
+        provisioningState: Union[str, ProvisioningState]
+        services: list[ServiceCatalogItem]
+
+
+    class azure.mgmt.enclave.types.ServiceCatalogResource(TrackedResource, total=False):
+        key "id": str
+        key "location": Required[str]
+        key "name": str
+        key "properties": Required[ServiceCatalogProperties]
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        location: str
+        name: str
+        properties: ServiceCatalogProperties
+        systemData: SystemData
+        tags: dict[str, str]
+        type: str
+
+
     class azure.mgmt.enclave.types.SubnetConfiguration(TypedDict, total=False):
         key "addressPrefix": str
         key "networkPrefixSize": Required[int]
@@ -5225,7 +5650,7 @@ namespace azure.mgmt.enclave.types
         lastModifiedByType: Union[str, CreatedByType]
 
 
-    class azure.mgmt.enclave.types.TrackedResource(Resource):
+    class azure.mgmt.enclave.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -5266,7 +5691,7 @@ namespace azure.mgmt.enclave.types
         transitOption: TransitOption
 
 
-    class azure.mgmt.enclave.types.TransitHubResource(TrackedResource):
+    class azure.mgmt.enclave.types.TransitHubResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -5346,6 +5771,7 @@ namespace azure.mgmt.enclave.types
         approvalSettings: VirtualEnclaveApprovalSettingsPatchProperties
         bastionEnabled: bool
         dedicatedHubResourceId: str
+        dnsServers: list[str]
         enclaveDefaultSettings: EnclaveDefaultSettingsPatchModel
         enclaveRoleAssignments: list[RoleAssignmentItem]
         governedServiceList: list[GovernedServiceItem]
@@ -5379,6 +5805,7 @@ namespace azure.mgmt.enclave.types
         communityResourceId: str
         computedAddressSpaces: list[ComputedAddressSpaceEntry]
         dedicatedHubResourceId: str
+        dnsServers: list[str]
         enclaveDefaultSettings: EnclaveDefaultSettingsModel
         enclaveRoleAssignments: list[RoleAssignmentItem]
         governedServiceList: list[GovernedServiceItem]
@@ -5413,7 +5840,7 @@ namespace azure.mgmt.enclave.types
         resourceGroupCollection: list[str]
 
 
-    class azure.mgmt.enclave.types.WorkloadResource(TrackedResource):
+    class azure.mgmt.enclave.types.WorkloadResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
