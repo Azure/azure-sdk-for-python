@@ -437,7 +437,7 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
      seconds. If the backoff_factor is 0.1, then the retry will sleep
      for [0.0s, 0.2s, 0.4s, ...] between retries. The default value is 0.8.
     :keyword int retry_backoff_max: The maximum back off time. Default value is 120 seconds (2 minutes).
-    :keyword RetryMode retry_mode: Fixed or exponential delay between attemps, default is exponential.
+    :keyword RetryMode retry_mode: Fixed or exponential delay between attempts, default is exponential.
     :keyword int timeout: Timeout setting for the operation in seconds, default is 604800s (7 days).
 
     .. admonition:: Example:
@@ -452,11 +452,13 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
 
     def _sleep_for_retry(
         self,
+        settings: Dict[str, Any],
         response: PipelineResponse[HTTPRequestType, HTTPResponseType],
         transport: HttpTransport[HTTPRequestType, HTTPResponseType],
     ) -> bool:
         """Sleep based on the Retry-After response header value.
 
+        :param dict settings: The retry settings, including the maximum backoff.
         :param response: The PipelineResponse object.
         :type response: ~azure.core.pipeline.PipelineResponse
         :param transport: The HTTP transport type.
@@ -464,9 +466,12 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
         :return: Whether a sleep was done or not
         :rtype: bool
         """
-        retry_after = self.get_retry_after(response)
+        try:
+            retry_after = self.get_retry_after(response)
+        except ValueError:
+            return False
         if retry_after:
-            transport.sleep(retry_after)
+            transport.sleep(min(retry_after, settings["max_backoff"]))
             return True
         return False
 
@@ -506,7 +511,7 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
         :type response: ~azure.core.pipeline.PipelineResponse
         """
         if response:
-            slept = self._sleep_for_retry(response, transport)
+            slept = self._sleep_for_retry(settings, response, transport)
             if slept:
                 return
         self._sleep_backoff(settings, transport)

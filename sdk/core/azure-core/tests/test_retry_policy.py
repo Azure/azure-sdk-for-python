@@ -85,6 +85,37 @@ def test_retry_after(retry_after_input, http_request, http_response):
     assert retry_after == float(retry_after_input)
 
 
+@pytest.mark.parametrize("http_request,http_response", request_and_responses_product(HTTP_RESPONSES))
+def test_retry_after_is_capped_by_backoff_max(http_request, http_response):
+    request = http_request("GET", "http://localhost")
+    response = create_http_response(http_response, request, None)
+    response.headers["Retry-After"] = "3600"
+    pipeline_response = PipelineResponse(request, response, None)
+    retry_policy = RetryPolicy(retry_backoff_max=10)
+    transport = Mock(spec=HttpTransport)
+    settings = retry_policy.configure_retries({})
+
+    retry_policy.sleep(settings, transport, pipeline_response)
+
+    transport.sleep.assert_called_once_with(10)
+
+
+@pytest.mark.parametrize("http_request,http_response", request_and_responses_product(HTTP_RESPONSES))
+def test_malformed_retry_after_falls_back_to_exponential_backoff(http_request, http_response):
+    request = http_request("GET", "http://localhost")
+    response = create_http_response(http_response, request, None)
+    response.headers["Retry-After"] = "not-a-date"
+    pipeline_response = PipelineResponse(request, response, None)
+    retry_policy = RetryPolicy(retry_backoff_factor=1)
+    transport = Mock(spec=HttpTransport)
+    settings = retry_policy.configure_retries({})
+    settings["history"] = ["first", "second"]
+
+    retry_policy.sleep(settings, transport, pipeline_response)
+
+    transport.sleep.assert_called_once_with(2)
+
+
 @pytest.mark.parametrize(
     "retry_after_input,http_request,http_response",
     list(product(["0", "800", "1000", "1200", "0.9"], HTTP_REQUESTS, HTTP_RESPONSES)),
