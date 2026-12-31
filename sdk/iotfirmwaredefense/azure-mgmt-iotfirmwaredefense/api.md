@@ -7,6 +7,7 @@ namespace azure.mgmt.iotfirmwaredefense
         crypto_keys: CryptoKeysOperations
         cves: CvesOperations
         firmwares: FirmwaresOperations
+        latest_cves: LatestCvesOperations
         operations: Operations
         password_hashes: PasswordHashesOperations
         sbom_components: SbomComponentsOperations
@@ -46,6 +47,7 @@ namespace azure.mgmt.iotfirmwaredefense.aio
         crypto_keys: CryptoKeysOperations
         cves: CvesOperations
         firmwares: FirmwaresOperations
+        latest_cves: LatestCvesOperations
         operations: Operations
         password_hashes: PasswordHashesOperations
         sbom_components: SbomComponentsOperations
@@ -142,7 +144,7 @@ namespace azure.mgmt.iotfirmwaredefense.aio.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview'])
+        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview', '2026-10-01-preview'])
         def list_by_firmware(
                 self, 
                 resource_group_name: str, 
@@ -259,6 +261,25 @@ namespace azure.mgmt.iotfirmwaredefense.aio.operations
             ) -> Firmware: ...
 
 
+    class azure.mgmt.iotfirmwaredefense.aio.operations.LatestCvesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-10-01-preview'])
+        def list_by_firmware(
+                self, 
+                resource_group_name: str, 
+                workspace_name: str, 
+                firmware_id: str, 
+                **kwargs: Any
+            ) -> AsyncItemPaged[LatestCveResource]: ...
+
+
     class azure.mgmt.iotfirmwaredefense.aio.operations.Operations:
 
         def __init__(
@@ -344,7 +365,7 @@ namespace azure.mgmt.iotfirmwaredefense.aio.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-06-01-preview', params_added_on={'2026-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-06-01-preview'])
+        @api_version_validation(method_added_on='2026-06-01-preview', params_added_on={'2026-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-06-01-preview', '2026-10-01-preview'])
         def list_by_firmware(
                 self, 
                 resource_group_name: str, 
@@ -389,7 +410,7 @@ namespace azure.mgmt.iotfirmwaredefense.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview'])
+        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview', '2026-10-01-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -639,6 +660,13 @@ namespace azure.mgmt.iotfirmwaredefense.models
         OCSP_SIGNING = "ocspSigning"
         SERVER_AUTHENTICATION = "serverAuth"
         TIME_STAMPING = "timeStamping"
+
+
+    class azure.mgmt.iotfirmwaredefense.models.ChangeStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        MODIFIED = "Modified"
+        NEW = "New"
+        ORIGINAL = "Original"
+        REMOVED = "Removed"
 
 
     class azure.mgmt.iotfirmwaredefense.models.CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -893,6 +921,22 @@ namespace azure.mgmt.iotfirmwaredefense.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.iotfirmwaredefense.models.CveModification(_Model):
+        field_name: str
+        risk_trend: Union[str, RiskTrend]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                field_name: str, 
+                risk_trend: Union[str, RiskTrend]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.iotfirmwaredefense.models.CveResource(ProxyResource):
         id: str
         name: str
@@ -942,6 +986,7 @@ namespace azure.mgmt.iotfirmwaredefense.models
         kev: Optional[KevProperties]
         links: Optional[list[CveLink]]
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        published_date: Optional[datetime]
         severity: Optional[str]
 
         @overload
@@ -968,6 +1013,7 @@ namespace azure.mgmt.iotfirmwaredefense.models
                 epss: Optional[EpssProperties] = ..., 
                 fixed_in_versions: Optional[list[str]] = ..., 
                 kev: Optional[KevProperties] = ..., 
+                published_date: Optional[datetime] = ..., 
                 severity: Optional[str] = ...
             ) -> None: ...
 
@@ -1000,6 +1046,7 @@ namespace azure.mgmt.iotfirmwaredefense.models
 
 
     class azure.mgmt.iotfirmwaredefense.models.CveSummaryResource(SummaryResourceProperties, discriminator='CVE'):
+        cisa_kev_count: Optional[int]
         critical_cve_count: Optional[int]
         high_cve_count: Optional[int]
         low_cve_count: Optional[int]
@@ -1014,6 +1061,7 @@ namespace azure.mgmt.iotfirmwaredefense.models
         def __init__(
                 self, 
                 *, 
+                cisa_kev_count: Optional[int] = ..., 
                 critical_cve_count: Optional[int] = ..., 
                 high_cve_count: Optional[int] = ..., 
                 low_cve_count: Optional[int] = ..., 
@@ -1275,6 +1323,132 @@ namespace azure.mgmt.iotfirmwaredefense.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.iotfirmwaredefense.models.LatestCveResource(ProxyResource):
+        id: str
+        name: str
+        properties: Optional[LatestCveResult]
+        system_data: SystemData
+        type: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[LatestCveResult] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.iotfirmwaredefense.models.LatestCveResult(_Model):
+        change_status: Optional[Union[str, ChangeStatus]]
+        component: Optional[CveComponent]
+        component_id: Optional[str]
+        component_name: Optional[str]
+        component_version: Optional[str]
+        cve_id: Optional[str]
+        cve_name: Optional[str]
+        cvss_score: Optional[str]
+        cvss_scores: Optional[list[CvssScore]]
+        cvss_v2_score: Optional[str]
+        cvss_v3_score: Optional[str]
+        cvss_version: Optional[str]
+        cwes: Optional[list[CweProperties]]
+        description: Optional[str]
+        effective_cvss_score: Optional[float]
+        effective_cvss_version: Optional[int]
+        effective_exploit_maturity: Optional[Union[str, ExploitMaturityLevel]]
+        effective_vector_string: Optional[str]
+        epss: Optional[EpssProperties]
+        fixed_in_versions: Optional[list[str]]
+        kev: Optional[KevProperties]
+        links: Optional[list[CveLink]]
+        modifications: Optional[list[CveModification]]
+        provisioning_state: Optional[Union[str, ProvisioningState]]
+        published_date: Optional[datetime]
+        severity: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                change_status: Optional[Union[str, ChangeStatus]] = ..., 
+                component: Optional[CveComponent] = ..., 
+                component_id: Optional[str] = ..., 
+                component_name: Optional[str] = ..., 
+                component_version: Optional[str] = ..., 
+                cve_id: Optional[str] = ..., 
+                cve_name: Optional[str] = ..., 
+                cvss_score: Optional[str] = ..., 
+                cvss_scores: Optional[list[CvssScore]] = ..., 
+                cvss_v2_score: Optional[str] = ..., 
+                cvss_v3_score: Optional[str] = ..., 
+                cvss_version: Optional[str] = ..., 
+                cwes: Optional[list[CweProperties]] = ..., 
+                description: Optional[str] = ..., 
+                effective_cvss_score: Optional[float] = ..., 
+                effective_cvss_version: Optional[int] = ..., 
+                effective_exploit_maturity: Optional[Union[str, ExploitMaturityLevel]] = ..., 
+                effective_vector_string: Optional[str] = ..., 
+                epss: Optional[EpssProperties] = ..., 
+                fixed_in_versions: Optional[list[str]] = ..., 
+                kev: Optional[KevProperties] = ..., 
+                modifications: Optional[list[CveModification]] = ..., 
+                published_date: Optional[datetime] = ..., 
+                severity: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.iotfirmwaredefense.models.LatestCveSummaryResource(SummaryResourceProperties, discriminator='LatestCve'):
+        cisa_kev_count: Optional[int]
+        critical_cve_count: Optional[int]
+        diff_cisa_kev_count: Optional[int]
+        diff_critical_cve_count: Optional[int]
+        diff_high_cve_count: Optional[int]
+        diff_low_cve_count: Optional[int]
+        diff_medium_cve_count: Optional[int]
+        diff_unknown_cve_count: Optional[int]
+        high_cve_count: Optional[int]
+        last_cve_database_update: Optional[datetime]
+        low_cve_count: Optional[int]
+        medium_cve_count: Optional[int]
+        provisioning_state: Union[str, ProvisioningState]
+        rescan_status: Optional[Union[str, RescanStatus]]
+        schema_version: Optional[str]
+        summary_type: Literal[SummaryType.LATEST_CVE]
+        total_cve_count: Optional[int]
+        unknown_cve_count: Optional[int]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                cisa_kev_count: Optional[int] = ..., 
+                critical_cve_count: Optional[int] = ..., 
+                diff_cisa_kev_count: Optional[int] = ..., 
+                diff_critical_cve_count: Optional[int] = ..., 
+                diff_high_cve_count: Optional[int] = ..., 
+                diff_low_cve_count: Optional[int] = ..., 
+                diff_medium_cve_count: Optional[int] = ..., 
+                diff_unknown_cve_count: Optional[int] = ..., 
+                high_cve_count: Optional[int] = ..., 
+                last_cve_database_update: Optional[datetime] = ..., 
+                low_cve_count: Optional[int] = ..., 
+                medium_cve_count: Optional[int] = ..., 
+                rescan_status: Optional[Union[str, RescanStatus]] = ..., 
+                schema_version: Optional[str] = ..., 
+                total_cve_count: Optional[int] = ..., 
+                unknown_cve_count: Optional[int] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.iotfirmwaredefense.models.Operation(_Model):
         action_type: Optional[Union[str, ActionType]]
         display: Optional[OperationDisplay]
@@ -1412,11 +1586,25 @@ namespace azure.mgmt.iotfirmwaredefense.models
         UNKNOWN = "Unknown"
 
 
+    class azure.mgmt.iotfirmwaredefense.models.RescanStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        COMPLETE = "Complete"
+        ERROR = "Error"
+        IN_PROGRESS = "InProgress"
+        NOT_AVAILABLE = "NotAvailable"
+        STALE = "Stale"
+
+
     class azure.mgmt.iotfirmwaredefense.models.Resource(_Model):
         id: Optional[str]
         name: Optional[str]
         system_data: Optional[SystemData]
         type: Optional[str]
+
+
+    class azure.mgmt.iotfirmwaredefense.models.RiskTrend(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DECREASED = "Decreased"
+        INCREASED = "Increased"
+        UNKNOWN = "Unknown"
 
 
     class azure.mgmt.iotfirmwaredefense.models.SbomComponent(_Model):
@@ -1577,6 +1765,7 @@ namespace azure.mgmt.iotfirmwaredefense.models
         CRYPTO_KEY = "CryptoKey"
         CVE = "CVE"
         FIRMWARE = "Firmware"
+        LATEST_CVE = "LatestCve"
         PASSWORD_HASH = "PasswordHash"
         SBOM = "SBOM"
         UNSAFE_FUNCTION_CALLS = "UnsafeFunctionCalls"
@@ -1842,7 +2031,7 @@ namespace azure.mgmt.iotfirmwaredefense.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview'])
+        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview', '2026-10-01-preview'])
         def list_by_firmware(
                 self, 
                 resource_group_name: str, 
@@ -1959,6 +2148,25 @@ namespace azure.mgmt.iotfirmwaredefense.operations
             ) -> Firmware: ...
 
 
+    class azure.mgmt.iotfirmwaredefense.operations.LatestCvesOperations:
+
+        def __init__(
+                self, 
+                *args, 
+                **kwargs
+            ) -> None: ...
+
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-10-01-preview', params_added_on={'2026-10-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-10-01-preview'])
+        def list_by_firmware(
+                self, 
+                resource_group_name: str, 
+                workspace_name: str, 
+                firmware_id: str, 
+                **kwargs: Any
+            ) -> ItemPaged[LatestCveResource]: ...
+
+
     class azure.mgmt.iotfirmwaredefense.operations.Operations:
 
         def __init__(
@@ -2044,7 +2252,7 @@ namespace azure.mgmt.iotfirmwaredefense.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-06-01-preview', params_added_on={'2026-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-06-01-preview'])
+        @api_version_validation(method_added_on='2026-06-01-preview', params_added_on={'2026-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name', 'firmware_id', 'accept']}, api_versions_list=['2026-06-01-preview', '2026-10-01-preview'])
         def list_by_firmware(
                 self, 
                 resource_group_name: str, 
@@ -2089,7 +2297,7 @@ namespace azure.mgmt.iotfirmwaredefense.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview'])
+        @api_version_validation(method_added_on='2025-08-02', params_added_on={'2025-08-02': ['api_version', 'subscription_id', 'resource_group_name', 'workspace_name']}, api_versions_list=['2025-08-02', '2025-12-01-preview', '2026-06-01-preview', '2026-10-01-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2217,7 +2425,7 @@ namespace azure.mgmt.iotfirmwaredefense.operations
 
 namespace azure.mgmt.iotfirmwaredefense.types
 
-    class azure.mgmt.iotfirmwaredefense.types.Firmware(ProxyResource):
+    class azure.mgmt.iotfirmwaredefense.types.Firmware(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('FirmwareProperties', module='types')
@@ -2260,7 +2468,7 @@ namespace azure.mgmt.iotfirmwaredefense.types
         firmwareId: str
 
 
-    class azure.mgmt.iotfirmwaredefense.types.ProxyResource(Resource):
+    class azure.mgmt.iotfirmwaredefense.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -2317,7 +2525,7 @@ namespace azure.mgmt.iotfirmwaredefense.types
         lastModifiedByType: Union[str, CreatedByType]
 
 
-    class azure.mgmt.iotfirmwaredefense.types.TrackedResource(Resource):
+    class azure.mgmt.iotfirmwaredefense.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -2331,7 +2539,7 @@ namespace azure.mgmt.iotfirmwaredefense.types
         type: str
 
 
-    class azure.mgmt.iotfirmwaredefense.types.Workspace(TrackedResource):
+    class azure.mgmt.iotfirmwaredefense.types.Workspace(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str

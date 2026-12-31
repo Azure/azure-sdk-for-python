@@ -275,11 +275,12 @@ class SummaryResourceProperties(_Model):  # pylint: disable=docstring-keyword-sh
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
     BinaryHardeningSummaryResource, CveSummaryResource, CveSummary,
     CryptoCertificateSummaryResource, CryptoKeySummaryResource, FirmwareSummary,
-    PasswordHashSummaryResource, SbomSummaryResource, UnsafeFunctionCallsSummaryResource
+    LatestCveSummaryResource, PasswordHashSummaryResource, SbomSummaryResource,
+    UnsafeFunctionCallsSummaryResource
 
     :ivar summary_type: The type of summary. Required. Known values are: "Firmware",
      "CommonVulnerabilitiesAndExposures", "BinaryHardening", "CryptoCertificate", "CryptoKey",
-     "CVE", "SBOM", "PasswordHash", and "UnsafeFunctionCalls".
+     "CVE", "SBOM", "PasswordHash", "UnsafeFunctionCalls", and "LatestCve".
     :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
      "Failed", "Canceled", "Pending", "Extracting", and "Analyzing".
@@ -292,7 +293,7 @@ class SummaryResourceProperties(_Model):  # pylint: disable=docstring-keyword-sh
     )
     """The type of summary. Required. Known values are: \"Firmware\",
      \"CommonVulnerabilitiesAndExposures\", \"BinaryHardening\", \"CryptoCertificate\",
-     \"CryptoKey\", \"CVE\", \"SBOM\", \"PasswordHash\", and \"UnsafeFunctionCalls\"."""
+     \"CryptoKey\", \"CVE\", \"SBOM\", \"PasswordHash\", \"UnsafeFunctionCalls\", and \"LatestCve\"."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -342,7 +343,7 @@ class BinaryHardeningSummaryResource(
     :vartype stripped_binary_count: int
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the binary hardening analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.BINARY_HARDENING
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_files: Optional[int] = rest_field(
@@ -725,7 +726,7 @@ class CryptoCertificateSummaryResource(
     :vartype short_key_size_count: int
     :ivar summary_type: Describes the type of summary. Required. The summary contains information
      about the cryptographic certificate analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.CRYPTO_CERTIFICATE
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_certificate_count: Optional[int] = rest_field(
@@ -960,7 +961,7 @@ class CryptoKeySummaryResource(
     :vartype short_key_size_count: int
     :ivar summary_type: Describes the type of summary. Required. The summary contains information
      about the cryptographic key analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.CRYPTO_KEY
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_key_count: Optional[int] = rest_field(
@@ -1083,6 +1084,43 @@ class CveLink(_Model):  # pylint: disable=docstring-keyword-should-match-keyword
         super().__init__(*args, **kwargs)
 
 
+class CveModification(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Describes a single field that changed value between this rescan and the prior CVE analysis.
+
+    :ivar field_name: The name of the field that changed. Always the swagger field name. Required.
+    :vartype field_name: str
+    :ivar risk_trend: The risk trend resulting from the change to this field. Required. Known
+     values are: "Increased", "Decreased", and "Unknown".
+    :vartype risk_trend: str or ~azure.mgmt.iotfirmwaredefense.models.RiskTrend
+    """
+
+    field_name: str = rest_field(name="fieldName", visibility=["read", "create", "update", "delete", "query"])
+    """The name of the field that changed. Always the swagger field name. Required."""
+    risk_trend: Union[str, "_models.RiskTrend"] = rest_field(
+        name="riskTrend", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The risk trend resulting from the change to this field. Required. Known values are:
+     \"Increased\", \"Decreased\", and \"Unknown\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        field_name: str,
+        risk_trend: Union[str, "_models.RiskTrend"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class CveResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The object representing a firmware analysis CVE result resource.
 
@@ -1127,6 +1165,7 @@ class CveResource(ProxyResource):  # pylint: disable=docstring-keyword-should-ma
         "cwes",
         "kev",
         "fixed_in_versions",
+        "published_date",
         "provisioning_state",
     ]
 
@@ -1218,6 +1257,8 @@ class CveResult(_Model):  # pylint: disable=docstring-keyword-should-match-keywo
     :vartype kev: ~azure.mgmt.iotfirmwaredefense.models.KevProperties
     :ivar fixed_in_versions: The component versions in which this weakness was fixed, if any.
     :vartype fixed_in_versions: list[str]
+    :ivar published_date: The date the CVE was published.
+    :vartype published_date: ~datetime.datetime
     :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
      "Failed", "Canceled", "Pending", "Extracting", and "Analyzing".
     :vartype provisioning_state: str or ~azure.mgmt.iotfirmwaredefense.models.ProvisioningState
@@ -1295,6 +1336,10 @@ class CveResult(_Model):  # pylint: disable=docstring-keyword-should-match-keywo
         name="fixedInVersions", visibility=["read", "create", "update", "delete", "query"]
     )
     """The component versions in which this weakness was fixed, if any."""
+    published_date: Optional[datetime.datetime] = rest_field(
+        name="publishedDate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """The date the CVE was published."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -1326,6 +1371,7 @@ class CveResult(_Model):  # pylint: disable=docstring-keyword-should-match-keywo
         cwes: Optional[list["_models.CweProperties"]] = None,
         kev: Optional["_models.KevProperties"] = None,
         fixed_in_versions: Optional[list[str]] = None,
+        published_date: Optional[datetime.datetime] = None,
     ) -> None: ...
 
     @overload
@@ -1359,8 +1405,7 @@ class CveSummary(
     :vartype unknown_cve_count: int
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the CVE (Common Vulnerabilities and Exposures) analysis results (deprecated).
-    :vartype summary_type: str or
-     ~azure.mgmt.iotfirmwaredefense.models.COMMON_VULNERABILITIES_AND_EXPOSURES
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     critical_cve_count: Optional[int] = rest_field(
@@ -1432,9 +1477,12 @@ class CveSummaryResource(
     :vartype unknown_cve_count: int
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the CVE analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.CVE
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     :ivar schema_version: Schema version of the CVE data for this firmware.
     :vartype schema_version: str
+    :ivar cisa_kev_count: Total number of CVEs found in the CISA KEV (Known Exploited
+     Vulnerabilities) catalog.
+    :vartype cisa_kev_count: int
     """
 
     total_cve_count: Optional[int] = rest_field(
@@ -1468,6 +1516,10 @@ class CveSummaryResource(
         name="schemaVersion", visibility=["read", "create", "update", "delete", "query"]
     )
     """Schema version of the CVE data for this firmware."""
+    cisa_kev_count: Optional[int] = rest_field(
+        name="cisaKevCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Total number of CVEs found in the CISA KEV (Known Exploited Vulnerabilities) catalog."""
 
     @overload
     def __init__(
@@ -1480,6 +1532,7 @@ class CveSummaryResource(
         low_cve_count: Optional[int] = None,
         unknown_cve_count: Optional[int] = None,
         schema_version: Optional[str] = None,
+        cisa_kev_count: Optional[int] = None,
     ) -> None: ...
 
     @overload
@@ -1860,7 +1913,7 @@ class FirmwareSummary(
     :vartype root_file_systems: int
     :ivar summary_type: Describes the type of summary. Required. The summary contains information
      about the submitted firmware.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.FIRMWARE
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     extracted_size: Optional[int] = rest_field(
@@ -2093,6 +2146,402 @@ class KevProperties(_Model):  # pylint: disable=docstring-keyword-should-match-k
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class LatestCveResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The object representing a firmware analysis CVE rescan result resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.iotfirmwaredefense.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.iotfirmwaredefense.models.LatestCveResult
+    """
+
+    properties: Optional["_models.LatestCveResult"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.LatestCveResult"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LatestCveResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Details of a CVE rescan result, including how it changed relative to the prior CVE analysis.
+
+    :ivar cve_id: ID of the CVE result.
+    :vartype cve_id: str
+    :ivar component_id: ID of the affected SBOM component.
+    :vartype component_id: str
+    :ivar component_name: Name of the affected SBOM component.
+    :vartype component_name: str
+    :ivar component_version: Version of the affected SBOM component.
+    :vartype component_version: str
+    :ivar severity: Severity of the CVE.
+    :vartype severity: str
+    :ivar cve_name: Name of the CVE.
+    :vartype cve_name: str
+    :ivar component: Legacy property for what is now componentName.
+    :vartype component: ~azure.mgmt.iotfirmwaredefense.models.CveComponent
+    :ivar cvss_score: Legacy property for the effective CVE score (deprecated).
+    :vartype cvss_score: str
+    :ivar cvss_v2_score: Legacy property for the CVE CVSS version 2 score, if one existed.
+     (deprecated).
+    :vartype cvss_v2_score: str
+    :ivar cvss_v3_score: Legacy property for the CVE CVSS version 3 score, if one existed.
+     (deprecated).
+    :vartype cvss_v3_score: str
+    :ivar cvss_version: Legacy property for the what CVSS version score was stored in the cvssScore
+     property (deprecated).
+    :vartype cvss_version: str
+    :ivar effective_cvss_score: The most recent CVSS score of the CVE.
+    :vartype effective_cvss_score: float
+    :ivar effective_cvss_version: The version of the effectiveCvssScore property.
+    :vartype effective_cvss_version: int
+    :ivar effective_vector_string: The CVSS vector string for the effectiveCvssVersion.
+    :vartype effective_vector_string: str
+    :ivar effective_exploit_maturity: The CVSS exploit maturity value for the effectiveCvssVersion.
+     Known values are: "NOT_DEFINED", "ATTACKED", "PROOF_OF_CONCEPT", and "UNREPORTED".
+    :vartype effective_exploit_maturity: str or
+     ~azure.mgmt.iotfirmwaredefense.models.ExploitMaturityLevel
+    :ivar cvss_scores: All known CVSS scores for the CVE.
+    :vartype cvss_scores: list[~azure.mgmt.iotfirmwaredefense.models.CvssScore]
+    :ivar links: The list of reference links for the CVE.
+    :vartype links: list[~azure.mgmt.iotfirmwaredefense.models.CveLink]
+    :ivar description: The CVE description.
+    :vartype description: str
+    :ivar epss: EPSS (Exploit Prediction Scoring System) information related to this CVE.
+    :vartype epss: ~azure.mgmt.iotfirmwaredefense.models.EpssProperties
+    :ivar cwes: CWE (Common Weakness Enumeration) information related to this CVE.
+    :vartype cwes: list[~azure.mgmt.iotfirmwaredefense.models.CweProperties]
+    :ivar kev: KEV (Known Exploited Vulnerabilities) information related to this CVE.
+    :vartype kev: ~azure.mgmt.iotfirmwaredefense.models.KevProperties
+    :ivar fixed_in_versions: The component versions in which this weakness was fixed, if any.
+    :vartype fixed_in_versions: list[str]
+    :ivar published_date: The date the CVE was published.
+    :vartype published_date: ~datetime.datetime
+    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", "Pending", "Extracting", and "Analyzing".
+    :vartype provisioning_state: str or ~azure.mgmt.iotfirmwaredefense.models.ProvisioningState
+    :ivar change_status: Describes how this CVE changed relative to the prior CVE analysis. Known
+     values are: "New", "Original", "Modified", and "Removed".
+    :vartype change_status: str or ~azure.mgmt.iotfirmwaredefense.models.ChangeStatus
+    :ivar modifications: The fields that changed relative to the prior CVE analysis.
+    :vartype modifications: list[~azure.mgmt.iotfirmwaredefense.models.CveModification]
+    """
+
+    cve_id: Optional[str] = rest_field(name="cveId", visibility=["read", "create", "update", "delete", "query"])
+    """ID of the CVE result."""
+    component_id: Optional[str] = rest_field(
+        name="componentId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """ID of the affected SBOM component."""
+    component_name: Optional[str] = rest_field(
+        name="componentName", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Name of the affected SBOM component."""
+    component_version: Optional[str] = rest_field(
+        name="componentVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Version of the affected SBOM component."""
+    severity: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Severity of the CVE."""
+    cve_name: Optional[str] = rest_field(name="cveName", visibility=["read", "create", "update", "delete", "query"])
+    """Name of the CVE."""
+    component: Optional["_models.CveComponent"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Legacy property for what is now componentName."""
+    cvss_score: Optional[str] = rest_field(name="cvssScore", visibility=["read", "create", "update", "delete", "query"])
+    """Legacy property for the effective CVE score (deprecated)."""
+    cvss_v2_score: Optional[str] = rest_field(
+        name="cvssV2Score", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Legacy property for the CVE CVSS version 2 score, if one existed. (deprecated)."""
+    cvss_v3_score: Optional[str] = rest_field(
+        name="cvssV3Score", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Legacy property for the CVE CVSS version 3 score, if one existed. (deprecated)."""
+    cvss_version: Optional[str] = rest_field(
+        name="cvssVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Legacy property for the what CVSS version score was stored in the cvssScore property
+     (deprecated)."""
+    effective_cvss_score: Optional[float] = rest_field(
+        name="effectiveCvssScore", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The most recent CVSS score of the CVE."""
+    effective_cvss_version: Optional[int] = rest_field(
+        name="effectiveCvssVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The version of the effectiveCvssScore property."""
+    effective_vector_string: Optional[str] = rest_field(
+        name="effectiveVectorString", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The CVSS vector string for the effectiveCvssVersion."""
+    effective_exploit_maturity: Optional[Union[str, "_models.ExploitMaturityLevel"]] = rest_field(
+        name="effectiveExploitMaturity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The CVSS exploit maturity value for the effectiveCvssVersion. Known values are:
+     \"NOT_DEFINED\", \"ATTACKED\", \"PROOF_OF_CONCEPT\", and \"UNREPORTED\"."""
+    cvss_scores: Optional[list["_models.CvssScore"]] = rest_field(
+        name="cvssScores", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """All known CVSS scores for the CVE."""
+    links: Optional[list["_models.CveLink"]] = rest_field(visibility=["read"])
+    """The list of reference links for the CVE."""
+    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The CVE description."""
+    epss: Optional["_models.EpssProperties"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """EPSS (Exploit Prediction Scoring System) information related to this CVE."""
+    cwes: Optional[list["_models.CweProperties"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """CWE (Common Weakness Enumeration) information related to this CVE."""
+    kev: Optional["_models.KevProperties"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """KEV (Known Exploited Vulnerabilities) information related to this CVE."""
+    fixed_in_versions: Optional[list[str]] = rest_field(
+        name="fixedInVersions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The component versions in which this weakness was fixed, if any."""
+    published_date: Optional[datetime.datetime] = rest_field(
+        name="publishedDate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """The date the CVE was published."""
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
+     \"Pending\", \"Extracting\", and \"Analyzing\"."""
+    change_status: Optional[Union[str, "_models.ChangeStatus"]] = rest_field(
+        name="changeStatus", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Describes how this CVE changed relative to the prior CVE analysis. Known values are: \"New\",
+     \"Original\", \"Modified\", and \"Removed\"."""
+    modifications: Optional[list["_models.CveModification"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The fields that changed relative to the prior CVE analysis."""
+
+    @overload
+    def __init__(  # pylint: disable=too-many-locals
+        self,
+        *,
+        cve_id: Optional[str] = None,
+        component_id: Optional[str] = None,
+        component_name: Optional[str] = None,
+        component_version: Optional[str] = None,
+        severity: Optional[str] = None,
+        cve_name: Optional[str] = None,
+        component: Optional["_models.CveComponent"] = None,
+        cvss_score: Optional[str] = None,
+        cvss_v2_score: Optional[str] = None,
+        cvss_v3_score: Optional[str] = None,
+        cvss_version: Optional[str] = None,
+        effective_cvss_score: Optional[float] = None,
+        effective_cvss_version: Optional[int] = None,
+        effective_vector_string: Optional[str] = None,
+        effective_exploit_maturity: Optional[Union[str, "_models.ExploitMaturityLevel"]] = None,
+        cvss_scores: Optional[list["_models.CvssScore"]] = None,
+        description: Optional[str] = None,
+        epss: Optional["_models.EpssProperties"] = None,
+        cwes: Optional[list["_models.CweProperties"]] = None,
+        kev: Optional["_models.KevProperties"] = None,
+        fixed_in_versions: Optional[list[str]] = None,
+        published_date: Optional[datetime.datetime] = None,
+        change_status: Optional[Union[str, "_models.ChangeStatus"]] = None,
+        modifications: Optional[list["_models.CveModification"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LatestCveSummaryResource(
+    SummaryResourceProperties, discriminator="LatestCve"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties for a CVE rescan analysis summary, describing the difference between this rescan and
+    the prior CVE analysis.
+
+    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", "Pending", "Extracting", and "Analyzing".
+    :vartype provisioning_state: str or ~azure.mgmt.iotfirmwaredefense.models.ProvisioningState
+    :ivar total_cve_count: Total number of CVEs found.
+    :vartype total_cve_count: int
+    :ivar critical_cve_count: The total number of critical severity CVEs detected.
+    :vartype critical_cve_count: int
+    :ivar high_cve_count: The total number of high severity CVEs detected.
+    :vartype high_cve_count: int
+    :ivar medium_cve_count: The total number of medium severity CVEs detected.
+    :vartype medium_cve_count: int
+    :ivar low_cve_count: The total number of low severity CVEs detected.
+    :vartype low_cve_count: int
+    :ivar unknown_cve_count: The total number of unknown severity CVEs detected.
+    :vartype unknown_cve_count: int
+    :ivar cisa_kev_count: Total number of CVEs found in the CISA KEV (Known Exploited
+     Vulnerabilities) catalog.
+    :vartype cisa_kev_count: int
+    :ivar schema_version: Schema version of the CVE data for this firmware.
+    :vartype schema_version: str
+    :ivar rescan_status: The status of the CVE rescan. Known values are: "NotAvailable", "Stale",
+     "InProgress", "Complete", and "Error".
+    :vartype rescan_status: str or ~azure.mgmt.iotfirmwaredefense.models.RescanStatus
+    :ivar diff_critical_cve_count: The change in the number of critical severity CVEs detected
+     since the prior CVE analysis.
+    :vartype diff_critical_cve_count: int
+    :ivar diff_high_cve_count: The change in the number of high severity CVEs detected since the
+     prior CVE analysis.
+    :vartype diff_high_cve_count: int
+    :ivar diff_medium_cve_count: The change in the number of medium severity CVEs detected since
+     the prior CVE analysis.
+    :vartype diff_medium_cve_count: int
+    :ivar diff_low_cve_count: The change in the number of low severity CVEs detected since the
+     prior CVE analysis.
+    :vartype diff_low_cve_count: int
+    :ivar diff_unknown_cve_count: The change in the number of unknown severity CVEs detected since
+     the prior CVE analysis.
+    :vartype diff_unknown_cve_count: int
+    :ivar diff_cisa_kev_count: The change in the number of CVEs found in the CISA KEV (Known
+     Exploited Vulnerabilities) catalog since the prior CVE analysis.
+    :vartype diff_cisa_kev_count: int
+    :ivar last_cve_database_update: The timestamp of the last update to the CVE database used for
+     this rescan.
+    :vartype last_cve_database_update: ~datetime.datetime
+    :ivar summary_type: Describes the type of summary object. Required. The summary contains
+     information about the latest CVE rescan analysis results.
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
+    """
+
+    total_cve_count: Optional[int] = rest_field(
+        name="totalCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Total number of CVEs found."""
+    critical_cve_count: Optional[int] = rest_field(
+        name="criticalCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The total number of critical severity CVEs detected."""
+    high_cve_count: Optional[int] = rest_field(
+        name="highCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The total number of high severity CVEs detected."""
+    medium_cve_count: Optional[int] = rest_field(
+        name="mediumCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The total number of medium severity CVEs detected."""
+    low_cve_count: Optional[int] = rest_field(
+        name="lowCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The total number of low severity CVEs detected."""
+    unknown_cve_count: Optional[int] = rest_field(
+        name="unknownCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The total number of unknown severity CVEs detected."""
+    cisa_kev_count: Optional[int] = rest_field(
+        name="cisaKevCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Total number of CVEs found in the CISA KEV (Known Exploited Vulnerabilities) catalog."""
+    schema_version: Optional[str] = rest_field(
+        name="schemaVersion", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Schema version of the CVE data for this firmware."""
+    rescan_status: Optional[Union[str, "_models.RescanStatus"]] = rest_field(
+        name="rescanStatus", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The status of the CVE rescan. Known values are: \"NotAvailable\", \"Stale\", \"InProgress\",
+     \"Complete\", and \"Error\"."""
+    diff_critical_cve_count: Optional[int] = rest_field(
+        name="diffCriticalCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of critical severity CVEs detected since the prior CVE analysis."""
+    diff_high_cve_count: Optional[int] = rest_field(
+        name="diffHighCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of high severity CVEs detected since the prior CVE analysis."""
+    diff_medium_cve_count: Optional[int] = rest_field(
+        name="diffMediumCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of medium severity CVEs detected since the prior CVE analysis."""
+    diff_low_cve_count: Optional[int] = rest_field(
+        name="diffLowCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of low severity CVEs detected since the prior CVE analysis."""
+    diff_unknown_cve_count: Optional[int] = rest_field(
+        name="diffUnknownCveCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of unknown severity CVEs detected since the prior CVE analysis."""
+    diff_cisa_kev_count: Optional[int] = rest_field(
+        name="diffCisaKevCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The change in the number of CVEs found in the CISA KEV (Known Exploited Vulnerabilities)
+     catalog since the prior CVE analysis."""
+    last_cve_database_update: Optional[datetime.datetime] = rest_field(
+        name="lastCveDatabaseUpdate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """The timestamp of the last update to the CVE database used for this rescan."""
+    summary_type: Literal[SummaryType.LATEST_CVE] = rest_discriminator(name="summaryType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Describes the type of summary object. Required. The summary contains information about the
+     latest CVE rescan analysis results."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        total_cve_count: Optional[int] = None,
+        critical_cve_count: Optional[int] = None,
+        high_cve_count: Optional[int] = None,
+        medium_cve_count: Optional[int] = None,
+        low_cve_count: Optional[int] = None,
+        unknown_cve_count: Optional[int] = None,
+        cisa_kev_count: Optional[int] = None,
+        schema_version: Optional[str] = None,
+        rescan_status: Optional[Union[str, "_models.RescanStatus"]] = None,
+        diff_critical_cve_count: Optional[int] = None,
+        diff_high_cve_count: Optional[int] = None,
+        diff_medium_cve_count: Optional[int] = None,
+        diff_low_cve_count: Optional[int] = None,
+        diff_unknown_cve_count: Optional[int] = None,
+        diff_cisa_kev_count: Optional[int] = None,
+        last_cve_database_update: Optional[datetime.datetime] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.summary_type = SummaryType.LATEST_CVE  # type: ignore
 
 
 class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -2368,7 +2817,7 @@ class PasswordHashSummaryResource(
     :vartype total_password_hash_count: int
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the password hash analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.PASSWORD_HASH
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_password_hash_count: Optional[int] = rest_field(
@@ -2535,7 +2984,7 @@ class SbomSummaryResource(
     :vartype total_component_count: int
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the SBOM (Software Bill of Materials) analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SBOM
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_component_count: Optional[int] = rest_field(
@@ -2931,7 +3380,7 @@ class UnsafeFunctionCallsSummaryResource(
     :vartype unsafe_call_totals: list[~azure.mgmt.iotfirmwaredefense.models.FunctionCall]
     :ivar summary_type: Describes the type of summary object. Required. The summary contains
      information about the unsafe function call analysis results.
-    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.UNSAFE_FUNCTION_CALLS
+    :vartype summary_type: str or ~azure.mgmt.iotfirmwaredefense.models.SummaryType
     """
 
     total_file_count: Optional[int] = rest_field(

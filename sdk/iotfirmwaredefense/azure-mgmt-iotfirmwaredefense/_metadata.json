@@ -1,11 +1,23 @@
 {
-  "apiVersion": "2026-06-01-preview",
+  "apiVersion": "2026-10-01-preview",
   "apiVersions": {
-    "Microsoft.IoTFirmwareDefense": "2026-06-01-preview"
+    "Microsoft.IoTFirmwareDefense": "2026-10-01-preview"
   },
-  "commit": "4362bdee9aba8de72a82c14063e3bd5f3e55c3bf",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-10-01-preview",
+      "providerNamespace": "Microsoft.IoTFirmwareDefense",
+      "resourceTypes": [
+        "workspaces",
+        "workspaces/firmwares",
+        "workspaces/firmwares/summaries",
+        "workspaces/usageMetrics"
+      ]
+    }
+  ],
+  "commit": "d57a3d026976ebfaba6ffcf8b0745e15f920407c",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/fist/resource-manager/Microsoft.IoTFirmwareDefense/IoTFirmwareDefense",
-  "emitterVersion": "0.63.5",
-  "httpClientPythonVersion": "^0.36.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

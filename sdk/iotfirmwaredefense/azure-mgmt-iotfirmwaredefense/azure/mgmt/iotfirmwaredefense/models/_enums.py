@@ -11,7 +11,7 @@ from azure.core import CaseInsensitiveEnumMeta
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -56,6 +56,20 @@ class CertificateUsage(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """This certificate binds the hash of an object to a time."""
     OCSP_SIGNING = "ocspSigning"
     """This certificate can be used to sign OCSP responses."""
+
+
+class ChangeStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Describes how a CVE result changed between this rescan and the prior CVE analysis."""
+
+    NEW = "New"
+    """The CVE was not present in the prior analysis and is newly detected in this rescan."""
+    ORIGINAL = "Original"
+    """The CVE was present in the prior analysis and remains present in this rescan, unchanged."""
+    MODIFIED = "Modified"
+    """The CVE was present in the prior analysis and remains present in this rescan, but one or more
+    of its properties changed."""
+    REMOVED = "Removed"
+    """The CVE was present in the prior analysis but is no longer detected in this rescan."""
 
 
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -114,7 +128,7 @@ class ExploitMaturityLevel(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -151,6 +165,34 @@ class RansomwareCampaignUse(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """CISA knows the vulnerability to have been leveraged in a ransomware campaign."""
     UNKNOWN = "Unknown"
     """CISA lacks confirmation the vulnerability has been utilized for ransomware."""
+
+
+class RescanStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Describes the status of a CVE rescan."""
+
+    NOT_AVAILABLE = "NotAvailable"
+    """A rescan has not yet been performed for this firmware."""
+    STALE = "Stale"
+    """The CVE database has been updated since the last rescan; a new rescan is recommended."""
+    IN_PROGRESS = "InProgress"
+    """A rescan is currently running."""
+    COMPLETE = "Complete"
+    """The rescan completed successfully and results are available."""
+    ERROR = "Error"
+    """The rescan failed."""
+
+
+class RiskTrend(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Describes the risk trend of a field that changed value between this rescan and the prior CVE
+    analysis.
+    """
+
+    INCREASED = "Increased"
+    """The change increased the risk associated with the CVE."""
+    DECREASED = "Decreased"
+    """The change decreased the risk associated with the CVE."""
+    UNKNOWN = "Unknown"
+    """The risk impact of the change could not be determined."""
 
 
 class SkuTier(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -205,3 +247,5 @@ class SummaryType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The summary contains information about the password hash analysis results."""
     UNSAFE_FUNCTION_CALLS = "UnsafeFunctionCalls"
     """The summary contains information about the unsafe function call analysis results."""
+    LATEST_CVE = "LatestCve"
+    """The summary contains information about the latest CVE rescan analysis results."""

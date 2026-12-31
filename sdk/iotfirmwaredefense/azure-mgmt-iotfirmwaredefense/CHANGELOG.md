@@ -1,5 +1,23 @@
 # Release History
 
+## 2.1.0b2 (2026-12-24)
+
+### Features Added
+
+  - Package API versions: Microsoft.IoTFirmwareDefense: `2026-10-01-preview`.
+  - Client `IoTFirmwareDefenseMgmtClient` added operation group `latest_cves`
+  - Model `CveResult` added property `published_date`
+  - Model `CveSummaryResource` added property `cisa_kev_count`
+  - Enum `SummaryType` added member `LATEST_CVE`
+  - Added enum `ChangeStatus`
+  - Added model `CveModification`
+  - Added model `LatestCveResource`
+  - Added model `LatestCveResult`
+  - Added model `LatestCveSummaryResource`
+  - Added enum `RescanStatus`
+  - Added enum `RiskTrend`
+  - Added operation group `LatestCvesOperations`
+
 ## 2.1.0b1 (2026-08-21)
 
 ### Features Added

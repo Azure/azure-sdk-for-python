@@ -26,6 +26,7 @@ from .operations import (
     CryptoKeysOperations,
     CvesOperations,
     FirmwaresOperations,
+    LatestCvesOperations,
     Operations,
     PasswordHashesOperations,
     SbomComponentsOperations,
@@ -64,6 +65,8 @@ class IoTFirmwareDefenseMgmtClient:  # pylint: disable=too-many-instance-attribu
     :vartype crypto_keys: azure.mgmt.iotfirmwaredefense.aio.operations.CryptoKeysOperations
     :ivar cves: CvesOperations operations
     :vartype cves: azure.mgmt.iotfirmwaredefense.aio.operations.CvesOperations
+    :ivar latest_cves: LatestCvesOperations operations
+    :vartype latest_cves: azure.mgmt.iotfirmwaredefense.aio.operations.LatestCvesOperations
     :ivar password_hashes: PasswordHashesOperations operations
     :vartype password_hashes: azure.mgmt.iotfirmwaredefense.aio.operations.PasswordHashesOperations
     :ivar sbom_components: SbomComponentsOperations operations
@@ -85,7 +88,7 @@ class IoTFirmwareDefenseMgmtClient:  # pylint: disable=too-many-instance-attribu
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-06-01-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-10-01-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -153,6 +156,7 @@ class IoTFirmwareDefenseMgmtClient:  # pylint: disable=too-many-instance-attribu
         )
         self.crypto_keys = CryptoKeysOperations(self._client, self._config, self._serialize, self._deserialize)
         self.cves = CvesOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.latest_cves = LatestCvesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.password_hashes = PasswordHashesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.sbom_components = SbomComponentsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.summaries = SummariesOperations(self._client, self._config, self._serialize, self._deserialize)
