@@ -28,7 +28,7 @@ classifiers = [
 requires-python = ">=3.11"
 dependencies = []
 keywords = ["azure", "azure sdk"]
-dynamic = ["version"]
+version = "0.1.0"
 
 [project.urls]
 repository = "https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-extensionstransfer"

@@ -20,6 +20,7 @@ from packaging.version import parse
 from datetime import date
 from ci_tools.functions import discover_targeted_packages
 from ci_tools.parsing import ParsedSetup, get_version_py, VERSION_REGEX
+from ci_tools.parsing.parse_functions import toml
 from ci_tools.variables import discover_repo_root
 from ci_tools.logging import logger
 
@@ -78,6 +79,23 @@ def get_packages(
     return packages
 
 
+def _update_static_version(contents, new_version):
+    config = toml.loads(contents)
+    current = config["project"].get("version")
+    if current is None or current == new_version:
+        return contents
+
+    # Preserve comments and formatting in release PRs. Only accept an edit that
+    # changes project.version, even if other tables declare the same version.
+    config["project"]["version"] = new_version
+    pattern = rf"""^[ \t]*version[ \t]*=[ \t]*["']({re.escape(current)})["']"""
+    for match in re.finditer(pattern, contents, re.MULTILINE):
+        updated = contents[: match.start(1)] + new_version + contents[match.end(1) :]
+        if toml.loads(updated) == config:
+            return updated
+    raise ValueError("Could not update [project].version in pyproject.toml")
+
+
 def set_version_py(setup_path, new_version):
     version_py_location = get_version_py(setup_path)
 
@@ -92,14 +110,21 @@ def set_version_py(setup_path, new_version):
     with open(version_py_location, "r") as version_py_file:
         version_contents = version_py_file.read()
 
-    with open(version_py_location, "w") as version_py_file:
-        replaced_version_contents = re.sub(
-            VERSION_REGEX,
-            VERSION_STRING % new_version,
-            version_contents,
-            flags=re.MULTILINE,
-        )
+    replaced_version_contents, count = re.subn(
+        VERSION_REGEX, VERSION_STRING % new_version, version_contents, flags=re.MULTILINE
+    )
+    if count != 1:
+        raise ValueError(f"Expected one VERSION assignment in {version_py_location}")
 
+    if path.basename(setup_path) == "pyproject.toml":
+        with open(setup_path, encoding="utf-8", newline="") as project_file:
+            contents = project_file.read()
+        updated = _update_static_version(contents, new_version)
+        if updated != contents:
+            with open(setup_path, "w", encoding="utf-8", newline="") as project_file:
+                project_file.write(updated)
+
+    with open(version_py_location, "w") as version_py_file:
         version_py_file.write(replaced_version_contents)
 
 
