@@ -342,6 +342,17 @@ extends:
                     scriptType: pscore
                     scriptLocation: inlineScript
                     inlineScript: |
+                      if ($env:SAMPLE_QUEUE_NAME -in @('q1', 'q2')) {
+                        $ErrorActionPreference = 'Stop'
+                        . '$(packageRoot)/tests/samples/ci/shared/SampleCiHelpers.ps1'
+                        $plan = Get-Content -LiteralPath '$(Pipeline.Workspace)/sample-plan/$(QueueName)/deployment-plan.json' -Raw | ConvertFrom-Json -AsHashtable
+                        Assert-SampleRunPlan -Plan $plan -QueueName $env:SAMPLE_QUEUE_NAME
+                        $runTag = '{0}-{1}-{2}-{3}' -f $plan.definitionId, $plan.buildId, $plan.queueName, $plan.jobAttempt
+                        Write-Host ('Cleanup recovery: subscription={0} tenant={1} resourceGroup={2} deployment={3}' -f `
+                          $plan.subscriptionId, $plan.tenantId, $plan.resourceGroup, ('sample-ci-rg-' + $plan.ownerToken))
+                        Write-Host ('Cleanup ownership tags: purpose=azure-ai-projects-sample-ci sample-ci-run={0} sample-ci-owner={1} sample-ci-queue={2}' -f `
+                          $runTag, $plan.ownerToken, $plan.queueName)
+                      }
                       & '$(packageRoot)/tests/samples/ci/Invoke-SampleProvisioning.ps1' `
                         -PlanPath '$(Pipeline.Workspace)/sample-plan/$(QueueName)/deployment-plan.json' `
                         -StatePath '$(Pipeline.Workspace)/sample-results/$(QueueName)/deployment-state.json' `
@@ -383,7 +394,7 @@ extends:
                     SAMPLE_QUEUE_NAME: $(QueueName)
                 - task: 1ES.PublishPipelineArtifact@1
                   displayName: 'Publish this queue''s deployment state and diagnostics'
-                  condition: always()
+                  condition: and(always(), notIn(variables['QueueName'], 'q1', 'q2'))
                   inputs:
                     targetPath: $(Pipeline.Workspace)/sample-results/$(QueueName)
                     artifactName: sample-results-$(QueueName)-$(System.JobAttempt)
