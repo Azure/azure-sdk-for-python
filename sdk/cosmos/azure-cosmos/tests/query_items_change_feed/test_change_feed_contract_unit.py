@@ -295,6 +295,61 @@ async def test_direct_iteration_resumes_both_subranges_after_merge(
     assert polls == subranges * 2
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("other_status", [None, 304, 200], ids=["one_range", "caught_up_range", "same_etag"])
+async def test_direct_iteration_stops_at_a_stalled_range_and_can_resume(asynchronous, other_status):
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "FF"}]
+    if other_status is not None:
+        ranges[0]["maxExclusive"] = "80"
+        ranges.append({"id": "2", "minInclusive": "80", "maxExclusive": "FF"})
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+    resuming = False
+
+    def reply(operation, headers):
+        physical = headers[range_id]
+        polls.append((physical, headers.get("If-None-Match")))
+        response = {range_id: physical, "ETag": '"1"'}
+        if len(polls) > 8 or (physical == "2" and (resuming or other_status == 304)):
+            return 304, b"", response
+        rows = [{"id": "pending"}] if resuming else []
+        return 200, {"Documents": rows, "_count": len(rows)}, response
+
+    async def read(pager):
+        return await pager.__anext__() if asynchronous else next(pager, None)
+
+    async def exercise(client):
+        nonlocal resuming
+        container = client.get_database_client("db").get_container_client("coll")
+        pager = container.query_items_change_feed(start_time="Beginning")
+        with pytest.raises(DecodeError, match="no progress") as caught:
+            await read(pager)
+        expected = ["1"] * 3 if other_status is None else ["1", "2", "1", "2", "1"]
+        assert [physical for physical, _ in polls] == expected
+        token = caught.value.continuation_token
+        assert token and token == pager.get_response_headers()["x-ms-continuation"]
+        with pytest.raises(RuntimeError, match="Start a new change feed"):
+            await read(pager)
+        resuming = True
+        assert await read(container.query_items_change_feed(continuation=token)) == {"current": {"id": "pending"}}
+        assert polls[-1] == ("1", '"1"')
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                await exercise(client)
+        else:
+            with CosmosClient(**options) as client:
+                await exercise(client)
+
+
+def test_direct_iteration_allows_advancing_empty_pages(feed):
+    feed.etag_name = "ETag"
+    feed.pages = [(200, [])] * 6 + [(200, [CHANGE]), (304, [])]
+    assert _collect(feed, feed.proxy.query_items_change_feed(start_time="Beginning")) == [CHANGE]
+
+
 def test_each_change_feed_page_reads_only_one_range():
     """A page that combined ranges could hide an empty 200 page behind another range's 304."""
     ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
@@ -313,9 +368,9 @@ def test_each_change_feed_page_reads_only_one_range():
         with CosmosClient(**options) as client:
             container = client.get_database_client("db").get_container_client("coll")
             pages = container.query_items_change_feed(start_time="Beginning").by_page()
-            for expected in (["1"], ["1", "2"], ["1", "2", "1"]):
+            for count in range(1, 7):
                 assert list(next(pages)) == []
-                assert polls == expected
+                assert polls == (["1", "2"] * 3)[:count]
 
 
 @pytest.mark.asyncio

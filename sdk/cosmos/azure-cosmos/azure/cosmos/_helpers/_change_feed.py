@@ -11,6 +11,7 @@ import json
 import math
 import warnings
 
+from azure.core.exceptions import DecodeError
 from azure.core.utils import CaseInsensitiveDict
 
 from .._backend._item_request import binding_partition_key, item_settings, normalize_key_component
@@ -278,9 +279,31 @@ class ChangeFeedPageState(FeedPageState):
         # A timestamp's first empty response can just establish the starting position.
         self.empty_ranges = None if self.token is None and self.feed["start"] not in ("Now", "Beginning") else []
         self.no_changes = False
+        self.empty_positions = None
 
     def page_request(self):
         return self.prepared, self.token
+
+    def start_progress_check(self):
+        self.empty_positions = {}
+
+    def _check_progress(self, response, position):
+        _, covered = self.cursor.change_feed_ranges()
+        if response.status_code == 304:
+            self.empty_positions.pop(covered, None)
+            return
+        # The whole-feed continuation can change just because the cursor rotated to another range.
+        marker = response.headers.get("etag") if covered is not None else None
+        marker = marker or position
+        previous, count = self.empty_positions.get(covered, (None, 0))
+        count = count + 1 if marker == previous else 1
+        if count >= 3:
+            raise DecodeError(
+                message="The change feed made no progress after three empty pages at the same range position. "
+                        "Start a new change feed with continuation=error.continuation_token.",
+                response=response,
+            )
+        self.empty_positions[covered] = marker, count
 
     def caught_up(self):
         if self.done:
@@ -336,8 +359,10 @@ class ChangeFeedPageState(FeedPageState):
                 bounds, _ = self.cursor.change_feed_ranges()
                 scope = dict(scope, feed_range=list(bounds))
             self.prefix = _scope_prefix(scope)
-        headers["x-ms-continuation"] = self.prefix + position
         _remaining(deadline)
+        if not rows and self.empty_positions is not None and self.cursor.has_more:
+            self._check_progress(response, position)
+        headers["x-ms-continuation"] = self.prefix + position
         self.capture(headers, body)
         self.headers.clear()
         self.headers.update(self.page.headers)
@@ -383,6 +408,7 @@ class _ChangeFeedItems(CosmosItemPaged):
             self._pages = self.by_page()
         for row in self._items:
             return row
+        self._pages.state.start_progress_check()
         for page in self._pages:
             self._items = page
             for row in self._items:

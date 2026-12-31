@@ -644,6 +644,10 @@ An empty page means one partition has no changes to return. Other partitions may
 Direct iteration keeps reading until every partition in the requested range has reported no changes
 since the last item.
 
+If the same range returns three empty pages in a row without moving forward, direct iteration raises
+`DecodeError`. To resume, pass `error.continuation_token` as `continuation` to a new
+`query_items_change_feed` call.
+
 Use `pages = feed.by_page()` if you need to save your progress after each page. Save
 `pages.continuation_token` only after processing the whole page. An empty page also has a continuation token.
 Don't stop at the first empty page.

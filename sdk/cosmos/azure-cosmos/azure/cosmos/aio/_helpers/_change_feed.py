@@ -44,6 +44,7 @@ class _AsyncChangeFeedItems(CosmosAsyncItemPaged):
             self._pages = self.by_page()
         async for row in self._items:
             return row
+        self._pages.state.start_progress_check()
         async for page in self._pages:
             self._items = page
             async for row in self._items:

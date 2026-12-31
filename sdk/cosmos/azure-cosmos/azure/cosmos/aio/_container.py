@@ -1072,6 +1072,9 @@ class ContainerProxy:
             region is used.
         :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1133,6 +1136,9 @@ class ContainerProxy:
             region is used.
         :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1179,6 +1185,9 @@ class ContainerProxy:
             region is used.
         :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1237,6 +1246,9 @@ class ContainerProxy:
             region is used.
         :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1319,6 +1331,9 @@ class ContainerProxy:
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
         :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosAsyncItemPaged
         """
         kwargs = call_options(
