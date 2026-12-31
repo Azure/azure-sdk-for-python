@@ -39,6 +39,10 @@ DIFFERENT_PORT_HOST_URL = "https://test-ledger.confidential-ledger.azure.com:844
 DIFFERENT_PORT_NODE_URL = "https://node3.test-ledger.confidential-ledger.azure.com:8443/app/transactions"
 
 MALFORMED_TARGETS = (
+    pytest.param(
+        "https://evil.example\\@test-ledger.confidential-ledger.azure.com/app/transactions",
+        id="backslash-in-authority",
+    ),
     pytest.param(f"{NODE_BASE}/app\\transactions", id="raw-backslash"),
     pytest.param(f"\t{NODE_URL}", id="leading-tab"),
     pytest.param(f"{NODE_URL}\x00", id="c0-control-character"),
