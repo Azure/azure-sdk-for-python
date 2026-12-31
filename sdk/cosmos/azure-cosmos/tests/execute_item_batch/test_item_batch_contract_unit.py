@@ -382,13 +382,19 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
     batch.send.assert_called_once()
 
 
-@pytest.mark.parametrize("count", [0, 1, 3])
-def test_batch_result_count_mismatch_preserves_response_without_replay(batch, count):
-    reply = _reply([{"statusCode": 201}] * count)
+@pytest.mark.parametrize("expected, status, codes", [
+    (2, 200, []),
+    (2, 200, [201]),
+    (2, 200, [201, 201, 201]),
+    (1, 207, [424, 409]),
+    (2, 207, [409]),
+])
+def test_batch_result_count_mismatch_preserves_response_without_replay(batch, expected, status, codes):
+    reply = _reply([{"statusCode": code} for code in codes], status)
     batch.send.return_value = reply
-    operations = [("delete", ("a",)), ("delete", ("b",))]
-    with pytest.raises(DecodeError, match=f"expected 2, received {count}") as caught:
-        batch.call(iter(operations))
+    operations = (("delete", (str(i),)) for i in range(expected))
+    with pytest.raises(DecodeError, match=f"expected {expected}, received {len(codes)}") as caught:
+        batch.call(operations)
     assert caught.value.response.body() == reply[3]
     assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
@@ -424,12 +430,12 @@ def test_invalid_status_code_names_its_position(batch, index, value):
     batch.send.assert_called_once()
 
 
-@pytest.mark.parametrize("count", [1, 3])
-def test_all_minus_one_is_a_public_bad_request(batch, count):
+@pytest.mark.parametrize("submitted, count", [(1, 1), (3, 3), (3, 1)])
+def test_all_minus_one_is_a_public_bad_request(batch, submitted, count):
     """A response where every status is -1 raises a 400 error."""
     batch.send.return_value = _reply([{"statusCode": -1, "requestCharge": 0}] * count)
     with pytest.raises(CosmosHttpResponseError, match="rejected the whole transactional batch") as caught:
-        batch.call([("read", ("a",))] * count)
+        batch.call([("read", ("a",))] * submitted)
     assert type(caught.value) is CosmosHttpResponseError
     assert caught.value.status_code == 400
     assert caught.value.headers == HEADERS

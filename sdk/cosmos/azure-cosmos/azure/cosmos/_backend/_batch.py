@@ -51,6 +51,11 @@ def check_batch_results(results, response, expected_count):
         )
         error.headers = response.headers
         raise error
+    if len(results) != expected_count:
+        raise DecodeError(
+            message=f"Batch result count mismatch: expected {expected_count}, received {len(results)}.",
+            response=response,
+        )
     cause = None
     failed = False
     for index, row in enumerate(results):
@@ -75,10 +80,5 @@ def check_batch_results(results, response, expected_count):
     if failed:
         raise DecodeError(
             message="Every failed operation returned 424 (failed dependency); the failing operation is unknown.",
-            response=response,
-        )
-    if len(results) != expected_count:
-        raise DecodeError(
-            message=f"Batch result count mismatch: expected {expected_count}, received {len(results)}.",
             response=response,
         )
