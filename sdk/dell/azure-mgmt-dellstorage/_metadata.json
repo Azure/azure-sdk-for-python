@@ -1,7 +1,18 @@
 {
-  "apiVersion": "2025-03-21",
-  "commit": "be36de931322b23890d3353e06bcc6ad34212877",
+  "apiVersion": "2026-03-01-preview",
+  "apiVersions": {
+    "Dell.Storage": "2026-03-01-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-03-01-preview",
+      "providerNamespace": "Dell.Storage",
+      "resourceTypes": []
+    }
+  ],
+  "commit": "3b093721f641311005bf05fa4a25570ca1aeeca3",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
-  "typespec_src": "specification/dell/Dell.Storage.Management",
-  "emitterVersion": "0.56.1"
+  "typespec_src": "specification/dell/resource-manager/Dell.Storage/DellStorage",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

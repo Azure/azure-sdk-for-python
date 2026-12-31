@@ -38,6 +38,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2025-03-21/FileSystems_Update_MinimumSet_Gen.json
+# x-ms-original-file: 2026-03-01-preview/FileSystems_Update_MinimumSet_Gen.json
 if __name__ == "__main__":
     main()

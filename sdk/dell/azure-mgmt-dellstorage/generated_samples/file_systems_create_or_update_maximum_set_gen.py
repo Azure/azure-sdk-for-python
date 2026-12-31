@@ -39,7 +39,7 @@ def main():
             "location": "cvbmsqftppe",
             "properties": {
                 "delegatedSubnetCidr": "10.0.0.1/24",
-                "delegatedSubnetId": "rqkpvczbtqcxiaivtbuixblb",
+                "delegatedSubnetId": "rqkpvczbtqcxiaivtbquixblb",
                 "dellReferenceNumber": "fhewkj",
                 "encryption": {
                     "encryptionIdentityProperties": {
@@ -57,6 +57,7 @@ def main():
                     "planName": "planeName",
                     "privateOfferId": "privateOfferId",
                     "publisherId": "trdzykoeskmcwpo",
+                    "saasResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/saas-rg/providers/Microsoft.SaaS/resources/contoso-saas-resource",
                 },
                 "oneFsUrl": "oneFsUrl",
                 "smartConnectFqdn": "fqdn",
@@ -68,6 +69,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2025-03-21/FileSystems_CreateOrUpdate_MaximumSet_Gen.json
+# x-ms-original-file: 2026-03-01-preview/FileSystems_CreateOrUpdate_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

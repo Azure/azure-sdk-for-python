@@ -11,7 +11,7 @@ from azure.core import CaseInsensitiveEnumMeta
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -36,9 +36,9 @@ class EncryptionIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Identity type of ManagedIdentity Associated with Dell FileSystem resource."""
 
     SYSTEM_ASSIGNED = "SystemAssigned"
-    """System Assigned Managed identity"""
+    """System Assigned Managed identity."""
     USER_ASSIGNED = "UserAssigned"
-    """User Assigned managed identity"""
+    """User Assigned managed identity."""
 
 
 class ManagedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -60,18 +60,18 @@ class MarketplaceSubscriptionStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta
     """Marketplace subscription status of the file system resource."""
 
     PENDING_FULFILLMENT_START = "PendingFulfillmentStart"
-    """Fulfillment has not started"""
+    """Fulfillment has not started."""
     SUBSCRIBED = "Subscribed"
-    """Marketplace offer is subscribed"""
+    """Marketplace offer is subscribed."""
     SUSPENDED = "Suspended"
-    """Marketplace offer is suspended because of non payment"""
+    """Marketplace offer is suspended because of non payment."""
     UNSUBSCRIBED = "Unsubscribed"
-    """Marketplace offer is unsubscribed"""
+    """Marketplace offer is unsubscribed."""
 
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -86,30 +86,29 @@ class ProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Provisioning State of the File system resource."""
 
     ACCEPTED = "Accepted"
-    """File system resource creation request accepted"""
+    """File system resource creation request accepted."""
     CREATING = "Creating"
-    """File system resource creation started"""
+    """File system resource creation started."""
     UPDATING = "Updating"
-    """File system resource is being updated"""
+    """File system resource is being updated."""
     DELETING = "Deleting"
-    """File system resource deletion started"""
+    """File system resource deletion started."""
     SUCCEEDED = "Succeeded"
-    """File system resource creation successful"""
+    """File system resource creation successful."""
     FAILED = "Failed"
-    """File system resource creation failed"""
+    """File system resource creation failed."""
     CANCELED = "Canceled"
-    """File system resource creation canceled"""
+    """File system resource creation canceled."""
     DELETED = "Deleted"
-    """File system resource is deleted"""
+    """File system resource is deleted."""
     NOT_SPECIFIED = "NotSpecified"
-    """File system resource state is unknown"""
+    """File system resource state is unknown."""
 
 
 class ResourceEncryptionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Identity type of ManagedIdentity Associated with Dell FileSystem resource."""
 
     MICROSOFT_MANAGED_KEYS_MMK_ = "Microsoft-managed keys (MMK)"
-    """Microsoft managed keys (Default)"""
+    """Microsoft managed keys (Default)."""
     CUSTOMER_MANAGED_KEYS_CMK_ = "Customer-managed keys (CMK)"
-    """Customer managed keys
-    (CMK) - Only UserAssigned identity is supported"""
+    """Customer managed keys (CMK) - Only UserAssigned identity is supported."""

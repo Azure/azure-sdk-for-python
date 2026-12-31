@@ -15,6 +15,7 @@
         "azure.mgmt.dellstorage.models.FileSystemResourceProperties": "LiftrBase.Storage.FileSystemResourceProperties",
         "azure.mgmt.dellstorage.models.FileSystemResourceUpdate": "LiftrBase.Storage.FileSystemResourceUpdate",
         "azure.mgmt.dellstorage.models.FileSystemResourceUpdateProperties": "LiftrBase.Storage.FileSystemResourceUpdateProperties",
+        "azure.mgmt.dellstorage.models.LatestLinkedSaaSResponse": "Dell.Storage.LatestLinkedSaaSResponse",
         "azure.mgmt.dellstorage.models.ManagedServiceIdentity": "Azure.ResourceManager.CommonTypes.ManagedServiceIdentity",
         "azure.mgmt.dellstorage.models.ManagedServiceIdentityUpdate": "LiftrBase.Storage.ManagedServiceIdentityUpdate",
         "azure.mgmt.dellstorage.models.MarketplaceDetails": "LiftrBase.MarketplaceDetails",
@@ -44,6 +45,9 @@
         "azure.mgmt.dellstorage.operations.FileSystemsOperations.list_by_resource_group": "Dell.Storage.FileSystems.listByResourceGroup",
         "azure.mgmt.dellstorage.aio.operations.FileSystemsOperations.list_by_resource_group": "Dell.Storage.FileSystems.listByResourceGroup",
         "azure.mgmt.dellstorage.operations.FileSystemsOperations.list_by_subscription": "Dell.Storage.FileSystems.listBySubscription",
-        "azure.mgmt.dellstorage.aio.operations.FileSystemsOperations.list_by_subscription": "Dell.Storage.FileSystems.listBySubscription"
-    }
+        "azure.mgmt.dellstorage.aio.operations.FileSystemsOperations.list_by_subscription": "Dell.Storage.FileSystems.listBySubscription",
+        "azure.mgmt.dellstorage.operations.FileSystemsOperations.latest_linked_saa_s": "Dell.Storage.FileSystems.latestLinkedSaaS",
+        "azure.mgmt.dellstorage.aio.operations.FileSystemsOperations.latest_linked_saa_s": "Dell.Storage.FileSystems.latestLinkedSaaS"
+    },
+    "CrossLanguageVersion": "1ab53624bab5"
 }
