@@ -9,7 +9,12 @@ from unittest.mock import patch
 import pytest
 from azure.core.utils import case_insensitive_dict
 from azure.core.utils._utils import get_running_async_lock, CaseInsensitiveSet
-from azure.core.pipeline.policies._utils import parse_retry_after, get_challenge_parameter, sanitize_url
+from azure.core.pipeline.policies._utils import (
+    parse_retry_after,
+    get_challenge_parameter,
+    get_next_parameter,
+    sanitize_url,
+)
 
 
 @pytest.fixture()
@@ -202,6 +207,11 @@ def test_get_multi_challenge_parameter():
         get_challenge_parameter(headers, "Bearer", "claims")
         == "eyJhY2Nlc3NfdG9rZW4iOnsibmJmIjp7ImVzc2VudGlhbCI6dHJ1ZSwidmFsdWUiOiIxNzI2MDc3NTk1In0sInhtc19jYWVlcnJvciI6eyJ2YWx1ZSI6IjEwMDEyIn19fQ=="
     )
+
+
+def test_get_next_parameter_unquoted_values():
+    assert get_next_parameter('realm=example, error="invalid_token"') == ("realm", "example", ' error="invalid_token"')
+    assert get_next_parameter("realm=example, error=invalid_token") == ("realm", "example", " error=invalid_token")
 
 
 def test_sanitize_url():

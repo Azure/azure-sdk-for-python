@@ -188,15 +188,18 @@ def get_next_parameter(header_value: str, separator: str = "=") -> Optional[Tupl
     param_key = header_value[:next_separator].strip()
     header_value = header_value[next_separator + 1 :]
 
-    quote_index = header_value.find('"')
+    header_value = header_value.lstrip(" ")
 
-    if quote_index >= 0:
-        header_value = header_value[quote_index + 1 :]
-        param_value = header_value[: header_value.find('"')]
+    if header_value.startswith('"'):
+        header_value = header_value[1:]
+        closing_quote_index = header_value.find('"')
+        if closing_quote_index < 0:
+            return None
+        param_value = header_value[:closing_quote_index]
     else:
-        trailing_delimiter_index = header_value.find(" ")
-        if trailing_delimiter_index >= 0:
-            param_value = header_value[:trailing_delimiter_index]
+        delim_indices = [i for i in (header_value.find(" "), header_value.find(",")) if i >= 0]
+        if delim_indices:
+            param_value = header_value[: min(delim_indices)]
         else:
             param_value = header_value
 
