@@ -24,6 +24,8 @@ if TYPE_CHECKING:
         DefaultMode,
         EgressNat,
         EnabledDNSType,
+        FirewallMode,
+        LoadDistribution,
         LogOption,
         LogType,
         ManagedIdentityType,
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
         ProvisioningState,
         ScopeType,
         StateEnum,
+        TcpReset,
         UsageType,
     )
 
@@ -171,7 +174,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -188,7 +191,7 @@ class ProxyResource(Resource):
     """
 
 
-class CertificateObjectGlobalRulestackResource(ProxyResource):
+class CertificateObjectGlobalRulestackResource(ProxyResource, total=False):
     """GlobalRulestack Certificate Object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -210,7 +213,7 @@ class CertificateObjectGlobalRulestackResource(ProxyResource):
     """The resource-specific properties for this resource. Required."""
 
 
-class CertificateObjectLocalRulestackResource(ProxyResource):
+class CertificateObjectLocalRulestackResource(ProxyResource, total=False):
     """LocalRulestack Certificate Object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -261,7 +264,7 @@ class CustomCaptureConfigurationsFilter(TypedDict, total=False):
     """Destination port number (1-65535). Required. Required."""
 
 
-class CustomCaptureConfigurationsFirewallResource(ProxyResource):  # pylint: disable=name-too-long
+class CustomCaptureConfigurationsFirewallResource(ProxyResource, total=False):  # pylint: disable=name-too-long
     """Custom Capture Configuration on a firewall (singleton). Sync child resource — caller polls GET
     to track pcapStatus until terminal (Success / Failed).
 
@@ -448,6 +451,10 @@ class FirewallDeploymentProperties(TypedDict, total=False):
     :vartype panEtag: str
     :ivar firewallSku: Firewall SKU type, Default will be STANDARD.
     :vartype firewallSku: str
+    :ivar sessionDrainTimeoutInMinutes: Time in minutes to keep serving existing traffic during
+     scale-in or upgrade events before removing a firewall instance. Can only be set on PUT, not
+     updatable via PATCH, Default will be 15.
+    :vartype sessionDrainTimeoutInMinutes: int
     :ivar networkProfile: Network settings. Required.
     :vartype networkProfile: "NetworkProfile"
     :ivar isPanoramaManaged: Panorama Managed: Default is False. Default will be CloudSec managed.
@@ -461,6 +468,12 @@ class FirewallDeploymentProperties(TypedDict, total=False):
     :ivar strataCloudManagerConfig: Strata Cloud Manager Configuration, only applicable if Strata
      Cloud Manager is selected.
     :vartype strataCloudManagerConfig: "StrataCloudManagerConfig"
+    :ivar firewallMode: The firewall mode this resource provisions, derived by the service from the
+     Marketplace plan. This property is read-only: any caller-supplied value is discarded and
+     replaced with the mode derived from the plan. It is absent on firewalls stored before this
+     property was introduced, and a reader must treat an absent value as CNGFW. Known values are:
+     "CNGFW" and "AIRSM".
+    :vartype firewallMode: Union[str, "FirewallMode"]
     :ivar associatedRulestack: Associated Rulestack.
     :vartype associatedRulestack: "RulestackDetails"
     :ivar dnsSettings: DNS settings for Firewall. Required.
@@ -481,6 +494,10 @@ class FirewallDeploymentProperties(TypedDict, total=False):
     """panEtag info."""
     firewallSku: str
     """Firewall SKU type, Default will be STANDARD."""
+    sessionDrainTimeoutInMinutes: int
+    """Time in minutes to keep serving existing traffic during scale-in or upgrade events before
+     removing a firewall instance. Can only be set on PUT, not updatable via PATCH, Default will be
+     15."""
     networkProfile: Required["NetworkProfile"]
     """Network settings. Required."""
     isPanoramaManaged: Union[str, "BooleanEnum"]
@@ -493,6 +510,11 @@ class FirewallDeploymentProperties(TypedDict, total=False):
     """Panorama Configuration."""
     strataCloudManagerConfig: "StrataCloudManagerConfig"
     """Strata Cloud Manager Configuration, only applicable if Strata Cloud Manager is selected."""
+    firewallMode: Union[str, "FirewallMode"]
+    """The firewall mode this resource provisions, derived by the service from the Marketplace plan.
+     This property is read-only: any caller-supplied value is discarded and replaced with the mode
+     derived from the plan. It is absent on firewalls stored before this property was introduced,
+     and a reader must treat an absent value as CNGFW. Known values are: \"CNGFW\" and \"AIRSM\"."""
     associatedRulestack: "RulestackDetails"
     """Associated Rulestack."""
     dnsSettings: Required["DNSSettings"]
@@ -508,7 +530,7 @@ class FirewallDeploymentProperties(TypedDict, total=False):
     """Marketplace details. Required."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -534,7 +556,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class FirewallResource(TrackedResource):
+class FirewallResource(TrackedResource, total=False):
     """PaloAltoNetworks Firewall.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -639,7 +661,7 @@ class FirewallResourceUpdateProperties(TypedDict, total=False):
     """Marketplace details."""
 
 
-class FqdnListGlobalRulestackResource(ProxyResource):
+class FqdnListGlobalRulestackResource(ProxyResource, total=False):
     """GlobalRulestack fqdnList.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -661,7 +683,7 @@ class FqdnListGlobalRulestackResource(ProxyResource):
     """The resource-specific properties for this resource. Required."""
 
 
-class FqdnListLocalRulestackResource(ProxyResource):
+class FqdnListLocalRulestackResource(ProxyResource, total=False):
     """LocalRulestack fqdnList.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -724,6 +746,15 @@ class FrontendSetting(TypedDict, total=False):
     :vartype frontendConfiguration: "EndpointConfiguration"
     :ivar backendConfiguration: Backend configurations. Required.
     :vartype backendConfiguration: "EndpointConfiguration"
+    :ivar idleTimeoutInMinutes: Time in minutes an inbound session can stay inactive before
+     termination, Default will be 4.
+    :vartype idleTimeoutInMinutes: int
+    :ivar tcpReset: Send a TCP reset when an inactive inbound session is terminated, Default will
+     be Disabled. Known values are: "Enabled" and "Disabled".
+    :vartype tcpReset: Union[str, "TcpReset"]
+    :ivar loadDistribution: Hash algorithm used to distribute inbound traffic, Default will be a
+     five-tuple hash. Known values are: "Default" and "SourceIP".
+    :vartype loadDistribution: Union[str, "LoadDistribution"]
     """
 
     name: Required[str]
@@ -734,9 +765,17 @@ class FrontendSetting(TypedDict, total=False):
     """Frontend configurations. Required."""
     backendConfiguration: Required["EndpointConfiguration"]
     """Backend configurations. Required."""
+    idleTimeoutInMinutes: int
+    """Time in minutes an inbound session can stay inactive before termination, Default will be 4."""
+    tcpReset: Union[str, "TcpReset"]
+    """Send a TCP reset when an inactive inbound session is terminated, Default will be Disabled.
+     Known values are: \"Enabled\" and \"Disabled\"."""
+    loadDistribution: Union[str, "LoadDistribution"]
+    """Hash algorithm used to distribute inbound traffic, Default will be a five-tuple hash. Known
+     values are: \"Default\" and \"SourceIP\"."""
 
 
-class GlobalRulestackResource(ProxyResource):
+class GlobalRulestackResource(ProxyResource, total=False):
     """PaloAltoNetworks GlobalRulestack.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -855,7 +894,7 @@ class IPAddressSpace(TypedDict, total=False):
     """Address Space."""
 
 
-class LocalRulesResource(ProxyResource):
+class LocalRulesResource(ProxyResource, total=False):
     """LocalRulestack rule list.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -877,7 +916,7 @@ class LocalRulesResource(ProxyResource):
     """The resource-specific properties for this resource. Required."""
 
 
-class LocalRulestackResource(TrackedResource):
+class LocalRulestackResource(TrackedResource, total=False):
     """PaloAltoNetworks LocalRulestack.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1046,7 +1085,7 @@ class LogIngestionSettingsProperties(TypedDict, total=False):
     """Decrypt destination configurations."""
 
 
-class LogIngestionSettingsResource(ProxyResource):
+class LogIngestionSettingsResource(ProxyResource, total=False):
     """Log Ingestion Settings on a firewall (singleton — the name is always 'default'). This is the
     modern Azure Monitor Log Ingestion (Data Collection Rule based) surface that supersedes the
     legacy getLogProfile/saveLogProfile actions. Sync child resource — PUT/GET/DELETE forward to
@@ -1163,7 +1202,7 @@ class MetricsObject(TypedDict, total=False):
      \"Deleting\", \"Succeeded\", \"Failed\", \"Canceled\", \"Deleted\", and \"NotSpecified\"."""
 
 
-class MetricsObjectFirewallResource(ProxyResource):
+class MetricsObjectFirewallResource(ProxyResource, total=False):
     """Firewall Metrics Object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1266,6 +1305,12 @@ class NetworkProfile(TypedDict, total=False):
     :ivar privateSourceNatRulesDestination: Array of ipv4 destination address for which source NAT
      is to be performed.
     :vartype privateSourceNatRulesDestination: list[str]
+    :ivar outboundIdleTimeoutInMinutes: Time in minutes an outbound source NAT session can stay
+     inactive before termination, Default will be 4.
+    :vartype outboundIdleTimeoutInMinutes: int
+    :ivar outboundTcpReset: Send a TCP reset when an inactive outbound source NAT session is
+     terminated, Default will be Enabled. Known values are: "Enabled" and "Disabled".
+    :vartype outboundTcpReset: Union[str, "TcpReset"]
     """
 
     vnetConfiguration: "VnetConfiguration"
@@ -1285,6 +1330,12 @@ class NetworkProfile(TypedDict, total=False):
     """Non-RFC 1918 address."""
     privateSourceNatRulesDestination: list[str]
     """Array of ipv4 destination address for which source NAT is to be performed."""
+    outboundIdleTimeoutInMinutes: int
+    """Time in minutes an outbound source NAT session can stay inactive before termination, Default
+     will be 4."""
+    outboundTcpReset: Union[str, "TcpReset"]
+    """Send a TCP reset when an inactive outbound source NAT session is terminated, Default will be
+     Enabled. Known values are: \"Enabled\" and \"Disabled\"."""
 
 
 class PanoramaConfig(TypedDict, total=False):
@@ -1355,7 +1406,7 @@ class PlanData(TypedDict, total=False):
     """date when plan was applied."""
 
 
-class PostRulesResource(ProxyResource):
+class PostRulesResource(ProxyResource, total=False):
     """PostRulestack rule list.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1377,7 +1428,7 @@ class PostRulesResource(ProxyResource):
     """The resource-specific properties for this resource. Required."""
 
 
-class PrefixListGlobalRulestackResource(ProxyResource):
+class PrefixListGlobalRulestackResource(ProxyResource, total=False):
     """GlobalRulestack prefixList.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1399,7 +1450,7 @@ class PrefixListGlobalRulestackResource(ProxyResource):
     """The resource-specific properties for this resource. Required."""
 
 
-class PrefixListResource(ProxyResource):
+class PrefixListResource(ProxyResource, total=False):
     """LocalRulestack prefixList.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1451,7 +1502,7 @@ class PrefixObject(TypedDict, total=False):
      \"Deleting\", \"Succeeded\", \"Failed\", \"Canceled\", \"Deleted\", and \"NotSpecified\"."""
 
 
-class PreRulesResource(ProxyResource):
+class PreRulesResource(ProxyResource, total=False):
     """PreRulestack rule list.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1632,6 +1683,17 @@ class RulestackProperties(TypedDict, total=False):
     """Security Profile."""
 
 
+class ScmLinkCodeRequest(TypedDict, total=False):
+    """The Strata Cloud Manager link code to resolve.
+
+    :ivar scmLinkCode: The Strata Cloud Manager link code supplied by the customer. Required.
+    :vartype scmLinkCode: str
+    """
+
+    scmLinkCode: Required[str]
+    """The Strata Cloud Manager link code supplied by the customer. Required."""
+
+
 class SecurityServices(TypedDict, total=False):
     """security services.
 
@@ -1719,10 +1781,16 @@ class StrataCloudManagerConfig(TypedDict, total=False):
     :ivar cloudManagerName: Strata Cloud Manager name which is intended to manage the policy for
      this firewall. Required.
     :vartype cloudManagerName: str
+    :ivar scmLinkCode: The Strata Cloud Manager link code supplied by the customer and validated
+     through the resolveStrataCloudManager provider action.
+    :vartype scmLinkCode: str
     """
 
     cloudManagerName: Required[str]
     """Strata Cloud Manager name which is intended to manage the policy for this firewall. Required."""
+    scmLinkCode: str
+    """The Strata Cloud Manager link code supplied by the customer and validated through the
+     resolveStrataCloudManager provider action."""
 
 
 class SystemData(TypedDict, total=False):

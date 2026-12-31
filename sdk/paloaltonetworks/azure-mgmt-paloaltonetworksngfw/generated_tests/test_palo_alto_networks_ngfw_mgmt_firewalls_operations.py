@@ -54,6 +54,8 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                         "networkType": "str",
                         "publicIps": [{"address": "str", "resourceId": "str"}],
                         "egressNatIp": [{"address": "str", "resourceId": "str"}],
+                        "outboundIdleTimeoutInMinutes": 0,
+                        "outboundTcpReset": "str",
                         "privateSourceNatRulesDestination": ["str"],
                         "trustedRanges": ["str"],
                         "vnetConfiguration": {
@@ -77,6 +79,7 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                         "usageType": "str",
                     },
                     "associatedRulestack": {"location": "str", "resourceId": "str", "rulestackId": "str"},
+                    "firewallMode": "str",
                     "firewallSku": "str",
                     "frontEndSettings": [
                         {
@@ -87,6 +90,9 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                             },
                             "name": "str",
                             "protocol": "str",
+                            "idleTimeoutInMinutes": 0,
+                            "loadDistribution": "str",
+                            "tcpReset": "str",
                         }
                     ],
                     "isPanoramaManaged": "str",
@@ -103,7 +109,8 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                         "vmAuthKey": "str",
                     },
                     "provisioningState": "str",
-                    "strataCloudManagerConfig": {"cloudManagerName": "str"},
+                    "sessionDrainTimeoutInMinutes": 0,
+                    "strataCloudManagerConfig": {"cloudManagerName": "str", "scmLinkCode": "str"},
                 },
                 "id": "str",
                 "identity": {
@@ -158,6 +165,9 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                             },
                             "name": "str",
                             "protocol": "str",
+                            "idleTimeoutInMinutes": 0,
+                            "loadDistribution": "str",
+                            "tcpReset": "str",
                         }
                     ],
                     "isPanoramaManaged": "str",
@@ -173,6 +183,8 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                         "networkType": "str",
                         "publicIps": [{"address": "str", "resourceId": "str"}],
                         "egressNatIp": [{"address": "str", "resourceId": "str"}],
+                        "outboundIdleTimeoutInMinutes": 0,
+                        "outboundTcpReset": "str",
                         "privateSourceNatRulesDestination": ["str"],
                         "trustedRanges": ["str"],
                         "vnetConfiguration": {
@@ -206,7 +218,7 @@ class TestPaloAltoNetworksNgfwMgmtFirewallsOperations(AzureMgmtRecordedTestCase)
                         "effectiveDate": "2020-02-20 00:00:00",
                         "usageType": "str",
                     },
-                    "strataCloudManagerConfig": {"cloudManagerName": "str"},
+                    "strataCloudManagerConfig": {"cloudManagerName": "str", "scmLinkCode": "str"},
                 },
                 "tags": {"str": "str"},
             },

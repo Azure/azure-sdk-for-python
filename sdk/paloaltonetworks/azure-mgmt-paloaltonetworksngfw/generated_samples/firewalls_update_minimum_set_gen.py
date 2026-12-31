@@ -53,6 +53,9 @@ def main():
                         "frontendConfiguration": {"address": {"address": "str", "resourceId": "str"}, "port": "str"},
                         "name": "str",
                         "protocol": "str",
+                        "idleTimeoutInMinutes": 0,
+                        "loadDistribution": "str",
+                        "tcpReset": "str",
                     }
                 ],
                 "isPanoramaManaged": "str",
@@ -68,6 +71,8 @@ def main():
                     "networkType": "str",
                     "publicIps": [{"address": "str", "resourceId": "str"}],
                     "egressNatIp": [{"address": "str", "resourceId": "str"}],
+                    "outboundIdleTimeoutInMinutes": 0,
+                    "outboundTcpReset": "str",
                     "privateSourceNatRulesDestination": ["str"],
                     "trustedRanges": ["str"],
                     "vnetConfiguration": {
@@ -101,7 +106,7 @@ def main():
                     "effectiveDate": "2020-02-20 00:00:00",
                     "usageType": "str",
                 },
-                "strataCloudManagerConfig": {"cloudManagerName": "str"},
+                "strataCloudManagerConfig": {"cloudManagerName": "str", "scmLinkCode": "str"},
             },
             "tags": {"str": "str"},
         },
@@ -109,6 +114,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-07-29-preview/Firewalls_Update_MinimumSet_Gen.json
+# x-ms-original-file: 2026-09-25-preview/Firewalls_Update_MinimumSet_Gen.json
 if __name__ == "__main__":
     main()
