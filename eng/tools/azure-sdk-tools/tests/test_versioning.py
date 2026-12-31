@@ -5,12 +5,14 @@ import json
 from tempfile import mkdtemp
 
 import pytest
+import tomli_w
 from packaging.requirements import Requirement
 
 from ci_tools import functions
 from ci_tools.parsing import ParsedSetup
+from ci_tools.parsing.parse_functions import get_pyproject_dict, get_version_py
 from ci_tools.versioning.version_set_dev import set_dev_version
-from ci_tools.versioning.version_shared import get_classification, DEV_STATUS_REGEX
+from ci_tools.versioning.version_shared import get_classification, DEV_STATUS_REGEX, set_version_py
 
 integration_folder = os.path.join(os.path.dirname(__file__), "integration")
 setup_folder = os.path.join(integration_folder, "scenarios", "setup_py_project_def")
@@ -81,6 +83,39 @@ def test_set_dev_version_on_pyproject(input_folder):
     # Expect version to have 'a' suffix with zero-padded build id
     assert parsed_after.version == "0.0.1a20250813001"
     assert "Development Status :: 4 - Beta" in parsed_after.classifiers
+
+
+def test_set_dev_version_updates_static_project_and_runtime(tmp_path):
+    shutil.copytree(pyproject_beta_folder, tmp_path, dirs_exist_ok=True)
+    project = tmp_path / "pyproject.toml"
+    config = get_pyproject_dict(str(project))
+    del config["project"]["dynamic"]
+    del config["tool"]["setuptools"]["dynamic"]
+    config["project"]["version"] = "0.0.1b1"
+    config["project"]["dependencies"] = []
+    project.write_text(tomli_w.dumps(config), encoding="utf-8")
+    parsed = ParsedSetup.from_path(str(tmp_path))
+    set_dev_version([parsed], "20250813001")
+    assert get_pyproject_dict(str(project))["project"]["version"] == "0.0.1a20250813001"
+    with open(get_version_py(str(project)), encoding="utf-8") as runtime:
+        assert 'VERSION = "0.0.1a20250813001"' in runtime.read()
+
+
+def test_release_update_preserves_other_versions_and_comments(tmp_path):
+    shutil.copytree(pyproject_beta_folder, tmp_path, dirs_exist_ok=True)
+    project = tmp_path / "pyproject.toml"
+    contents = """[tool.example]
+version = "5.0.0b1"
+
+[project]
+name = "azure-keyvault-keys"
+version = '5.0.0b1'  # planned release
+"""
+    project.write_text(contents, encoding="utf-8")
+    set_version_py(str(project), "5.0.0b2")
+    assert project.read_text(encoding="utf-8") == contents.replace("'5.0.0b1'", "'5.0.0b2'")
+    with open(get_version_py(str(project)), encoding="utf-8") as runtime:
+        assert 'VERSION = "5.0.0b2"' in runtime.read()
 
 
 def test_set_dev_version_on_setup():
