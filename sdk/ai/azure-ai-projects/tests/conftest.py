@@ -17,11 +17,12 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Any, Dict
 import pytest
 from dotenv import find_dotenv, load_dotenv
 from devtools_testutils import (
     remove_batch_sanitizers,
-    add_general_regex_sanitizer,
+    add_general_regex_sanitizer as _add_general_regex_sanitizer,
     add_header_regex_sanitizer,
     add_body_regex_sanitizer,
     add_body_string_sanitizer,
@@ -32,8 +33,24 @@ from devtools_testutils import (
 )
 from devtools_testutils.proxy_startup import test_proxy
 from test_base import envVars
+from sanitizer_conditions import uri_condition
 
 _SERVICE_PREPARER_DEFAULTS = {key.value: value for key, value in envVars.items()}
+
+
+def add_general_regex_sanitizer(*, regex: str, value: str, condition: Dict[str, str], **kwargs: Any) -> None:
+    """Add a general regex sanitizer that is always scoped by a Test Proxy condition.
+
+    :keyword regex: The regex to match.
+    :paramtype regex: str
+    :keyword value: The replacement value.
+    :paramtype value: str
+    :keyword condition: The Test Proxy condition, normally from ``uri_condition(...)``.
+    :paramtype condition: dict[str, str]
+    """
+    if not condition or not condition.get("uriRegex"):
+        raise ValueError("add_general_regex_sanitizer requires a condition with a non-empty 'uriRegex'.")
+    _add_general_regex_sanitizer(regex=regex, value=value, condition=condition, **kwargs)
 
 
 def _get_ci_environment_options():
@@ -195,7 +212,6 @@ class SanitizedValues:
     PROJECT_NAME = "sanitized-project-name"
     COMPONENT_NAME = "sanitized-component-name"
     AGENT_NAME = "sanitized-agent-name"
-    AGENTS_API_VERSION = "sanitized-api-version"
     API_KEY = "sanitized-api-key"
     MODEL_DEPLOYMENT_NAME = "sanitized-model-deployment-name"
 
@@ -209,7 +225,6 @@ def sanitized_values():
         "account_name": f"{SanitizedValues.ACCOUNT_NAME}",
         "component_name": f"{SanitizedValues.COMPONENT_NAME}",
         "agent_name": f"{SanitizedValues.AGENT_NAME}",
-        "agents_api_version": f"{SanitizedValues.AGENTS_API_VERSION}",
         "api_key": f"{SanitizedValues.API_KEY}",
         "model_deployment_name": f"{SanitizedValues.MODEL_DEPLOYMENT_NAME}",
     }
@@ -234,76 +249,129 @@ def add_agent_insights_sanitizers() -> None:
     add_general_regex_sanitizer(
         regex=r"\bmonitor_[0-9a-f-]{32,36}\b",
         value="monitor_00000000000000000000000000000000",
+        condition=uri_condition(
+            "agent_insight_monitors.begin_create_run",
+            "agent_insight_monitors.cancel_run",
+            "agent_insight_monitors.create",
+            "agent_insight_monitors.delete",
+            "agent_insight_monitors.get",
+            "agent_insight_monitors.get_insight",
+            "agent_insight_monitors.get_run",
+            "agent_insight_monitors.list",
+            "agent_insight_monitors.list_insights",
+            "agent_insight_monitors.list_runs",
+            "agent_insight_monitors.reset",
+            "agent_insight_monitors.update",
+            "agent_insight_monitors.update_insight",
+        ),
     )
     add_general_regex_sanitizer(
         regex=r"\brun_[0-9a-f-]{32,36}\b",
         value="run_00000000000000000000000000000000",
+        condition=uri_condition(
+            "agent_insight_monitors.begin_create_run",
+            "agent_insight_monitors.cancel_run",
+            "agent_insight_monitors.get_insight",
+            "agent_insight_monitors.get_run",
+            "agent_insight_monitors.list_insights",
+            "agent_insight_monitors.list_runs",
+            "agent_insight_monitors.update_insight",
+        ),
     )
     add_general_regex_sanitizer(
         regex=r"\binsight_[0-9a-f]{24,64}\b",
         value="insight_000000000000000000000000",
+        condition=uri_condition(
+            "agent_insight_monitors.get_insight",
+            "agent_insight_monitors.get_run",
+            "agent_insight_monitors.list_insights",
+            "agent_insight_monitors.list_runs",
+            "agent_insight_monitors.update_insight",
+        ),
     )
     add_body_key_sanitizer(
         json_path="$..trace_id",
         value="00000000000000000000000000000000",
     )
+    # The Agent Insights endpoint host is the host of every request in those tests.
     add_general_regex_sanitizer(
         regex=r"https://(?:agent-insights|Sanitized)\.[a-z0-9-]+\.hyena\.infra\.ai\.azure\.com",
         value="https://sanitized-agent-insights.azure.com",
+        condition=uri_condition("all"),
     )
 
 
 @pytest.fixture(scope="session", autouse=True)
 def add_sanitizers(test_proxy, sanitized_values):
 
+    # Resource names in URL paths can appear in any request or response, so these apply to all traffic.
     def sanitize_url_paths():
 
         add_general_regex_sanitizer(
             regex=r"/subscriptions/([-\w\._\(\)]+)",
             value=sanitized_values["subscription_id"],
             group_for_replace="1",
+            condition=uri_condition("all"),
         )
 
         add_general_regex_sanitizer(
             regex=r"/resource[gG]roups/([-\w\._\(\)]+)",
             value=sanitized_values["resource_group_name"],
             group_for_replace="1",
+            condition=uri_condition("all"),
         )
 
         add_general_regex_sanitizer(
-            regex=r"/projects/([-\w\._\(\)]+)", value=sanitized_values["project_name"], group_for_replace="1"
+            regex=r"/projects/([-\w\._\(\)]+)",
+            value=sanitized_values["project_name"],
+            group_for_replace="1",
+            condition=uri_condition("all"),
         )
 
         add_general_regex_sanitizer(
-            regex=r"/accounts/([-\w\._\(\)]+)", value=sanitized_values["account_name"], group_for_replace="1"
+            regex=r"/accounts/([-\w\._\(\)]+)",
+            value=sanitized_values["account_name"],
+            group_for_replace="1",
+            condition=uri_condition("all"),
         )
 
         add_general_regex_sanitizer(
-            regex=r"/components/([-\w\._\(\)]+)", value=sanitized_values["component_name"], group_for_replace="1"
-        )
-
-        # azure-ai-projects package takes dependency on azure-ai-agents package, but does not specify exactly what
-        # version. When you do the local test recordings, you may have one version of azure-ai-agents installed.
-        # When the tests run in CI pipeline, it will use latest stable version, which may or may not match the
-        # local version you installed. We have tests that return an Agents client, then makes a call. So we want to
-        # remove the api-version from the recordings.
-        add_general_regex_sanitizer(
-            regex=r"/assistants.*?api-version=(.*)", value=sanitized_values["agents_api_version"], group_for_replace="1"
+            regex=r"/components/([-\w\._\(\)]+)",
+            value=sanitized_values["component_name"],
+            group_for_replace="1",
+            condition=uri_condition("all"),
         )
 
     sanitize_url_paths()
 
     # Sanitize fine-tuning job IDs in URLs and response bodies
-    add_general_regex_sanitizer(regex=r"ftjob-[a-f0-9]+", value="sanitized-ftjob-id")
+    add_general_regex_sanitizer(
+        regex=r"ftjob-[a-f0-9]+",
+        value="sanitized-ftjob-id",
+        condition=uri_condition("openai.conversations", "openai.fine_tuning", "openai.responses"),
+    )
 
-    # Sanitize deployment names that are derived from job IDs (e.g., test-6158cfe2)
-    add_general_regex_sanitizer(regex=r"test-[a-f0-9]{8}", value="test-ftjob-id")
+    # Sanitize deployment names that are derived from job IDs (e.g., test-6158cfe2). The fine-tuning tests
+    # create the deployment through ARM and then call it through the Responses API.
+    add_general_regex_sanitizer(
+        regex=r"test-[a-f0-9]{8}",
+        value="test-ftjob-id",
+        condition=uri_condition("arm", "openai.responses"),
+    )
 
     # Sanitize file IDs in URLs and response bodies
-    add_general_regex_sanitizer(regex=r"file-[a-f0-9]+", value="sanitized-file-id")
+    add_general_regex_sanitizer(
+        regex=r"file-[a-f0-9]+",
+        value="sanitized-file-id",
+        condition=uri_condition("datasets.list", "openai.files", "openai.fine_tuning", "openai.responses"),
+    )
 
     # Sanitize checkpoint IDs in URLs and response bodies
-    add_general_regex_sanitizer(regex=r"ftchkpt-[a-f0-9]+", value="sanitized-checkpoint-id")
+    add_general_regex_sanitizer(
+        regex=r"ftchkpt-[a-f0-9]+",
+        value="sanitized-checkpoint-id",
+        condition=uri_condition("openai.fine_tuning"),
+    )
 
     # Shared by Agent Insights and Voice Agents. Campaign tests sanitize IDs separately
     # to keep the response header and follow-up GET URL in sync.
@@ -316,32 +384,98 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_agent_insights_sanitizers()
 
     # Sanitize eval dataset names with timestamps (e.g., eval-data-2026-01-19_040648_UTC)
-    add_general_regex_sanitizer(regex=r"eval-data-\d{4}-\d{2}-\d{2}_\d{6}_UTC", value="eval-data-sanitized-timestamp")
+    add_general_regex_sanitizer(
+        regex=r"eval-data-\d{4}-\d{2}-\d{2}_\d{6}_UTC",
+        value="eval-data-sanitized-timestamp",
+        condition=uri_condition(
+            "datasets.create_or_update",
+            "datasets.delete",
+            "datasets.get",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "openai.evals",
+        ),
+    )
 
     # Preserve distinct job/dataset names while stabilizing their timestamp/UUID suffixes.
     add_general_regex_sanitizer(
         regex=r"simulation-seed(?:-sample)?-(\d{12}-[a-f0-9]{4})",
         value="sanitized-run-id",
         group_for_replace="1",
+        condition=uri_condition(
+            "datasets.begin_create_generation_job",
+            "datasets.create_or_update",
+            "datasets.delete",
+            "datasets.delete_generation_job",
+            "datasets.get",
+            "datasets.get_credentials",
+            "datasets.get_generation_job",
+            "datasets.list_generation_jobs",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
 
     # Sanitize Unix timestamps in eval names (from sample_redteam_evaluations.py)
     # Pattern 1: "Red Team Agent Safety Evaluation -<timestamp>"
-    add_general_regex_sanitizer(regex=r"Evaluation -\d{10}", value="Evaluation -SANITIZED-TS")
+    add_general_regex_sanitizer(
+        regex=r"Evaluation -\d{10}", value="Evaluation -SANITIZED-TS", condition=uri_condition("openai.evals")
+    )
     # Pattern 2: "Eval Run for <agent_name> -<timestamp>" (agent name already sanitized)
-    add_general_regex_sanitizer(regex=r"sanitized-agent-name -\d{10}", value="sanitized-agent-name -SANITIZED-TS")
+    add_general_regex_sanitizer(
+        regex=r"sanitized-agent-name -\d{10}",
+        value="sanitized-agent-name -SANITIZED-TS",
+        condition=uri_condition("openai.evals"),
+    )
 
     # Sanitize per-recording random model name used by `.beta.models` sample tests.
     # Live re-recordings need a unique `<name>/<version>` namespace (Foundry's
     # asset store reserves it permanently after `delete`), so we use a random
     # suffix at recording time and normalize it here so playback URLs match.
-    add_general_regex_sanitizer(regex=r"recsmplmdl[a-f0-9]+", value="recsmplmdl00000000")
+    add_general_regex_sanitizer(
+        regex=r"recsmplmdl[a-f0-9]+",
+        value="recsmplmdl00000000",
+        condition=uri_condition(
+            "beta.models.create",
+            "beta.models.delete",
+            "beta.models.get",
+            "beta.models.get_credentials",
+            "beta.models.list",
+            "beta.models.list_versions",
+            "beta.models.pending_create_version",
+            "beta.models.pending_upload",
+            "beta.models.update",
+        ),
+    )
+
+    # The storage account and container below come back from `pending_upload` and `get_credentials`,
+    # and are then echoed by other operations on the same asset and by the blob uploads to the SAS URL.
 
     # Sanitize Foundry project-managed Azure Storage account hostnames returned
     # by `.beta.models.pending_upload` (shape: `sa<14 hex chars>.blob.core.windows.net`).
     add_general_regex_sanitizer(
         regex=r"sa[a-z0-9]{14,}\.blob\.core\.windows\.net",
         value="sanitized-storage-account.blob.core.windows.net",
+        condition=uri_condition(
+            "beta.evaluators.get_credentials",
+            "beta.evaluators.pending_upload",
+            "beta.models.create",
+            "beta.models.delete",
+            "beta.models.get",
+            "beta.models.get_credentials",
+            "beta.models.list",
+            "beta.models.list_versions",
+            "beta.models.pending_create_version",
+            "beta.models.pending_upload",
+            "beta.models.update",
+            "datasets.get_credentials",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
 
     # Sanitize the per-pending-upload container name returned by Foundry
@@ -349,23 +483,85 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_general_regex_sanitizer(
         regex=r"/[a-z0-9-]+-pr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
         value="/sanitized-pending-upload-container",
+        condition=uri_condition(
+            "beta.evaluators.get_credentials",
+            "beta.evaluators.pending_upload",
+            "beta.models.create",
+            "beta.models.delete",
+            "beta.models.get",
+            "beta.models.get_credentials",
+            "beta.models.list",
+            "beta.models.list_versions",
+            "beta.models.pending_create_version",
+            "beta.models.pending_upload",
+            "beta.models.update",
+            "datasets.get_credentials",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
 
-    # Sanitize SAS-token query strings returned by `.beta.models.pending_upload`
-    # (signed URLs to a Foundry-managed Storage container). Match conservatively
-    # on the `sig=` parameter which is unique to SAS tokens and isn't used by
-    # regular Azure API URLs.
+    # Sanitize SAS-token query strings returned by `pending_upload` and `get_credentials`
+    # (signed URLs to a Foundry-managed Storage container) and sent with the blob uploads.
+    # Connections are included because `connections.get` can return SAS credentials.
     add_general_regex_sanitizer(
         regex=r"sig=[A-Za-z0-9%]+",
         value="sig=sanitized-sas-sig",
+        condition=uri_condition(
+            "beta.evaluators.get_credentials",
+            "beta.evaluators.pending_upload",
+            "beta.models.create",
+            "beta.models.get_credentials",
+            "beta.models.pending_upload",
+            "connections.get",
+            "connections.get_default",
+            "connections.list",
+            "datasets.get_credentials",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
     add_general_regex_sanitizer(
         regex=r"skoid=[A-Fa-f0-9\-]+",
         value="skoid=00000000-0000-0000-0000-000000000000",
+        condition=uri_condition(
+            "beta.evaluators.get_credentials",
+            "beta.evaluators.pending_upload",
+            "beta.models.create",
+            "beta.models.get_credentials",
+            "beta.models.pending_upload",
+            "connections.get",
+            "connections.get_default",
+            "connections.list",
+            "datasets.get_credentials",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
     add_general_regex_sanitizer(
         regex=r"sktid=[A-Fa-f0-9\-]+",
         value="sktid=00000000-0000-0000-0000-000000000000",
+        condition=uri_condition(
+            "beta.evaluators.get_credentials",
+            "beta.evaluators.pending_upload",
+            "beta.models.create",
+            "beta.models.get_credentials",
+            "beta.models.pending_upload",
+            "connections.get",
+            "connections.get_default",
+            "connections.list",
+            "datasets.get_credentials",
+            "datasets.pending_upload",
+            "datasets.upload_file",
+            "datasets.upload_folder",
+            "blob",
+        ),
     )
 
     # Sanitize `/workspaces/<name>` URL segments (some Foundry asset-store URLs
@@ -375,6 +571,7 @@ def add_sanitizers(test_proxy, sanitized_values):
         regex=r"/workspaces/([-\w\._\(\)]+)",
         value=sanitized_values["account_name"],
         group_for_replace="1",
+        condition=uri_condition("all"),
     )
 
     # Sanitize Foundry `azureai://` asset URIs whose `accounts/<name>` and
@@ -382,6 +579,7 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_general_regex_sanitizer(
         regex=r"azureai://accounts/([^/]+)/projects/([^/]+)",
         value=f"azureai://accounts/{sanitized_values['account_name']}/projects/{sanitized_values['project_name']}",
+        condition=uri_condition("all"),
     )
 
     # Sanitize the live Foundry project's account/project names anywhere they
@@ -404,7 +602,7 @@ def add_sanitizers(test_proxy, sanitized_values):
                 (_live_account, sanitized_values["account_name"]),
                 (_live_project, sanitized_values["project_name"]),
             ):
-                add_general_regex_sanitizer(regex=re.escape(_name), value=_placeholder)
+                add_general_regex_sanitizer(regex=re.escape(_name), value=_placeholder, condition=uri_condition("all"))
                 add_body_string_sanitizer(target=_name, value=_placeholder)
 
     # Sanitize image-generation deployment name from live env when present.
@@ -420,7 +618,9 @@ def add_sanitizers(test_proxy, sanitized_values):
         if value
     }
     for image_generation_model in image_generation_models:
-        add_general_regex_sanitizer(regex=re.escape(image_generation_model), value="sanitized-gpt-image")
+        add_general_regex_sanitizer(
+            regex=re.escape(image_generation_model), value="sanitized-gpt-image", condition=uri_condition("all")
+        )
         add_header_regex_sanitizer(
             key="x-ms-oai-image-generation-deployment",
             regex=re.escape(image_generation_model),
@@ -456,6 +656,7 @@ def add_sanitizers(test_proxy, sanitized_values):
         add_general_regex_sanitizer(
             regex=re.escape(name),
             value=placeholder,
+            condition=uri_condition("all"),
         )
         add_body_string_sanitizer(
             target=name,
@@ -468,6 +669,7 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_general_regex_sanitizer(
         regex=r"(?<![A-Za-z0-9._-])gpt-(?!image\b)[A-Za-z0-9][A-Za-z0-9._-]*",
         value=sanitized_values["model_deployment_name"],
+        condition=uri_condition("all"),
     )
 
     add_header_regex_sanitizer(key="api-key", value=SanitizedValues.API_KEY)
@@ -489,7 +691,9 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_body_key_sanitizer(json_path="credentials.key", value=SanitizedValues.API_KEY)
 
     # Sanitize GitHub personal access tokens that may appear in connection credentials
-    add_general_regex_sanitizer(regex=r"github_pat_[A-Za-z0-9_]+", value="sanitized-github-pat")
+    add_general_regex_sanitizer(
+        regex=r"github_pat_[A-Za-z0-9_]+", value="sanitized-github-pat", condition=uri_condition("all")
+    )
     add_body_key_sanitizer(
         json_path="$..authorization",
         value="Bearer sanitized-github-pat",
@@ -521,6 +725,7 @@ def add_sanitizers(test_proxy, sanitized_values):
         regex=r"https://([a-z0-9-]+)\.blob\.core\.windows\.net",
         value="Sanitized",
         group_for_replace="1",
+        condition=uri_condition("all"),
     )
 
     add_body_key_sanitizer(
@@ -582,13 +787,22 @@ def add_sanitizers(test_proxy, sanitized_values):
     remove_batch_sanitizers(["AZSDK3493"])
     remove_batch_sanitizers(["AZSDK3430"])
 
-    # Sanitize ARM operation headers that contain certificates and identifiers
-    add_general_regex_sanitizer(regex=r"[?&]t=[0-9]+", value="&t=sanitized-timestamp")
-    add_general_regex_sanitizer(regex=r"[?&]c=[^&\"]+", value="&c=sanitized-certificate")
-    add_general_regex_sanitizer(regex=r"[?&]s=[^&\"]+", value="&s=sanitized-signature")
-    add_general_regex_sanitizer(regex=r"[?&]h=[^&\"]+", value="&h=sanitized-hash")
-    add_general_regex_sanitizer(regex=r"operationResults/[a-f0-9\-]+", value="operationResults/sanitized-operation-id")
-    add_general_regex_sanitizer(regex=r"https://management\.azure\.com/", value="https://sanitized.azure.com/")
+    # Sanitize ARM operation headers that contain certificates and identifiers. The short query-parameter
+    # patterns would also rewrite unrelated text (for example "?s=..." in a prompt), so limit them to ARM.
+    add_general_regex_sanitizer(regex=r"[?&]t=[0-9]+", value="&t=sanitized-timestamp", condition=uri_condition("arm"))
+    add_general_regex_sanitizer(
+        regex=r"[?&]c=[^&\"]+", value="&c=sanitized-certificate", condition=uri_condition("arm")
+    )
+    add_general_regex_sanitizer(regex=r"[?&]s=[^&\"]+", value="&s=sanitized-signature", condition=uri_condition("arm"))
+    add_general_regex_sanitizer(regex=r"[?&]h=[^&\"]+", value="&h=sanitized-hash", condition=uri_condition("arm"))
+    add_general_regex_sanitizer(
+        regex=r"operationResults/[a-f0-9\-]+",
+        value="operationResults/sanitized-operation-id",
+        condition=uri_condition("arm"),
+    )
+    add_general_regex_sanitizer(
+        regex=r"https://management\.azure\.com/", value="https://sanitized.azure.com/", condition=uri_condition("arm")
+    )
 
     # Tests load only the env vars they declare via servicePreparer, and EnvironmentVariableLoader
     # registers real->fake sanitizers only for those keys. Register them for every known key so recordings

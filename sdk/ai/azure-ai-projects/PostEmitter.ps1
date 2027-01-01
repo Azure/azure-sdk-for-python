@@ -256,8 +256,19 @@ $c = Get-Content $f -Raw -ErrorAction Stop
 $c = Repair-EvalItemContentAlias -Content $c
 Set-Content $f $c -NoNewline -ErrorAction Stop
 
-# Regenerate API review artifacts and the public method inventory.
 $pythonExecutable = (Get-Command python -ErrorAction Stop).Source
+
+# Regenerate the operation -> uriRegex table used to scope Test Proxy sanitizers in tests/conftest.py.
+& $pythonExecutable tests\build_operation_uri_conditions.py tests\operation_uri_conditions.py
+if ($LASTEXITCODE -ne 0) {
+    throw "Operation URI condition table generation failed with exit code $LASTEXITCODE."
+}
+& $pythonExecutable -m black -l 120 --quiet tests\operation_uri_conditions.py
+if ($LASTEXITCODE -ne 0) {
+    throw "Formatting tests\operation_uri_conditions.py failed with exit code $LASTEXITCODE."
+}
+
+# Regenerate API review artifacts and the public method inventory.
 & $pythonExecutable -m pip install --no-deps --editable .
 if ($LASTEXITCODE -ne 0) {
     throw "Editable package installation failed with exit code $LASTEXITCODE."
