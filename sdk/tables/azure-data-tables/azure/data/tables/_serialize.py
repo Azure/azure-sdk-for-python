@@ -36,9 +36,20 @@ def _parameter_filter_substitution(parameters: Optional[Dict[str, str]], query_f
     """
     if parameters:
         filter_strings = query_filter.split(" ")
+        in_literal = False
         for index, word in enumerate(filter_strings):
-            if word[0] == "@":
-                val = parameters[word[1:]]
+            # Words inside a quoted string literal are left as is; an escaped quote ('') toggles twice
+            starts_in_literal = in_literal
+            in_literal ^= word.count("'") % 2 == 1
+            if starts_in_literal:
+                continue
+            # A parameter can be wrapped in parentheses, e.g. "(PartitionKey eq @pk)"
+            name = word.lstrip("(")
+            if name.startswith("@"):
+                prefix = word[: len(word) - len(name)]
+                name = name[1:].rstrip(")")
+                suffix = word[len(prefix) + 1 + len(name) :]
+                val = parameters[name]
                 if val in [True, False]:
                     filter_strings[index] = str(val).lower()
                 elif isinstance(val, (float)):
@@ -59,6 +70,7 @@ def _parameter_filter_substitution(parameters: Optional[Dict[str, str]], query_f
                 else:
                     val = val.replace("'", "''")
                     filter_strings[index] = f"'{val}'"
+                filter_strings[index] = prefix + filter_strings[index] + suffix
         return " ".join(filter_strings)
     return query_filter
 

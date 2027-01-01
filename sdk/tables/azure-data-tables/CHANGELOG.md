@@ -12,6 +12,7 @@
 
 * Fixed duplicate odata tag bug in encoder when Entity property has "@odata.type" provided.
 * Fixed a bug in encoder that int32 and int64 are mapped to int32 when no "@odata.type" provided.
+* Fixed `query_entities` and `query_tables` failing with `KeyError` when a parameter in `query_filter` is wrapped in parentheses, such as `(PartitionKey eq @pk)`, and with `IndexError` when `query_filter` contains repeated spaces.
 
 ### Other Changes
 
