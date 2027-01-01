@@ -209,14 +209,13 @@ def _timedelta_as_isostr(td: timedelta) -> str:
     :rtype: str
     """
 
-    # Split seconds to larger units
-    seconds = td.total_seconds()
-    minutes, seconds = divmod(seconds, 60)
+    # Work with normalized integer fields to preserve microseconds for long durations.
+    negative = td.days < 0
+    if negative:
+        td = -td
+    days = td.days
+    minutes, seconds = divmod(td.seconds, 60)
     hours, minutes = divmod(minutes, 60)
-    days, hours = divmod(hours, 24)
-
-    days, hours, minutes = list(map(int, (days, hours, minutes)))
-    seconds = round(seconds, 6)
 
     # Build date
     date_str = ""
@@ -236,21 +235,12 @@ def _timedelta_as_isostr(td: timedelta) -> str:
     if bigger_exists:
         time_str += "{:02}M".format(minutes)
 
-    # Seconds
-    try:
-        if seconds.is_integer():
-            seconds_string = "{:02}".format(int(seconds))
-        else:
-            # 9 chars long w/ leading 0, 6 digits after decimal
-            seconds_string = "%09.6f" % seconds
-            # Remove trailing zeros
-            seconds_string = seconds_string.rstrip("0")
-    except AttributeError:  # int.is_integer() raises
-        seconds_string = "{:02}".format(seconds)
-
+    seconds_string = "{:02}".format(seconds)
+    if td.microseconds:
+        seconds_string += ".{:06}".format(td.microseconds).rstrip("0")
     time_str += "{}S".format(seconds_string)
 
-    return "P" + date_str + time_str
+    return ("-P" if negative else "P") + date_str + time_str
 
 
 def _datetime_as_isostr(dt: Union[datetime, date, time, timedelta]) -> str:
