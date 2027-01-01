@@ -20,6 +20,7 @@ except ImportError as e:
         "SQLAlchemy dependencies are not installed. Install them with: pip install azure-postgresql-auth[sqlalchemy]"
     ) from e
 
+from azure_postgresql_auth._tls import require_tcp_hosts
 from azure_postgresql_auth.core import get_entra_conninfo_async
 from azure_postgresql_auth.errors import CredentialValueError, EntraConnectionValueError
 
@@ -42,6 +43,7 @@ def create_asyncpg_engine(
     :rtype: ~sqlalchemy.ext.asyncio.AsyncEngine
     :raises ~azure_postgresql_auth.CredentialValueError: If ``credential`` is not an
         ``AsyncTokenCredential``.
+    :raises ~azure_postgresql_auth.EntraConnectionValueError: If verified TLS is not configured for token use.
     :raises ImportError: If ``asyncpg`` is not installed.
 
     Additional keyword arguments are forwarded to ``create_async_engine``. Values
@@ -65,6 +67,16 @@ def create_asyncpg_engine(
     if "sslmode" in connect_args and "ssl" not in connect_args:
         connect_args["ssl"] = connect_args["sslmode"]
     connect_args.pop("sslmode", None)
+    if "password" not in connect_args:
+        # Let asyncpg create and own its context so its verification settings remain consistent through the handshake.
+        if connect_args.get("ssl") != "verify-full":
+            raise EntraConnectionValueError("Microsoft Entra authentication requires asyncpg ssl='verify-full'.")
+        connect_args["ssl"] = "verify-full"
+        host = connect_args.get("host")
+        hosts = tuple(host) if isinstance(host, (list, tuple)) else (host,)
+        require_tcp_hosts(hosts)
+        if isinstance(host, list):
+            connect_args["host"] = hosts
 
     async def async_creator() -> Any:
         try:

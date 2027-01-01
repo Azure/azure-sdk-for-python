@@ -54,33 +54,42 @@ def async_credential():
 
 
 @pytest.fixture(scope="session")
-def connection_dsn():
-    """Get a psycopg2-style DSN connection string."""
-    host, database, port = _get_pg_config()
-    return f"host={host} port={port} dbname={database} sslmode=require"
+def postgresql_trust_roots():
+    """Use the system trust store unless a root CA bundle was configured."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        if "PGSSLROOTCERT" not in os.environ:
+            monkeypatch.setenv("PGSSLROOTCERT", "system")
+        yield
 
 
 @pytest.fixture(scope="session")
-def connection_params():
+def connection_dsn(postgresql_trust_roots):
+    """Get a psycopg2-style DSN connection string."""
+    host, database, port = _get_pg_config()
+    return f"host={host} port={port} dbname={database} sslmode=verify-full"
+
+
+@pytest.fixture(scope="session")
+def connection_params(postgresql_trust_roots):
     """Get psycopg3-style connection parameters as a dict."""
     host, database, port = _get_pg_config()
     return {
         "host": host,
         "port": port,
         "dbname": database,
-        "sslmode": "require",
+        "sslmode": "verify-full",
     }
 
 
 @pytest.fixture(scope="session")
-def connection_url():
+def connection_url(postgresql_trust_roots):
     """Get a SQLAlchemy sync connection URL (psycopg2 driver)."""
     host, database, port = _get_pg_config()
-    return f"postgresql+psycopg2://{host}:{port}/{database}?sslmode=require"
+    return f"postgresql+psycopg2://{host}:{port}/{database}?sslmode=verify-full"
 
 
 @pytest.fixture(scope="session")
-def async_connection_url():
+def async_connection_url(postgresql_trust_roots):
     """Get a SQLAlchemy async connection URL (psycopg driver)."""
     host, database, port = _get_pg_config()
-    return f"postgresql+psycopg://{host}:{port}/{database}?sslmode=require"
+    return f"postgresql+psycopg://{host}:{port}/{database}?sslmode=verify-full"

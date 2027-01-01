@@ -10,6 +10,7 @@ from typing import Any
 
 from azure.core.credentials import TokenCredential
 
+from azure_postgresql_auth._tls import require_libpq_tls
 from azure_postgresql_auth.core import get_entra_conninfo
 from azure_postgresql_auth.errors import (
     CredentialValueError,
@@ -42,7 +43,7 @@ class EntraConnection(connection):
     :raises ~azure_postgresql_auth.CredentialValueError:
         If the provided credential is not a valid TokenCredential.
     :raises ~azure_postgresql_auth.EntraConnectionValueError:
-        If Entra connection credentials cannot be retrieved.
+        If Entra connection credentials cannot be retrieved or verified TLS is not configured for token use.
     """
 
     def __init__(self, dsn: str, **kwargs: Any) -> None:
@@ -53,12 +54,14 @@ class EntraConnection(connection):
         if credential is None or not isinstance(credential, (TokenCredential)):
             raise CredentialValueError("credential is required and must be a TokenCredential for sync connections")
 
-        # Check if user and password are already provided
-        has_user = "user" in dsn_params or "user" in kwargs
-        has_password = "password" in dsn_params or "password" in kwargs
+        dsn_params.update(kwargs)
+        has_user = "user" in dsn_params
+        has_password = "password" in dsn_params
 
         # Only get Entra credentials if user or password is missing
         if not has_user or not has_password:
+            if not has_password:
+                require_libpq_tls(dsn_params)
             try:
                 entra_creds = get_entra_conninfo(credential)
             except Exception as e:
@@ -69,9 +72,6 @@ class EntraConnection(connection):
                 dsn_params["user"] = entra_creds["user"]
             if not has_password and "password" in entra_creds:
                 dsn_params["password"] = entra_creds["password"]
-
-        # Update DSN params with any kwargs (kwargs take precedence)
-        dsn_params.update(kwargs)
 
         # Create new DSN with updated credentials
         new_dsn = make_dsn(**dsn_params)

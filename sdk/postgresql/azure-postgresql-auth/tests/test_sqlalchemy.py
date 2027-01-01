@@ -17,7 +17,14 @@ from sqlalchemy import create_engine, text
 from azure_postgresql_auth.errors import CredentialValueError, EntraConnectionValueError
 from azure_postgresql_auth.sqlalchemy import enable_entra_authentication
 
-from utils import TEST_USERS, MockTokenCredential, capture_event_handler, create_valid_jwt_token
+from utils import (
+    TEST_USERS,
+    VERIFIED_TLS,
+    MockTokenCredential,
+    capture_event_handler,
+    create_valid_jwt_token,
+    mock_postgresql_dialect,
+)
 
 SYNC_MODULE = "azure_postgresql_auth.sqlalchemy.entra_connection"
 
@@ -38,14 +45,30 @@ class TestSqlalchemyEntraAuthentication:
         mock_listens_for.assert_called_once_with(mock_engine, "do_connect")
 
         credential = MockTokenCredential(token)
-        cparams = {"credential": credential}
-        dialect = MagicMock()
+        cparams = {"credential": credential, **VERIFIED_TLS}
+        dialect = mock_postgresql_dialect("psycopg2")
         dbapi_connection = MagicMock()
         dialect.connect.return_value = dbapi_connection
         assert handler(dialect, MagicMock(), [], cparams) is dbapi_connection
         mock_get_conninfo.assert_called_once_with(credential)
-        dialect.connect.assert_called_once_with(user=TEST_USERS["ENTRA_USER"], password=token)
-        assert cparams == {"credential": credential}
+        dialect.connect.assert_called_once_with(
+            **VERIFIED_TLS, gssencmode="disable", user=TEST_USERS["ENTRA_USER"], password=token
+        )
+        assert cparams == {"credential": credential, **VERIFIED_TLS}
+
+    def test_insecure_connect_args_override_verified_url(self):
+        credential = MockTokenCredential("unused")
+        engine = create_engine(
+            "postgresql+psycopg://server.example/db?sslmode=verify-full",
+            connect_args={"credential": credential, "sslmode": "require"},
+        )
+        try:
+            enable_entra_authentication(engine)
+            with pytest.raises(EntraConnectionValueError, match="verify-full"):
+                engine.connect()
+            assert credential.get_call_count() == 0
+        finally:
+            engine.dispose()
 
     def test_missing_credential_raises_error(self):
         """Test that the event handler raises CredentialValueError when no credential."""
@@ -73,14 +96,14 @@ class TestSqlalchemyEntraAuthentication:
             "password": token,
         }
         credential = MockTokenCredential(token)
-        cparams = {"credential": credential}
+        cparams = {"credential": credential, **VERIFIED_TLS}
 
         handler, _, _ = capture_event_handler(enable_entra_authentication, SYNC_MODULE)
-        dialect = MagicMock()
+        dialect = mock_postgresql_dialect()
         handler(dialect, MagicMock(), [], cparams)
         handler(dialect, MagicMock(), [], cparams)
 
-        assert cparams == {"credential": credential}
+        assert cparams == {"credential": credential, **VERIFIED_TLS}
         assert mock_get_conninfo.call_count == 2
         assert dialect.connect.call_count == 2
 
@@ -122,8 +145,8 @@ class TestSqlalchemyEntraAuthentication:
 
         handler, _, _ = capture_event_handler(enable_entra_authentication, SYNC_MODULE)
 
-        cparams = {"credential": credential, **cparams_extra}
-        handler(MagicMock(), MagicMock(), [], cparams)
+        cparams = {"credential": credential, **VERIFIED_TLS, **cparams_extra}
+        handler(mock_postgresql_dialect(), MagicMock(), [], cparams)
 
         if should_call:
             mock_get_conninfo.assert_called_once_with(credential)
@@ -140,7 +163,7 @@ class TestSqlalchemyEntraAuthentication:
         handler, _, _ = capture_event_handler(enable_entra_authentication, SYNC_MODULE)
 
         with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
-            handler(MagicMock(), MagicMock(), [], {"credential": credential})
+            handler(mock_postgresql_dialect(), MagicMock(), [], {"credential": credential, **VERIFIED_TLS})
 
 
 @pytest.mark.live_test_only

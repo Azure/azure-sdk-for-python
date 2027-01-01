@@ -23,6 +23,13 @@ TEST_USERS = {
     "MANAGED_IDENTITY_NAME": "managed-identity",
     "FALLBACK_USER": "fallback@example.com",
 }
+VERIFIED_TLS = {"host": "server.example", "sslmode": "verify-full"}
+
+
+def mock_postgresql_dialect(driver="psycopg"):
+    dialect = MagicMock()
+    dialect.configure_mock(name="postgresql", driver=driver)
+    return dialect
 
 
 def create_base64_url_string(input_str: str) -> str:

@@ -57,7 +57,7 @@ pip install aiohttp
 
 1. **Token Acquisition**: Uses Azure Identity credentials to acquire access tokens from Microsoft Entra ID.
 2. **Automatic Refresh**: Tokens are acquired for each new database connection.
-3. **Secure Transport**: Tokens are passed as passwords in PostgreSQL connection strings over SSL.
+3. **Secure Transport**: The driver sends the token as the database password only after verifying the server's TLS certificate and hostname.
 4. **Server Validation**: Azure Database for PostgreSQL validates the token and establishes the authenticated connection.
 5. **User Mapping**: The token's user principal name (UPN) is mapped to a PostgreSQL user for authorization.
 
@@ -76,9 +76,9 @@ The library requests the following OAuth2 scopes:
 
 ### Security features
 
-- **Token-based authentication**: No passwords stored or transmitted
+- **Token-based authentication**: No static database password is required
 - **Automatic expiration**: Tokens expire and are refreshed automatically
-- **SSL enforcement**: All connections require SSL encryption
+- **TLS enforcement**: The driver integrations require verified TLS before sending an Entra token
 - **Principle of least privilege**: Only database-specific scopes are requested
 
 ## Examples
@@ -92,6 +92,17 @@ in the same directory as the sample and update the variables:
 POSTGRES_SERVER=<your-server.postgres.database.azure.com>
 POSTGRES_DATABASE=<your_database_name>
 ```
+
+For Entra authentication, use the server's fully qualified DNS name and set `sslmode=verify-full` explicitly
+in the connection string or options. Use `PGSSLROOTCERT` or the psycopg `sslrootcert` setting to point to a
+trusted [Azure PostgreSQL root CA bundle](https://learn.microsoft.com/azure/postgresql/security/security-tls).
+With libpq 17 or later, `PGSSLROOTCERT=system` uses the system trust store. The psycopg
+integrations disable GSS encryption for Entra token authentication so libpq uses TLS.
+For asyncpg, use `PGSSLROOTCERT` with a trusted CA bundle and pass `sslmode=verify-full` in the URL
+or `{"ssl": "verify-full"}` in `connect_args`.
+
+If you retrieve a token directly instead of using a driver integration, configure verified TLS in your
+driver before supplying the token as a password. The token retrieval helpers do not open database connections.
 
 ### psycopg2 — Connection pooling
 
@@ -109,6 +120,7 @@ connection_pool = pool.ThreadedConnectionPool(
     maxconn=5,
     host="your-server.postgres.database.azure.com",
     database="your_database",
+    sslmode="verify-full",
     connection_factory=connection_factory,
 )
 conn = connection_pool.getconn()
@@ -123,7 +135,7 @@ from azure_postgresql_auth.psycopg2 import EntraConnection
 from azure.identity import DefaultAzureCredential
 
 with EntraConnection(
-    "postgresql://your-server.postgres.database.azure.com:5432/your_database",
+    "postgresql://your-server.postgres.database.azure.com:5432/your_database?sslmode=verify-full",
     credential=DefaultAzureCredential(),
 ) as conn:
     with conn.cursor() as cur:
@@ -138,7 +150,7 @@ from azure.identity import DefaultAzureCredential
 from psycopg_pool import ConnectionPool
 
 with ConnectionPool(
-    conninfo="postgresql://your-server.postgres.database.azure.com:5432/your_database",
+    conninfo="postgresql://your-server.postgres.database.azure.com:5432/your_database?sslmode=verify-full",
     connection_class=EntraConnection,
     kwargs={"credential": DefaultAzureCredential()},
     min_size=1,
@@ -157,7 +169,7 @@ from azure.identity.aio import DefaultAzureCredential
 from psycopg_pool import AsyncConnectionPool
 
 async with AsyncConnectionPool(
-    conninfo="postgresql://your-server.postgres.database.azure.com:5432/your_database",
+    conninfo="postgresql://your-server.postgres.database.azure.com:5432/your_database?sslmode=verify-full",
     connection_class=AsyncEntraConnection,
     kwargs={"credential": DefaultAzureCredential()},
     min_size=1,
@@ -174,12 +186,12 @@ async with AsyncConnectionPool(
 > [controlling how parameters are passed to the DBAPI connect function](https://docs.sqlalchemy.org/en/20/core/engines.html#controlling-how-parameters-are-passed-to-the-dbapi-connect-function).
 
 ```python
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from azure_postgresql_auth.sqlalchemy import enable_entra_authentication
 from azure.identity import DefaultAzureCredential
 
 engine = create_engine(
-    "postgresql+psycopg://your-server.postgres.database.azure.com/your_database",
+    "postgresql+psycopg://your-server.postgres.database.azure.com/your_database?sslmode=verify-full",
     connect_args={"credential": DefaultAzureCredential()},
 )
 enable_entra_authentication(engine)
@@ -191,12 +203,13 @@ with engine.connect() as conn:
 ### SQLAlchemy — Asynchronous engine
 
 ```python
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from azure_postgresql_auth.sqlalchemy import enable_entra_authentication_async
 from azure.identity import DefaultAzureCredential
 
 engine = create_async_engine(
-    "postgresql+psycopg://your-server.postgres.database.azure.com/your_database",
+    "postgresql+psycopg://your-server.postgres.database.azure.com/your_database?sslmode=verify-full",
     connect_args={"credential": DefaultAzureCredential()},
 )
 enable_entra_authentication_async(engine)
@@ -214,10 +227,11 @@ blocking the event loop whenever the SQLAlchemy pool opens a physical connection
 ```python
 from azure.identity.aio import DefaultAzureCredential
 from azure_postgresql_auth.sqlalchemy import create_asyncpg_engine
+from sqlalchemy import text
 
 credential = DefaultAzureCredential()
 engine = create_asyncpg_engine(
-    "postgresql+asyncpg://your-server.postgres.database.azure.com/your_database?sslmode=require",
+    "postgresql+asyncpg://your-server.postgres.database.azure.com/your_database?sslmode=verify-full",
     credential,
 )
 
@@ -246,7 +260,7 @@ Increase the connection timeout for slow networks:
 
 ```python
 conn = EntraConnection.connect(
-    "postgresql://server:5432/db",
+    "postgresql://your-server.postgres.database.azure.com:5432/db?sslmode=verify-full",
     credential=DefaultAzureCredential(),
     connect_timeout=30,
 )
