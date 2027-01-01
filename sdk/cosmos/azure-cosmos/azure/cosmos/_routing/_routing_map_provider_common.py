@@ -43,6 +43,7 @@ from .collection_routing_map import (  # pylint: disable=unused-import
 )
 from . import routing_range
 from .routing_range import (
+    _epk_key,
     PKRange,
     PartitionKeyRange,
     _is_sorted_and_non_overlapping,
@@ -620,14 +621,19 @@ def get_smart_overlapping_ranges(partition_key_ranges):
             lastKnownTargetRange = routing_range.Range.PartitionKeyRangeToRange(
                 target_partition_key_ranges[-1]
             )
-            assert currentProvidedRange.max <= lastKnownTargetRange.max, (
+            target_max = _epk_key(lastKnownTargetRange.max)
+            assert _epk_key(currentProvidedRange.max) <= target_max, (
                 "code bug: returned overlapping ranges {} does not contain "
                 "the requested range {}".format(overlappingRanges, queryRange)
             )
 
             currentProvidedRange = next(it)
 
-            while currentProvidedRange.max <= lastKnownTargetRange.max:
+            while True:
+                provided_max = _epk_key(currentProvidedRange.max)
+                # The physical maximum is exclusive: a point at it belongs to the next partition.
+                if provided_max > target_max or (provided_max == target_max and currentProvidedRange.isMaxInclusive):
+                    break
                 currentProvidedRange = next(it)
     except StopIteration:
         pass

@@ -7,12 +7,90 @@ import logging
 import pytest
 
 import azure.cosmos._routing.routing_range as routing_range
+from azure.cosmos import PartitionKey
+from azure.cosmos._routing._routing_map_provider_common import get_smart_overlapping_ranges
+from azure.cosmos._routing.feed_range_continuation import _derive_initial_feedranges
 from azure.cosmos._routing.collection_routing_map import (
     CollectionRoutingMap,
     _build_routing_map_from_ranges,
     _OverlapDetected,
     _GapDetected,
 )
+
+
+@pytest.mark.parametrize("levels", [2, 3])
+@pytest.mark.parametrize("hybrid", [True, False])
+def test_hpk_prefix_on_padded_physical_boundaries(levels, hybrid):
+    key = PartitionKey(path=["/tenant", "/user", "/item"][:levels], kind="MultiHash")
+    prefix = key._get_epk_range_for_prefix_partition_key(["tenant"])
+    width = 32 * levels
+    lower = prefix.min.ljust(width, "0")
+    upper = prefix.max.ljust(width, "0")
+    previous = f"{int(prefix.min, 16) - 1:032X}"
+    if not hybrid:
+        previous = previous.ljust(width, "0")
+    bounds = ["", previous, lower, upper, "FF"]
+    partitions = [
+        {"id": str(i), "minInclusive": start, "maxExclusive": end}
+        for i, (start, end) in enumerate(zip(bounds, bounds[1:]))
+    ]
+    routing_map = CollectionRoutingMap.CompleteRoutingMap([(p, None) for p in partitions], "collection")
+
+    assert routing_map.get_range_by_effective_partition_key(prefix.min) == partitions[2]
+    assert routing_map.get_range_by_effective_partition_key(prefix.max) == partitions[3]
+    assert routing_map.get_overlapping_ranges(prefix) == [partitions[2]]
+    point = routing_range.Range(prefix.min, prefix.min, True, True)
+    assert routing_map.get_overlapping_ranges(point) == [partitions[2]]
+    inclusive = routing_range.Range(prefix.min, prefix.max, True, True)
+    assert routing_map.get_overlapping_ranges(inclusive) == partitions[2:]
+    derived = _derive_initial_feedranges(prefix, partitions)
+    assert [(r.min, r.max) for r in derived] == [(lower, upper)]
+
+
+def test_minimum_epk_is_distinct_from_zero_padded_successor():
+    first = {"id": "0", "minInclusive": "", "maxExclusive": "00"}
+    second = {"id": "1", "minInclusive": "00", "maxExclusive": "FF"}
+    routing_map = CollectionRoutingMap.CompleteRoutingMap([(second, None), (first, None)], "collection")
+    assert routing_map.get_range_by_effective_partition_key("") == first
+    assert routing_map.get_range_by_effective_partition_key("00") == second
+    assert routing_map.get_range_by_effective_partition_key("0" * 64) == second
+    assert routing_map.get_overlapping_ranges(routing_range.Range("", "00", True, False)) == [first]
+
+
+def test_mixed_width_neighbors_are_contiguous():
+    prefix = "12" * 16
+    padded = prefix.ljust(64, "0")
+    left = {"id": "0", "minInclusive": "", "maxExclusive": padded}
+    right = {"id": "1", "minInclusive": prefix, "maxExclusive": "FF"}
+    routing_map = CollectionRoutingMap.CompleteRoutingMap([(left, None), (right, None)], "collection")
+    assert routing_map.get_overlapping_ranges(routing_range.Range(padded, "FF", True, False)) == [right]
+    assert routing_map.get_range_by_effective_partition_key(prefix + "01") == right
+
+    before = routing_range.Range("", prefix, True, False)
+    point = routing_range.Range(prefix, prefix, True, True)
+    queries = get_smart_overlapping_ranges([before, point])
+    assert next(queries) == before
+    assert queries.send([left]) == point
+    with pytest.raises(StopIteration) as done:
+        queries.send([right])
+    assert done.value.value == [left, right]
+
+
+def test_padded_range_equality_and_inclusivity():
+    Range = routing_range.Range
+    physical = Range("1200", "3400", True, False)
+    requested = Range("12", "34", True, False)
+    assert physical == requested
+    assert hash(physical) == hash(requested)
+    assert requested.is_subset(physical) and physical.is_subset(requested)
+    assert physical.contains("12") and not physical.contains("34")
+    assert Range("12", "1200", True, False).isEmpty()
+    assert Range("12", "1200", True, True).isSingleValue()
+    assert physical.intersect(Range("", "12", True, False)) is None
+    assert physical.intersect(Range("", "12", True, True)).isSingleValue()
+    assert physical.intersect(Range("12", "34", False, True)) == Range("12", "34", False, False)
+    assert physical.merge(Range("34", "56", True, False)) == Range("12", "56", True, False)
+    assert not physical.can_merge(Range("3401", "56", True, False))
 
 
 @pytest.mark.cosmosEmulator
