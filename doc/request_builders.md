@@ -218,7 +218,7 @@ try:
     response.raise_for_status()
     json_response = response.json()
     # Play with your response!
-except HttpResponseError:
+except HttpResponseError as e:
     print(str(e))
 ```
 
@@ -244,7 +244,7 @@ with DefaultAzureCredential() as credential:
             await response.load_body()
             json_response = response.json()
             # Play with your response!
-        except HttpResponseError:
+        except HttpResponseError as e:
             print(str(e))
 ```
 
