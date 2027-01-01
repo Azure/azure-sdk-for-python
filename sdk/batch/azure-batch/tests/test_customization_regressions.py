@@ -22,13 +22,18 @@ from devtools_testutils import AzureTestError
 from azure.core.credentials import AzureNamedKeyCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.pipeline import PipelineContext, PipelineRequest
-from azure.core.pipeline.policies import AsyncBearerTokenCredentialPolicy, BearerTokenCredentialPolicy
+from azure.core.pipeline.policies import (
+    AsyncBearerTokenCredentialPolicy,
+    BearerTokenCredentialPolicy,
+)
 from azure.core.rest import HttpRequest, HttpResponse
 from azure.batch import BatchClient, models
 from azure.batch.aio import BatchClient as AsyncBatchClient
 from azure.batch.models import BatchJobTerminateOptions
 from azure.batch._operations._operations import _BatchClientOperationsMixin as GeneratedOperations
-from azure.batch.aio._operations._operations import _BatchClientOperationsMixin as AsyncGeneratedOperations
+from azure.batch.aio._operations._operations import (
+    _BatchClientOperationsMixin as AsyncGeneratedOperations,
+)
 from azure.batch._patch import BatchExceptionPolicy, BatchSharedKeyAuthPolicy
 
 
@@ -83,7 +88,8 @@ class TestLiveRecordingResources(unittest.TestCase):
         with patch.dict(os.environ, {"BATCH_LOG_CONTAINER_SAS_URL": ""}):
             with patch.object(batch_preparers, "add_general_string_sanitizer") as sanitizer:
                 self.assertEqual(
-                    batch_preparers.get_log_container_url(False), batch_preparers.PLAYBACK_LOG_CONTAINER_URL
+                    batch_preparers.get_log_container_url(False),
+                    batch_preparers.PLAYBACK_LOG_CONTAINER_URL,
                 )
                 sanitizer.assert_not_called()
 
@@ -97,7 +103,11 @@ class TestLiveRecordingResources(unittest.TestCase):
         body.assert_called_once_with(json_path="$..containerUrl", value=batch_preparers.PLAYBACK_LOG_CONTAINER_URL)
 
     def test_missing_or_invalid_sas_fails_without_disclosing_it(self):
-        for value in ("", "not-a-url", "https://example.blob.core.windows.net/logs?sp=r&sr=c&sig=test"):
+        for value in (
+            "",
+            "not-a-url",
+            "https://example.blob.core.windows.net/logs?sp=r&sr=c&sig=test",
+        ):
             with self.subTest(case="missing" if not value else "invalid"):
                 with patch.dict(os.environ, {"BATCH_LOG_CONTAINER_SAS_URL": value}):
                     with self.assertRaises(AzureTestError) as raised:
@@ -269,7 +279,11 @@ class TestCustomizationExports(unittest.TestCase):
                 self.assertIsInstance(policy, BatchSharedKeyAuthPolicy)
                 date = "Thu, 12 Nov 2026 00:00:00 GMT"
                 request = PipelineRequest(
-                    HttpRequest("GET", ENDPOINT + "/pools?api-version=2026-10-01", headers={"ocp-date": date}),
+                    HttpRequest(
+                        "GET",
+                        ENDPOINT + "/pools?api-version=2026-10-01",
+                        headers={"ocp-date": date},
+                    ),
                     PipelineContext(None),
                 )
                 policy.on_request(request)
@@ -342,7 +356,8 @@ class TestSyncCustomizationBehavior(unittest.TestCase):
                         self.assertEqual(json.loads(request.content), expected_body)
                         if expected_body:
                             self.assertEqual(
-                                request.headers["content-type"], "application/json; odata=minimalmetadata"
+                                request.headers["content-type"],
+                                "application/json; odata=minimalmetadata",
                             )
 
     def test_optional_body_post_operations_handle_absent_and_empty_models(self):
@@ -367,13 +382,38 @@ class TestSyncCustomizationBehavior(unittest.TestCase):
             generated = "_" + method + "_internal"
             args = ("pool", "node", "output.txt") if "node" in method else ("job", "task", "output.txt")
             with self.subTest(method=method):
-                with patch.object(GeneratedOperations, generated, side_effect=convert_file_response) as operation:
+
+                def run_with_headers(content_type_headers):
+                    def _side_effect(*_call_args, **call_kwargs):
+                        pipeline_res = None
+                        if content_type_headers is not None:
+                            pipeline_res = Mock()
+                            pipeline_res.http_response = Mock()
+                            pipeline_res.http_response.headers = content_type_headers
+                        return call_kwargs["cls"](pipeline_res, None, file_headers())
+
+                    return _side_effect
+
+                with patch.object(
+                    GeneratedOperations,
+                    generated,
+                    side_effect=run_with_headers({"Content-Type": "text/plain"}),
+                ) as operation:
                     result = getattr(self.client, method)(*args, service_timeout=17)
                 self.assertIsInstance(result, models.BatchFileProperties)
                 self.assertEqual(result.content_length, 42)
+                self.assertEqual(result.content_type, "text/plain")
                 self.assertEqual(result.url, file_headers()["ocp-batch-file-url"])
                 self.assertFalse(result.is_directory)
                 self.assertEqual(operation.call_args.kwargs["service_timeout"], datetime.timedelta(seconds=17))
+
+                with patch.object(GeneratedOperations, generated, side_effect=convert_file_response):
+                    missing_ct = getattr(self.client, method)(*args)
+                self.assertIsNone(missing_ct.content_type)
+
+                with patch.object(GeneratedOperations, generated, side_effect=convert_file_response):
+                    custom_out = getattr(self.client, method)(*args, cls=lambda _resp, props, _hdrs: props.url)
+                self.assertEqual(custom_out, file_headers()["ocp-batch-file-url"])
 
     def test_bulk_tasks_are_batched_and_aggregated(self):
         tasks = [models.BatchTaskCreateOptions(id=str(index), command_line="echo test") for index in range(101)]
@@ -455,7 +495,8 @@ class TestAsyncCustomizationBehavior(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(json.loads(request.content), expected_body)
                         if expected_body:
                             self.assertEqual(
-                                request.headers["content-type"], "application/json; odata=minimalmetadata"
+                                request.headers["content-type"],
+                                "application/json; odata=minimalmetadata",
                             )
 
     async def test_optional_body_post_operations_handle_absent_and_empty_models(self):
@@ -481,20 +522,57 @@ class TestAsyncCustomizationBehavior(unittest.IsolatedAsyncioTestCase):
             generated = "_" + method + "_internal"
             args = ("pool", "node", "output.txt") if "node" in method else ("job", "task", "output.txt")
             with self.subTest(method=method):
+
+                def run_with_headers(content_type_headers):
+                    async def _side_effect(*_call_args, **call_kwargs):
+                        pipeline_res = None
+                        if content_type_headers is not None:
+                            pipeline_res = Mock()
+                            pipeline_res.http_response = Mock()
+                            pipeline_res.http_response.headers = content_type_headers
+                        return call_kwargs["cls"](pipeline_res, None, file_headers())
+
+                    return _side_effect
+
                 with patch.object(
-                    AsyncGeneratedOperations, generated, new_callable=AsyncMock, side_effect=convert_file_response
+                    AsyncGeneratedOperations,
+                    generated,
+                    new_callable=AsyncMock,
+                    side_effect=run_with_headers({"Content-Type": "text/plain"}),
                 ) as operation:
                     result = await getattr(self.client, method)(*args, service_timeout=17)
                 self.assertIsInstance(result, models.BatchFileProperties)
                 self.assertEqual(result.content_length, 42)
+                self.assertEqual(result.content_type, "text/plain")
                 self.assertEqual(result.url, file_headers()["ocp-batch-file-url"])
                 self.assertFalse(result.is_directory)
                 self.assertEqual(operation.call_args.kwargs["service_timeout"], datetime.timedelta(seconds=17))
 
+                with patch.object(
+                    AsyncGeneratedOperations,
+                    generated,
+                    new_callable=AsyncMock,
+                    side_effect=convert_file_response,
+                ):
+                    missing_ct = await getattr(self.client, method)(*args)
+                self.assertIsNone(missing_ct.content_type)
+
+                with patch.object(
+                    AsyncGeneratedOperations,
+                    generated,
+                    new_callable=AsyncMock,
+                    side_effect=convert_file_response,
+                ):
+                    custom_out = await getattr(self.client, method)(*args, cls=lambda _resp, props, _hdrs: props.url)
+                self.assertEqual(custom_out, file_headers()["ocp-batch-file-url"])
+
     async def test_bulk_tasks_are_batched_and_aggregated(self):
         tasks = [models.BatchTaskCreateOptions(id=str(index), command_line="echo test") for index in range(101)]
         with patch.object(
-            self.client, "create_task_collection", new_callable=AsyncMock, side_effect=create_collection_result
+            self.client,
+            "create_task_collection",
+            new_callable=AsyncMock,
+            side_effect=create_collection_result,
         ) as operation:
             result = await getattr(self.client, "create_tasks")("job", tasks, service_timeout=19)
         self.assertEqual(operation.await_count, 2)
@@ -522,11 +600,12 @@ class TestAsyncCustomizationBehavior(unittest.IsolatedAsyncioTestCase):
             self.client, "_delete_pool_internal", new_callable=AsyncMock, return_value=Mock()
         ) as operation:
             with patch.object(
-                self.client, "get_pool", new_callable=AsyncMock, side_effect=ResourceNotFoundError("gone")
+                self.client,
+                "get_pool",
+                new_callable=AsyncMock,
+                side_effect=ResourceNotFoundError("gone"),
             ):
-                poller = await getattr(self.client, "begin_delete_pool")(
-                    "pool", service_timeout=23, polling_interval=0
-                )
+                poller = await getattr(self.client, "begin_delete_pool")("pool", service_timeout=23, polling_interval=0)
                 self.assertIsNone(await poller.result())
         self.assertTrue(poller.done())
         self.assertEqual(operation.call_args.kwargs["service_timeout"], datetime.timedelta(seconds=23))
