@@ -40,8 +40,10 @@ from ._model_configurations import (
     Conversation,
     EvaluationResult,
     EvaluatorConfig,
+    HttpClientFactory,
     Message,
     OpenAIModelConfiguration,
+    TransportFactory,
 )
 from ._aoai.aoai_grader import AzureOpenAIGrader
 from ._aoai.label_grader import AzureOpenAILabelGrader
@@ -49,7 +51,6 @@ from ._aoai.string_check_grader import AzureOpenAIStringCheckGrader
 from ._aoai.text_similarity_grader import AzureOpenAITextSimilarityGrader
 from ._aoai.score_model_grader import AzureOpenAIScoreModelGrader
 from ._aoai.python_grader import AzureOpenAIPythonGrader
-
 
 _patch_all = []
 
@@ -127,6 +128,8 @@ __all__ = [
     "AzureOpenAIModelConfiguration",
     "OpenAIModelConfiguration",
     "EvaluatorConfig",
+    "HttpClientFactory",
+    "TransportFactory",
     "Conversation",
     "Message",
     "EvaluationResult",

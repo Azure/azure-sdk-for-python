@@ -151,8 +151,11 @@ from azure.ai.evaluation.simulator._model_tools._generated_rai_client import (
 from azure.ai.evaluation._user_agent import UserAgentSingleton
 from azure.ai.evaluation._model_configurations import (
     AzureOpenAIModelConfiguration,
+    HttpClientFactory,
     OpenAIModelConfiguration,
+    TransportFactory,
 )
+from azure.ai.evaluation._common._http_client_scope import _http_client_scope
 from azure.ai.evaluation._exceptions import (
     ErrorBlame,
     ErrorCategory,
@@ -255,6 +258,8 @@ class RedTeam:
         language: SupportedLanguages = SupportedLanguages.English,
         output_dir=".",
         attack_success_thresholds: Optional[Dict[RiskCategory, int]] = None,
+        http_client_factory: Optional[HttpClientFactory] = None,
+        transport_factory: Optional[TransportFactory] = None,
         **kwargs,
     ):
         """Initialize a new Red Team agent for AI model evaluation.
@@ -285,10 +290,20 @@ class RedTeam:
             or None to use default binary evaluation (evaluation results determine success).
             When using thresholds, scores >= threshold are considered successful attacks.
         :type attack_success_thresholds: Optional[Dict[RiskCategory, int]]
+        :keyword http_client_factory: Experimental. Creates the httpx client for each OpenAI client a scan builds to
+            call a model endpoint, including OpenAI chat targets created from a model configuration. The SDK owns
+            and closes each returned client. Requests to Azure AI Foundry services are not affected.
+        :paramtype http_client_factory: Optional[~azure.ai.evaluation.HttpClientFactory]
+        :keyword transport_factory: Experimental. Creates the azure-core transport for requests a scan sends through
+            azure-core to caller-configured endpoints, such as the App Insights exporter. The SDK owns and closes
+            each returned transport.
+        :paramtype transport_factory: Optional[~azure.ai.evaluation.TransportFactory]
         """
 
         self.azure_ai_project = validate_azure_ai_project(azure_ai_project)
         self.credential = credential
+        self._http_client_factory = http_client_factory
+        self._transport_factory = transport_factory
         self.output_dir = output_dir
         self.language = language
         self._one_dp_project = is_onedp_project(azure_ai_project)
@@ -1436,7 +1451,9 @@ class RedTeam:
         client_id: Optional[str] = kwargs.get("client_id")
         http_timeout: Optional[int] = kwargs.get("_http_timeout")
 
-        with UserAgentSingleton().add_useragent_product(user_agent):
+        with UserAgentSingleton().add_useragent_product(user_agent), _http_client_scope(
+            http_client_factory=self._http_client_factory, transport_factory=self._transport_factory
+        ):
             # Initialize scan
             self._initialize_scan(scan_name, application_scenario)
 

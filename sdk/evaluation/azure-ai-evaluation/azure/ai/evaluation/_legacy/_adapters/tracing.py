@@ -5,7 +5,6 @@
 from typing import Callable, Dict, Final, Optional
 from typing_extensions import TypeAlias
 
-
 try:
     from promptflow.tracing import ThreadPoolExecutorWithContext as _ThreadPoolExecutorWithContext
     from promptflow.tracing._integrations._openai_injector import (
@@ -14,7 +13,9 @@ try:
     )
     from promptflow.tracing import _start_trace
 except ImportError:
-    from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutorWithContext
+    from azure.ai.evaluation._legacy._common._thread_pool_executor_with_context import (
+        ThreadPoolExecutorWithContext as _ThreadPoolExecutorWithContext,
+    )
     from azure.ai.evaluation._legacy._batch_engine._openai_injector import (
         inject_openai_api as _inject,
         recover_openai_api as _recover,

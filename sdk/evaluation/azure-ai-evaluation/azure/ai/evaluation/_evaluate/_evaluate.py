@@ -21,6 +21,11 @@ import pandas as pd
 
 from azure.core.credentials import AccessToken, TokenCredential
 from azure.ai.evaluation._common.math import list_mean_nan_safe, apply_transform_nan_safe
+from azure.ai.evaluation._common._http_client_scope import (
+    _create_transport,
+    _has_http_client_overrides,
+    _http_client_scope,
+)
 from azure.ai.evaluation._common.utils import validate_azure_ai_project, is_onedp_project
 from azure.ai.evaluation._evaluators._common._base_eval import EvaluatorBase
 from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarget, EvaluationException
@@ -39,7 +44,14 @@ from .._constants import (
     _EvaluatorMetricMapping,
 )
 
-from .._model_configurations import AzureAIProject, EvaluationResult, EvaluatorConfig, AppInsightsConfig
+from .._model_configurations import (
+    AzureAIProject,
+    EvaluationResult,
+    EvaluatorConfig,
+    AppInsightsConfig,
+    HttpClientFactory,
+    TransportFactory,
+)
 from .._user_agent import UserAgentSingleton
 from ._batch_run import (
     EvalRunContext,
@@ -835,6 +847,8 @@ def evaluate(
     output_path: Optional[Union[str, os.PathLike]] = None,
     fail_on_evaluator_errors: bool = False,
     tags: Optional[Dict[str, str]] = None,
+    http_client_factory: Optional[HttpClientFactory] = None,
+    transport_factory: Optional[TransportFactory] = None,
     **kwargs,
 ) -> EvaluationResult:
     """Evaluates target or data with built-in or custom evaluators. If both target and data are provided,
@@ -871,6 +885,16 @@ def evaluate(
         Keys and values must be strings. For more information about tag limits, see:
         https://learn.microsoft.com/en-us/azure/machine-learning/resource-limits-capacity?view=azureml-api-2#runs
     :paramtype tags: Optional[Dict[str, str]]
+    :keyword http_client_factory: Experimental. Creates the httpx client for each OpenAI client the SDK builds to
+        call a model endpoint: prompt-based evaluators, Azure OpenAI graders and admin-connected (BYO) judge models.
+        Use it to send that traffic through your own transport or proxy. The SDK owns and closes each returned
+        client. Requests to Azure AI Foundry evaluation services are not affected.
+    :paramtype http_client_factory: Optional[~azure.ai.evaluation.HttpClientFactory]
+    :keyword transport_factory: Experimental. Creates the azure-core transport for requests the SDK sends through
+        azure-core to caller-configured endpoints: the decision model and the App Insights exporter. While it is
+        set, the App Insights exporter's offline storage is disabled so that no telemetry is retried through another
+        transport. The SDK owns and closes each returned transport.
+    :paramtype transport_factory: Optional[~azure.ai.evaluation.TransportFactory]
     :keyword user_agent: A string to append to the default user-agent sent with evaluation http requests
     :paramtype user_agent: Optional[str]
     :return: Evaluation results.
@@ -897,7 +921,11 @@ def evaluate(
     """
     try:
         user_agent: Optional[str] = kwargs.get("user_agent")
-        with UserAgentSingleton().add_useragent_product(user_agent) if user_agent else contextlib.nullcontext():
+        user_agent_scope = (
+            UserAgentSingleton().add_useragent_product(user_agent) if user_agent else contextlib.nullcontext()
+        )
+        http_scope = _http_client_scope(http_client_factory=http_client_factory, transport_factory=transport_factory)
+        with user_agent_scope, http_scope:
             results = _evaluate(
                 evaluation_name=evaluation_name,
                 target=target,
@@ -1551,6 +1579,11 @@ def _get_app_insights_exporter_options(
     app_insights_config: AppInsightsConfig,
 ) -> Dict[str, Any]:
     exporter_options: Dict[str, Any] = {"connection_string": app_insights_config["connection_string"]}
+    transport = _create_transport(is_async=False)
+    if transport is not None:
+        exporter_options["transport"] = transport
+        # Spooled telemetry would otherwise be retried later through a default transport, bypassing the caller's.
+        exporter_options["disable_offline_storage"] = True
     credential_type = app_insights_config.get("credential_type")
     if credential_type is None:
         return exporter_options
@@ -1649,6 +1682,13 @@ def _preprocess_data(
         assert False, "This should be impossible"
 
     client_type: Literal["run_submitter", "pf_client", "code_client"] = get_client_type(kwargs)
+    if client_type == "pf_client" and _has_http_client_overrides():
+        raise EvaluationException(
+            message="http_client_factory and transport_factory are not supported with the promptflow batch client.",
+            target=ErrorTarget.EVALUATE,
+            category=ErrorCategory.INVALID_VALUE,
+            blame=ErrorBlame.USER_ERROR,
+        )
 
     if client_type == "run_submitter":
         batch_run_client = RunSubmitterClient(raise_on_errors=fail_on_evaluator_errors)

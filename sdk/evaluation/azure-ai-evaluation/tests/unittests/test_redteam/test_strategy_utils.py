@@ -23,6 +23,7 @@ from azure.ai.evaluation.red_team._utils.strategy_utils import (
     DEFAULT_WRITE_TIMEOUT,
     DEFAULT_POOL_TIMEOUT,
 )
+from azure.ai.evaluation._common._http_client_scope import _http_client_scope
 from azure.ai.evaluation.red_team._attack_strategy import AttackStrategy
 from azure.ai.evaluation.red_team._callback_chat_target import _CallbackChatTarget
 from pyrit.prompt_converter import (
@@ -133,6 +134,31 @@ class TestChatTargetFunctions:
                 )
             },
         )
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {
+                "azure_deployment": "gpt-35-turbo",
+                "azure_endpoint": "https://example.openai.azure.com",
+                "api_key": "test-api-key",
+            },
+            {"model": "gpt-4", "base_url": "https://api.openai.com/v1", "api_key": "test-api-key"},
+        ],
+    )
+    @patch("azure.ai.evaluation.red_team._utils.strategy_utils.OpenAIChatTarget")
+    def test_get_chat_target_uses_scoped_http_client(self, mock_openai_chat_target, config):
+        """Test that the private HTTP client scope supplies the target's httpx client."""
+        http_client = httpx.AsyncClient()
+        factory = MagicMock(return_value=http_client)
+
+        with _http_client_scope(http_client_factory=factory):
+            get_chat_target(config)
+
+        factory.assert_called_once_with(is_async=True)
+        httpx_client_kwargs = mock_openai_chat_target.call_args.kwargs["httpx_client_kwargs"]
+        assert httpx_client_kwargs["http_client"] is http_client
+        assert isinstance(httpx_client_kwargs["timeout"], httpx.Timeout)
 
     @patch("pyrit.auth.get_azure_openai_auth")
     @patch("azure.ai.evaluation.red_team._utils.strategy_utils.OpenAIChatTarget")

@@ -25,6 +25,7 @@ from azure.core.pipeline.transport import AioHttpTransport
 
 from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarget, EvaluationException
 from ..._common.utils import construct_prompty_model_config, validate_model_config
+from ..._common._http_client_scope import _create_transport
 from ..._http_utils import get_async_http_client
 
 if os.getenv("AI_EVALS_USE_PF_PROMPTY", "false").lower() == "true":
@@ -740,10 +741,13 @@ class DecisionModelRunner:
                 min(self._timeout_seconds, remaining) if self._timeout_seconds is not None else remaining
             ),
         }
+        transport = _create_transport(is_async=True)
+        if transport is None:
+            transport = AioHttpTransport(read_timeout=options["connection_timeout"])
+        else:
+            options["read_timeout"] = options["connection_timeout"]
         try:
-            async with get_async_http_client(
-                transport=AioHttpTransport(read_timeout=options["connection_timeout"])
-            ).with_policies(**policies) as client:
+            async with get_async_http_client(transport=transport).with_policies(**policies) as client:
                 response = await client.post(self._url, content=content, headers=headers, **options)
                 status = response.status_code
                 content = response.body()

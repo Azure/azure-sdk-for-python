@@ -14,6 +14,7 @@ import pytest
 import aiohttp
 import requests
 
+from azure.ai.evaluation._common._http_client_scope import _http_client_scope
 from azure.ai.evaluation._evaluators._common._model_runners import DecisionModelRunner
 from azure.ai.evaluation._evaluators._common._model_runners import validated_execution
 from azure.ai.evaluation._evaluators._common._base_model_eval import ModelEvaluatorBase
@@ -73,6 +74,33 @@ def invoke(endpoint, timeout=3, **controls):
         **controls,
     )
     return asyncio.run(runner(state={"query": "é"}, questions=QUESTIONS, timeout=timeout))
+
+
+def test_decision_runner_sends_through_scoped_transport(localhost):
+    from azure.core.pipeline.transport import AioHttpTransport
+
+    endpoint, calls, _, _ = localhost
+    sent = []
+
+    class RecordingTransport(AioHttpTransport):
+        async def send(self, request, **kwargs):
+            sent.append((request.url, kwargs.get("read_timeout")))
+            return await super().send(request, **kwargs)
+
+    transports = []
+
+    def factory(*, is_async):
+        assert is_async
+        transports.append(RecordingTransport())
+        return transports[-1]
+
+    with _http_client_scope(transport_factory=factory):
+        result = invoke(endpoint)
+
+    assert result is not None and len(calls) == 1
+    assert len(transports) == 1 and len(sent) == 1
+    assert sent[0][0].startswith(endpoint) and sent[0][1] is not None
+    assert transports[0].session is None
 
 
 def assert_failure_execution(error, attempts, outcome):

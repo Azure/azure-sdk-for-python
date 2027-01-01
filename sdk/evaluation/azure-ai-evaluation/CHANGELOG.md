@@ -2,8 +2,15 @@
 
 ## 1.18.13 (Unreleased)
 
+### Features Added
+
+- Added experimental `http_client_factory` and `transport_factory` keyword arguments to `evaluate()` and `RedTeam`. They build the httpx clients and azure-core transports the SDK uses for requests to caller-configured endpoints: judge and grader models, red team targets, the decision model and the App Insights exporter. Requests to Azure AI Foundry services are not affected. The SDK owns and closes each client or transport it creates. A factory may return `None` to use the SDK default. Exported the `HttpClientFactory` and `TransportFactory` protocols.
+- When a `transport_factory` provides the App Insights exporter transport, offline storage is disabled so that retries cannot send telemetry outside the caller's transport.
+- `evaluate()` raises a user error if either factory is combined with the promptflow batch client.
+
 ### Bugs Fixed
 
+- Fixed evaluator worker threads losing the caller's context variables when `promptflow` is not installed.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
