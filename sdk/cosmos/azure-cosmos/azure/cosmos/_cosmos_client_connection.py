@@ -3392,6 +3392,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             prefix_partition_key_value: _SequentialPartitionKeyType = kwargs.pop("prefix_partition_key_value")
             feed_range_epk = (
                 prefix_partition_key_obj._get_epk_range_for_prefix_partition_key(prefix_partition_key_value))
+            base._set_hpk_prefix_headers(req_headers, prefix_partition_key_value, resource_type, is_query_plan)
 
         # If feed_range_epk exist, query with the range
         if feed_range_epk is not None:

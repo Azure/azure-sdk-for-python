@@ -430,6 +430,23 @@ class TestFeedRangeMultiPartition:
                 partition_key=['CA'],
             ))
             assert count_results == [30]
+
+            query_headers = []
+
+            def capture_query(request):
+                headers = request.http_request.headers
+                if http_constants.HttpHeaders.IsQuery in headers:
+                    query_headers.append(headers)
+
+            assert list(created_container.query_items(
+                query="SELECT VALUE COUNT(1) FROM c",
+                partition_key=['CA', 'city-1'],
+                raw_request_hook=capture_query,
+            )) == [6]
+            assert query_headers
+            for headers in query_headers:
+                assert headers[http_constants.HttpHeaders.PartialPartitionKey] == '["CA","city-1"]'
+                assert http_constants.HttpHeaders.PartitionKey not in headers
         finally:
             db.delete_container(created_container.id)
 

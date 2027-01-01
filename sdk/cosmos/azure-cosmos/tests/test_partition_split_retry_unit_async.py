@@ -1244,6 +1244,7 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
                 assert HttpHeaders.Continuation not in headers
                 assert len(seen_headers) == 1
                 assert seen_headers[0][HttpHeaders.PartitionKey] == partition_key_header
+                assert HttpHeaders.PartialPartitionKey not in seen_headers[0]
                 assert HttpHeaders.PartitionKeyRangeID not in seen_headers[0]
                 assert HttpHeaders.ReadFeedKeyType not in seen_headers[0]
                 assert HttpHeaders.StartEpkString not in seen_headers[0]
@@ -1309,6 +1310,7 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         assert HttpHeaders.Continuation not in headers
         assert len(seen_headers) == 1
         assert HttpHeaders.PartitionKey not in seen_headers[0]
+        assert seen_headers[0]["x-ms-documentdb-partialpartitionkey"] == '["tenant"]'
         assert seen_headers[0][HttpHeaders.PartitionKeyRangeID] == "0"
         assert seen_headers[0][HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
         assert client._routing_map_provider.get_overlapping_ranges.await_count >= 2

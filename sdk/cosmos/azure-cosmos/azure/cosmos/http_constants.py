@@ -195,6 +195,7 @@ class HttpHeaders:
 
     # Partitioned collection headers
     PartitionKey = "x-ms-documentdb-partitionkey"
+    PartialPartitionKey = "x-ms-documentdb-partialpartitionkey"
     EnableCrossPartitionQuery = "x-ms-documentdb-query-enablecrosspartition"
     PartitionKeyRangeID = "x-ms-documentdb-partitionkeyrangeid"
     PhysicalPartitionId = "x-ms-cosmos-physical-partition-id"
