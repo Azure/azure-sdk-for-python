@@ -17,6 +17,7 @@ from azure.ai.ml._azure_environments import (
     _get_aml_inference_domain,
     _get_https_url_host,
     _get_url_host_text,
+    _is_trusted_aml_api_url,
     _is_trusted_aml_scoring_url,
 )
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
@@ -38,6 +39,8 @@ from azure.core.exceptions import (
     ServiceRequestTimeoutError,
     map_error,
 )
+from azure.core.pipeline import PipelineRequest
+from azure.core.pipeline.policies import SansIOHTTPPolicy
 from azure.core.polling import LROPoller
 from azure.core.rest import HttpResponse
 from azure.mgmt.core.exceptions import ARMErrorFormat
@@ -257,12 +260,13 @@ def validate_endpoint_scoring_uri(scoring_uri: Any, endpoint_name: str, cloud_na
 def get_trusted_next_link(next_link: Any, first_page_url: str, target: str) -> Optional[str]:
     """Get the link to the next page of a list response, after checking that it's on the host of the first page.
 
-    The list requests send a Microsoft Entra token, and the URL of the first page comes from the workspace discovery
-    service, which is checked. So a next page link must be an HTTPS URL on the same host.
+    The list requests send a Microsoft Entra token, and the SDK builds the URL of the first page from an endpoint it
+    has checked. So a next page link, or a continuation token passed back by the caller, must be an HTTPS URL on the
+    same host.
 
-    :param next_link: The ``nextLink`` of the response
+    :param next_link: The ``nextLink`` of the response, or a continuation token
     :type next_link: Any
-    :param str first_page_url: The URL of the first page
+    :param str first_page_url: The URL of the first page, or the endpoint it's sent to
     :param str target: The error target
     :return: The next page link, or None if there are no more pages
     :rtype: Optional[str]
@@ -284,6 +288,51 @@ def get_trusted_next_link(next_link: Any, first_page_url: str, target: str) -> O
             error_type=ValidationErrorType.INVALID_VALUE,
         )
     return next_link
+
+
+class TrustedAzureMLHostPolicy(SansIOHTTPPolicy):
+    """Stop a client from sending its token to a URL outside Azure Machine Learning.
+
+    Generated clients follow next page links, long-running operation URLs and redirects from service responses, and
+    their authentication policy adds the caller's token to any HTTPS URL. Added as a per-call policy, this checks each
+    request before the pipeline runs. Added as a per-retry policy too, it checks each attempt again after redirects and
+    retries, before the authentication policy adds the token. It only lets a request through if it's an HTTPS URL on
+    the client's endpoint host or on the cloud's Azure Machine Learning API domain.
+
+    :param str endpoint: The endpoint the client was created with
+    :param cloud_name: The name of the client's cloud
+    :type cloud_name: Optional[str]
+    :param str target: The error target
+    """
+
+    def __init__(self, endpoint: str, cloud_name: Optional[str], target: str) -> None:
+        super().__init__()
+        self._endpoint_host = _get_https_url_host(endpoint)
+        self._cloud_name = cloud_name
+        self._target = target
+
+    def on_request(self, request: PipelineRequest) -> None:
+        """Check the URL of the request before the token is added.
+
+        :param request: The request
+        :type request: ~azure.core.pipeline.PipelineRequest
+        :raises ~azure.ai.ml.exceptions.ValidationException: Raised if the URL isn't an HTTPS URL on the endpoint's host
+            or on the Azure Machine Learning API domain.
+        """
+        url = request.http_request.url
+        host = _get_https_url_host(url)
+        if host is not None and (host == self._endpoint_host or _is_trusted_aml_api_url(url, self._cloud_name)):
+            return
+        raise ValidationException(
+            message=(
+                f"The request URL is not trusted{_get_url_host_text(url)}. Azure Machine Learning only sends this "
+                "request to HTTPS URLs on the host of its endpoint or on the Azure Machine Learning API domain."
+            ),
+            no_personal_data_message="The request URL is not trusted.",
+            target=self._target,
+            error_category=ErrorCategory.USER_ERROR,
+            error_type=ValidationErrorType.INVALID_VALUE,
+        )
 
 
 def upload_dependencies(

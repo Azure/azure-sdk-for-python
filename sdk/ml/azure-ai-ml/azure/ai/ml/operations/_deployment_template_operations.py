@@ -15,9 +15,11 @@ from azure.ai.ml._restclient.azure_ai_assets_v2024_04_01.azureaiassetsv20240401 
 )
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope, _ScopeDependentOperations
 from azure.ai.ml._telemetry import ActivityType, monitor_with_telemetry_mixin
+from azure.ai.ml._utils._endpoint_utils import TrustedAzureMLHostPolicy
 from azure.ai.ml._utils._experimental import experimental
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml.entities import DeploymentTemplate
+from azure.ai.ml.exceptions import ErrorTarget
 from azure.core.credentials import TokenCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.tracing.decorator import distributed_trace
@@ -66,11 +68,18 @@ class DeploymentTemplateOperations(_ScopeDependentOperations):
             # when passed through to its policies.
             _allowed_kwargs = ("user_agent", "logging_enable")
             client_kwargs = {k: v for k, v in self._service_client_kwargs.items() if k in _allowed_kwargs}
+            # The generated client follows next page links, long-running operation links and redirects from responses
+            # with the caller's token, so keep every request on Azure Machine Learning, after redirects and retries too.
+            host_check = TrustedAzureMLHostPolicy(
+                endpoint, self._service_client_kwargs.get("cloud"), ErrorTarget.DEPLOYMENT
+            )
             self.__service_client = AzureAiAssetsClient(
                 endpoint=endpoint,
                 subscription_id=self._operation_scope.subscription_id,
                 resource_group_name=self._operation_scope.resource_group_name,
                 credential=self._credential,
+                per_call_policies=[host_check],
+                per_retry_policies=[host_check],
                 **client_kwargs,
             )
         return self.__service_client
