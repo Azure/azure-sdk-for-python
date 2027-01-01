@@ -292,7 +292,7 @@ share that page's time limit.
 |---|---|
 | Response headers from one call | `get_response_headers()` on the result |
 | Duration, status code or request charge of one call | `diagnostics` on the result or error (new) |
-| The same details for every call | `diagnostics_handler`, a function that you pass to `CosmosClient` (new) |
+| Reports for operations and page fetches | `diagnostics_handler`, a function that you pass to `CosmosClient` (new) |
 | Failures, cancellations and recoveries | Python logging |
 
 <a id="success-responses-expose-selected-headers"></a>
@@ -301,7 +301,7 @@ share that page's time limit.
 
 | v4 | vNext preview |
 |---|---|
-| `response_hook` | Read the headers or `diagnostics` from the result. For every call, use `diagnostics_handler`. |
+| `response_hook` | Read the headers or `diagnostics` from the result. To receive a report for each operation or page fetch, pass `diagnostics_handler` to `CosmosClient`. |
 | `client_connection.last_response_headers` | Removed. Another operation on the same client could overwrite these headers. Use `get_response_headers()` on the result or pager. For `create_database()` and `create_container()`, pass `return_properties=True` and read the headers from the returned properties. |
 | HTTP request and response logs | Use `diagnostics_handler`. It reports each operation or page fetch, not each HTTP request. |
 | Default logger `azure.cosmos._cosmos_http_logging_policy` | Use `azure.cosmos.diagnostics`. |
@@ -315,7 +315,8 @@ share that page's time limit.
 
 | Call | Where to read them |
 |---|---|
-| Item calls, and reads of a database, container or throughput | The result. A delete returns an empty result that still has both. |
+| Item calls and reads of a database or container | The result. A delete returns an empty result that still has both. |
+| `get_throughput()` | The result, if it returns settings. If it returns `None`, there's no result to inspect. Use `diagnostics_handler` to get the report. |
 | Creating a database or container, or replacing a container | Pass `return_properties=True`, then use the properties returned with the client. |
 | Queries, listings and the change feed | The pager. It describes the latest page fetch, not the whole query. |
 | A failed call | `diagnostics` on the Cosmos DB error. |
@@ -330,18 +331,36 @@ share that page's time limit.
 | `duration_ms` | Elapsed time in milliseconds. |
 | `status_code`, `sub_status_code` | The HTTP status and the more specific Cosmos DB code. |
 | `activity_id` | The service's ID for the request. Include it in support requests. |
-| `request_count` | The number of requests sent, not the number of retries. |
+| `request_count` | The number of request attempts the client counted for this operation or page fetch. |
 | `request_charge` | The known cost in request units (RU). It can leave out an attempt that reported no charge. |
 
 A value of `None` means unknown, not zero. For a full troubleshooting report, use
 `str(diagnostics)`. Its format can change, so don't parse it.
 
+**What the counts mean.** On the first `read_item()`, the client may need
+to look up the account, the container and the partition ranges. In one example,
+the gateway received five HTTP requests: one account lookup, one container
+lookup, two partition range requests and the item read. `request_count` was
+`1` because only the item read counted toward the operation.
+
+Don't subtract one from `request_count` to calculate retries. For example,
+`get_throughput()` can make several different requests without retrying any of them.
+To check whether a read was retried, run `print(result.diagnostics)`. Look for
+`retried` under `routing` and inspect `attempts` to see what happened. The report
+can omit attempts. If `retried` is missing or `null`, the retry status is unknown.
+
+**When the handler runs.** `diagnostics_handler` receives reports for operations
+and page fetches, not for every Python method call. Getting a container client
+and creating a query pager don't produce reports. Fetching several pages from
+that pager can produce several reports. If the client rejects an argument
+before the operation starts, the handler doesn't run.
+
 <a id="logging"></a>
 
 **Logging.** The `azure.cosmos.diagnostics` logger reports failures at `WARNING`. It
 reports cancellations, and calls that succeeded after a retry or after a failure made the
-client switch regions, at `INFO`. The number of messages is limited, so use
-`diagnostics_handler` to count calls or failures.
+client switch regions, at `INFO`. The client limits the number of log messages.
+That limit doesn't apply to `diagnostics_handler`.
 
 See the [README](../README.md#logging-diagnostics) for setup and examples.
 
@@ -505,7 +524,7 @@ full list of settings. The rules below apply to both.
 | v4 sent a custom `User-Agent` from `CosmosClient(headers=...)`, unless you set `user_agent_overwrite=True`. vNext always builds this header itself, so it ignores the custom value and raises `TypeError` for `user_agent_overwrite`. It also raises `ValueError` for a `user_agent_suffix` that is too long or has unsupported characters, which v4 accepted. | Remove the custom header and `user_agent_overwrite`. To add your app's name, set `user_agent_suffix`, for example `alpha-orders`. Use at most 25 characters: ASCII letters, digits, `-`, `_`, `.` or `~`. |
 | In v4, `availability_strategy_executor` (sync) supplied the thread pool for [hedged requests](#hedging-uses-one-threshold-not-progressive-threshold-steps), and `availability_strategy_max_concurrency` (async) limited how many regions one call could try at once. vNext manages these requests itself and tries at most one extra region, so both settings raise `TypeError`. | Remove them. There is no replacement. To change how long an item read waits before trying another region, set `threshold_ms` in `availability_strategy`. |
 | With tracing enabled, v4 recorded both operations and individual HTTP requests. `tracing_attributes` on `CosmosClient` labeled the HTTP requests. vNext records operations but not individual HTTP requests, so it rejects `tracing_attributes` on the client with `TypeError`. | Pass it on the operation instead, for example `read_item(..., tracing_attributes={"app.component": "checkout"})`. |
-| vNext adds `read_consistency_strategy`, `session_capturing_disabled`, `runtime`, `diagnostics_handler` and `utf8_decoding_mode`. | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how recent reads must be, [`session_capturing_disabled`](#session-capturing-disabled) to manage session tokens in the customer app, [`runtime`](#cosmos-runtime) to share connection settings, [`diagnostics_handler`](#response-headers-and-diagnostics) to receive the details of every call, and `utf8_decoding_mode` to choose whether to reject (`"Strict"`, the default) or replace (`"Lossy"`) invalid UTF-8 in responses. |
+| vNext adds `read_consistency_strategy`, `session_capturing_disabled`, `runtime`, `diagnostics_handler` and `utf8_decoding_mode`. | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how recent reads must be, [`session_capturing_disabled`](#session-capturing-disabled) to manage session tokens in the customer app, [`runtime`](#cosmos-runtime) to share connection settings, [`diagnostics_handler`](#response-headers-and-diagnostics) to receive operation and page-fetch reports, and `utf8_decoding_mode` to choose whether to reject (`"Strict"`, the default) or replace (`"Lossy"`) invalid UTF-8 in responses. |
 
 `enable_compact_utf8_item_writes` works as it did in v4. It sends non-ASCII
 text in item writes as UTF-8, which can reduce the request size. It is off by
@@ -2172,7 +2191,7 @@ For autoscale, read
 | The app reads database or container throughput. | The declared return type was `ThroughputProperties`. | The return type is `Optional[ThroughputProperties]`. Check for `None` before reading capacity or response headers. |
 | An existing database has no shared throughput. | Raised `AttributeError` instead of reporting that no throughput was set. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
 | An existing container uses shared database throughput. | Raised `AttributeError` instead of reporting that no throughput was set. | `container.get_throughput()` returns `None`. Read shared throughput with `database.get_throughput()`. A missing container still raises `CosmosResourceNotFoundError` (404). |
-| The app needs the request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`, even when set to `None`. To track the cost of every call, including calls that return `None`, set `diagnostics_handler` on `CosmosClient` and read `details.request_charge`. The charge includes all reads made by that call. |
+| The app needs the request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`, even when set to `None`. To track the cost even when `get_throughput()` returns `None`, set `diagnostics_handler` on `CosmosClient` and read `details.request_charge`. The charge includes all reads made by that call. |
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 

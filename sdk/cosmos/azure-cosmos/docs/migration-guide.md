@@ -943,8 +943,8 @@ to find the shared capacity, its headers describe only the database call, not
 the earlier container call.
 
 To inspect both calls, pass a function as `diagnostics_handler` when you
-create `CosmosClient`. The client calls `diagnostics_handler` once for each
-`get_throughput()` call, even when it returns `None`. A missing charge means
+create `CosmosClient`. The handler receives a report even when
+`get_throughput()` returns `None`. A missing charge means
 unknown, not zero.
 
 ```python
@@ -991,11 +991,15 @@ Failures log at `WARNING`. Cancellations and successful calls that retried,
 encountered throttling or switched regions log at `INFO`. Ordinary successes
 don't produce summaries, and the client limits how many summaries it logs.
 
-If your app needs to inspect every completed operation or page fetch,
-including ordinary successes and calls that return `None`, pass
-`diagnostics_handler` when you create `CosmosClient`. Use a synchronous
-function for both sync and async clients. It receives one `CosmosDiagnostics`
-object each time, regardless of the log level.
+To receive operation and page-fetch reports regardless of the log level, pass
+a synchronous function as `diagnostics_handler` to `CosmosClient` for both sync
+and async clients. The function receives one `CosmosDiagnostics` object per report.
+Don't use the number of reports to count Python method calls.
+Creating a query pager produces no report, but fetching pages can produce several.
+If the client rejects an argument before the operation starts, there's no report.
+
+`request_count` counts attempts for the operation or page fetch. It can exclude
+setup requests, and several attempts don't necessarily mean a retry.
 
 See how to [configure logging and inspect diagnostics for reads, query pages, and errors](../samples/operation_diagnostics.py).
 Run the sample with `--async` for the async client.

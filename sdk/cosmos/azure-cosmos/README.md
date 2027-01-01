@@ -1475,7 +1475,7 @@ affect `diagnostics_handler`.
 To silence these summaries without changing other Cosmos DB logs, set `azure.cosmos.diagnostics` to `ERROR`.
 If you pass `logger=` to `CosmosClient`, set the level on that logger instead.
 
-**Inspect every operation**
+**Inspect operations and page fetches**
 
 To find successful reads that took at least two seconds, pass a synchronous function to `CosmosClient`:
 
@@ -1489,12 +1489,22 @@ def inspect_read(details):
 client = CosmosClient(URL, credential=KEY, diagnostics_handler=inspect_read)
 ```
 
-The client calls the function for each completed operation or page fetch, even when logging is off.
+The function receives operation and page-fetch reports, even when logging is off.
+Getting a container client or creating a query pager doesn't produce a report.
+Fetching several pages can produce several reports. If `get_throughput()` returns `None`,
+the function still receives the report even though there's no result to inspect.
+
+`request_count` counts attempts for the operation or page fetch, not all HTTP traffic.
+For example, the first item read can report one attempt even if the client also looked up
+the account and container. Don't subtract one to count retries. An operation can make
+several different requests without retrying any of them.
+
 The function runs before your application receives the result or exception. Keep it short.
 On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
 
 If your handler raises an exception, the client issues a Python warning, and your app still gets the
-operation's result or error. Calls rejected for invalid arguments don't reach the handler.
+operation's result or error. If the client rejects an argument before the operation starts,
+the handler doesn't run.
 
 If the handler starts another Cosmos DB operation, that operation still gets diagnostics but doesn't
 invoke the same handler again. This also applies to async tasks created inside the handler.
