@@ -5,6 +5,7 @@
 ### Features Added
 
 ### Bugs Fixed
+- Local deployments now publish only their scoring port, and only on `127.0.0.1`, instead of publishing every port of the image on all network interfaces. Their scoring URI now uses `127.0.0.1`. Local deployments created by earlier versions keep their ports until they're created again; getting their scoring URI logs a warning.
 
 ## 1.36.0 (2026-12-17)
 
