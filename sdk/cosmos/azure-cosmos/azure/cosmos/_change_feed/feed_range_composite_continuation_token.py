@@ -32,6 +32,33 @@ from azure.cosmos._routing.routing_map_provider import SmartRoutingMapProvider
 from azure.cosmos._routing.aio.routing_map_provider import SmartRoutingMapProvider as AsyncSmartRoutingMapProvider
 from azure.cosmos._routing.routing_range import Range
 
+
+def _clip_split_children(parent_range: Range, overlapping_ranges: list[dict[str, Any]]) -> list[Range]:
+    """Intersect each physical child partition of a split with the range being read.
+
+    A continuation can cover less than a whole physical partition (for example a partial
+    hierarchical partition key prefix). Keeping the full child partitions would make the
+    next request drop the EPK range headers and read documents outside the original range.
+
+    :param parent_range: The range of the continuation token that hit the split.
+    :type parent_range: ~azure.cosmos._routing.routing_range.Range
+    :param overlapping_ranges: The physical child partitions overlapping ``parent_range``.
+    :type overlapping_ranges: list[dict[str, Any]]
+    :returns: The children, each clipped to ``parent_range``.
+    :rtype: list[~azure.cosmos._routing.routing_range.Range]
+    """
+    clipped: list[Range] = []
+    for child_range in overlapping_ranges:
+        child = Range.PartitionKeyRangeToRange(child_range)
+        clipped.append(
+            Range(
+                range_min=max(child.min, parent_range.min),
+                range_max=min(child.max, parent_range.max),
+                isMinInclusive=True,
+                isMaxInclusive=False))
+    return clipped
+
+
 class FeedRangeCompositeContinuation:
     _version_property_name = "v"
     _container_rid_property_name = "rid"
@@ -113,10 +140,10 @@ class FeedRangeCompositeContinuation:
             # split, remove the parent range and then add new child ranges.
             # For each new child range, using the continuation token from the parent
             self._continuation.popleft()
-            for child_range in overlapping_ranges:
+            for child_range in _clip_split_children(self._current_token.feed_range, overlapping_ranges):
                 self._continuation.append(
                     CompositeContinuationToken(
-                        Range.PartitionKeyRangeToRange(child_range),
+                        child_range,
                         self._current_token.token))
 
             self._current_token = self._continuation[0]
@@ -139,10 +166,10 @@ class FeedRangeCompositeContinuation:
             # split, remove the parent range and then add new child ranges.
             # For each new child range, using the continuation token from the parent
             self._continuation.popleft()
-            for child_range in overlapping_ranges:
+            for child_range in _clip_split_children(self._current_token.feed_range, overlapping_ranges):
                 self._continuation.append(
                     CompositeContinuationToken(
-                        Range.PartitionKeyRangeToRange(child_range),
+                        child_range,
                         self._current_token.token))
 
             self._current_token = self._continuation[0]

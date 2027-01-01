@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Fixed change feed reads with a partial hierarchical partition key returning documents outside the key prefix after a physical partition split, in sync and async clients. See [Issue 50400](https://github.com/Azure/azure-sdk-for-python/issues/50400).
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)
