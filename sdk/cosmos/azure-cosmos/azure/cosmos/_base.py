@@ -47,7 +47,7 @@ from ._query_aggregate_utils import (
 from ._constants import _Constants as Constants
 from .auth import _get_authorization_header
 from .offer import ThroughputProperties
-from .partition_key import _Empty, _Undefined
+from .partition_key import _Empty, _SequentialPartitionKeyType, _Undefined, NonePartitionKeyValue, NullPartitionKeyValue
 
 if TYPE_CHECKING:
     from ._cosmos_client_connection import CosmosClientConnection
@@ -249,6 +249,21 @@ def _raise_query_merge_value_error(merge_error: ValueError) -> None:
             "scope spans multiple physical partitions."
         ) from merge_error
     raise merge_error
+
+
+def _set_hpk_prefix_headers(
+    headers: dict[str, Any], prefix: _SequentialPartitionKeyType, resource_type: str, is_query_plan: bool
+) -> None:
+    """Set the logical prefix after validating and computing its EPK range."""
+    headers.pop(http_constants.HttpHeaders.PartitionKey, None)
+    if resource_type != http_constants.ResourceType.Document or is_query_plan or not prefix:
+        return
+    # Sentinel components have no JSON representation. Retain EPK-only routing for these prefixes.
+    if any(value is NonePartitionKeyValue or value is NullPartitionKeyValue or isinstance(value, (_Empty, _Undefined))
+           for value in prefix):
+        return
+    headers[http_constants.HttpHeaders.PartialPartitionKey] = json.dumps(list(prefix), separators=(",", ":"))
+
 
 def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
         cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],

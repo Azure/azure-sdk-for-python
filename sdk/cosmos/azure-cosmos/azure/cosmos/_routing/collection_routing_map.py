@@ -23,11 +23,10 @@
 database service.
 """
 
-import bisect
 from typing import Optional, Union
 
 from azure.cosmos._routing import routing_range
-from azure.cosmos._routing.routing_range import PartitionKeyRange, PKRange
+from azure.cosmos._routing.routing_range import PartitionKeyRange, PKRange, _epk_key
 
 
 class _OverlapDetected(Exception):
@@ -95,7 +94,7 @@ class CollectionRoutingMap(object):
             if PartitionKeyRange.Parents in r[0] and r[0][PartitionKeyRange.Parents]:
                 gone_range_ids.update(r[0][PartitionKeyRange.Parents])
 
-        sortedRanges.sort(key=lambda r: r[0][PartitionKeyRange.MinInclusive])
+        sortedRanges.sort(key=lambda r: _epk_key(r[0][PartitionKeyRange.MinInclusive]))
         partitionKeyOrderedRange = [r[0] for r in sortedRanges]
         orderedPartitionInfo = [r[1] for r in sortedRanges]
 
@@ -126,18 +125,21 @@ class CollectionRoutingMap(object):
         :return: The partition key range.
         :rtype: dict
         """
-        if CollectionRoutingMap.MinimumInclusiveEffectivePartitionKey == effective_partition_key_value:
-            return self._orderedPartitionKeyRanges[0]
-
-        if CollectionRoutingMap.MaximumExclusiveEffectivePartitionKey == effective_partition_key_value:
+        if _epk_key(effective_partition_key_value) >= self.MaximumExclusiveEffectivePartitionKey:
             return None
 
-        sortedLow = [(r.min, not r.isMinInclusive) for r in self._orderedRanges]
+        return self._orderedPartitionKeyRanges[self._range_index(effective_partition_key_value)]
 
-        index = bisect.bisect_right(sortedLow, (effective_partition_key_value, True))
-        if index > 0:
-            index = index - 1
-        return self._orderedPartitionKeyRanges[index]
+    def _range_index(self, epk: str) -> int:
+        """Find the last inclusive physical minimum at or below the EPK."""
+        lo, hi = 0, len(self._orderedRanges)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if routing_range.Range._compare_helper(self._orderedRanges[mid].min, epk) <= 0:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo - 1
 
     def get_range_by_partition_key_range_id(self, partition_key_range_id):
         """Gets the partition key range given the partition key range id
@@ -166,17 +168,9 @@ class CollectionRoutingMap(object):
 
         minToPartitionRange = {}
 
-        sortedLow = [(r.min, not r.isMinInclusive) for r in self._orderedRanges]
-        sortedHigh = [(r.max, r.isMaxInclusive) for r in self._orderedRanges]
-
         for providedRange in provided_partition_key_ranges:
-            minIndex = bisect.bisect_right(sortedLow, (providedRange.min, not providedRange.isMinInclusive))
-            if minIndex > 0:
-                minIndex = minIndex - 1
-
-            maxIndex = bisect.bisect_left(sortedHigh, (providedRange.max, providedRange.isMaxInclusive))
-            if maxIndex >= len(sortedHigh):
-                maxIndex = maxIndex - 1
+            minIndex = self._range_index(providedRange.min)
+            maxIndex = self._range_index(providedRange.max)
 
             for i in range(minIndex, maxIndex + 1):
                 if routing_range.Range.overlaps(self._orderedRanges[i], providedRange):
@@ -187,7 +181,7 @@ class CollectionRoutingMap(object):
         overlapping_partition_key_ranges = list(minToPartitionRange.values())
 
         def getKey(r):
-            return r[PartitionKeyRange.MinInclusive]
+            return _epk_key(r[PartitionKeyRange.MinInclusive])
 
         overlapping_partition_key_ranges.sort(key=getKey)
         return overlapping_partition_key_ranges
@@ -200,21 +194,22 @@ class CollectionRoutingMap(object):
             firstRange = ordered_partition_key_range_list[0]
             lastRange = ordered_partition_key_range_list[-1]
             isComplete = (
-                firstRange[PartitionKeyRange.MinInclusive] == CollectionRoutingMap.MinimumInclusiveEffectivePartitionKey
+                _epk_key(firstRange[PartitionKeyRange.MinInclusive]) == CollectionRoutingMap.MinimumInclusiveEffectivePartitionKey
             )
             isComplete &= (
-                lastRange[PartitionKeyRange.MaxExclusive] == CollectionRoutingMap.MaximumExclusiveEffectivePartitionKey
+                _epk_key(lastRange[PartitionKeyRange.MaxExclusive]) == CollectionRoutingMap.MaximumExclusiveEffectivePartitionKey
             )
 
             for i in range(1, len(ordered_partition_key_range_list)):
                 previousRange = ordered_partition_key_range_list[i - 1]
                 currentRange = ordered_partition_key_range_list[i]
-                isComplete &= (
-                    previousRange[PartitionKeyRange.MaxExclusive] == currentRange[PartitionKeyRange.MinInclusive]
+                relation = routing_range.Range._compare_helper(
+                    previousRange[PartitionKeyRange.MaxExclusive], currentRange[PartitionKeyRange.MinInclusive]
                 )
+                isComplete &= relation == 0
 
                 if not isComplete:
-                    if previousRange[PartitionKeyRange.MaxExclusive] > currentRange[PartitionKeyRange.MinInclusive]:
+                    if relation > 0:
                         # Include the offending pair in the message so whoever
                         # investigates the next occurrence has actionable
                         # diagnostics without having to reproduce the failure
@@ -274,7 +269,7 @@ class CollectionRoutingMap(object):
                     del combined_range_by_info[gone_range_info]
 
         # Create sorted list of all ranges
-        sorted_ranges = sorted(combined_range_by_id.values(), key=lambda r: r[0][PartitionKeyRange.MinInclusive])
+        sorted_ranges = sorted(combined_range_by_id.values(), key=lambda r: _epk_key(r[0][PartitionKeyRange.MinInclusive]))
 
         partition_key_ordered_range = [r[0] for r in sorted_ranges]
         ordered_partition_info = [r[1] for r in sorted_ranges]

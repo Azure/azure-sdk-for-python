@@ -3154,9 +3154,25 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         else:
             raise SystemError("Unexpected query compatibility mode.")
 
+        # Only complete keys should be serialized as a logical PartitionKey by GetHeaders.
+        feed_range_epk = None
+        prefix = None
+        header_options = options
+        if "feed_range" in kwargs:
+            feed_range = kwargs.pop("feed_range")
+            feed_range_epk = FeedRangeInternalEpk.from_json(feed_range).get_normalized_range()
+        elif options.get("partitionKey") is not None and container_property is not None:
+            partition_key_obj = _build_partition_key_from_properties(container_property)
+            if partition_key_obj._is_prefix_partition_key(options["partitionKey"]):
+                prefix = cast(_SequentialPartitionKeyType, options["partitionKey"])
+                feed_range_epk = partition_key_obj._get_epk_range_for_prefix_partition_key(prefix)
+                header_options = {key: value for key, value in options.items() if key != "partitionKey"}
+
         # Query operations will use ReadEndpoint even though it uses POST(for regular query operations)
         req_headers = base.GetHeaders(self, initial_headers, "post", path, id_, resource_type,
-                                      documents._OperationType.SqlQuery, options, partition_key_range_id)
+                                      documents._OperationType.SqlQuery, header_options, partition_key_range_id)
+        if prefix is not None:
+            base._set_hpk_prefix_headers(req_headers, prefix, resource_type, is_query_plan)
         request_params = _request_object.RequestObject(resource_type,
                                                        documents._OperationType.SqlQuery,
                                                        req_headers,
@@ -3167,20 +3183,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         if not is_query_plan:
             await base.set_session_token_header_async(self, req_headers, path, request_params, options,
                                                       partition_key_range_id)
-
-        # Check if the overlapping ranges can be populated
-        feed_range_epk = None
-        if "feed_range" in kwargs:
-            feed_range = kwargs.pop("feed_range")
-            feed_range_epk = FeedRangeInternalEpk.from_json(feed_range).get_normalized_range()
-        elif options.get("partitionKey") is not None and container_property is not None:
-            partition_key_value = options["partitionKey"]
-            partition_key_obj = _build_partition_key_from_properties(container_property)
-            # Only HPK prefixes require EPK routing; complete keys keep the normal PartitionKey request path.
-            if partition_key_obj._is_prefix_partition_key(partition_key_value):
-                req_headers.pop(http_constants.HttpHeaders.PartitionKey, None)
-                partition_key_value = cast(_SequentialPartitionKeyType, partition_key_value)
-                feed_range_epk = partition_key_obj._get_epk_range_for_prefix_partition_key(partition_key_value)
 
         if feed_range_epk is not None:
             if id_ is None:
@@ -3314,6 +3316,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                 # be applied to the twin in the same commit; prefer landing
                 # shared behavior in _routing/feed_range_continuation.py
                 # rather than inline.
+                partial_key = req_headers.get(http_constants.HttpHeaders.PartialPartitionKey)
+                prefix_filter = (feed_range_epk, partial_key) if partial_key is not None else None
                 while pagination_state.can_issue_request():
                     head_feedrange = pagination_state.head_range
                     if head_feedrange is None:
@@ -3377,6 +3381,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                             head_feedrange,
                             pagination_state.page_size_hint,
                             pagination_state.head_bc,
+                            prefix_filter=prefix_filter,
                         )
                         # Use the session token for this specific partition so we don't
                         # send a compound token covering all partitions.
