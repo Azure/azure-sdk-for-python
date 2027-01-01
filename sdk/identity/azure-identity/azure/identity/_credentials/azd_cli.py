@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional
@@ -17,7 +16,7 @@ from azure.core.credentials import AccessToken, AccessTokenInfo, TokenRequestOpt
 from azure.core.exceptions import ClientAuthenticationError
 
 from .. import CredentialUnavailableError
-from .._internal import encode_base64, resolve_tenant, within_dac, validate_tenant_id, validate_scope
+from .._internal import encode_base64, resolve_tenant, safe_which, within_dac, validate_tenant_id, validate_scope
 from .._internal.decorators import log_get_token
 
 
@@ -305,7 +304,7 @@ def extract_cli_error_message(output: str) -> Optional[str]:
 
 def _run_command(command_args: List[str], timeout: int) -> str:
     # Ensure executable exists in PATH first. This avoids a subprocess call that would fail anyway.
-    azd_path = shutil.which(EXECUTABLE_NAME)
+    azd_path = safe_which(EXECUTABLE_NAME)
     if not azd_path:
         raise CredentialUnavailableError(message=CLI_NOT_FOUND)
 

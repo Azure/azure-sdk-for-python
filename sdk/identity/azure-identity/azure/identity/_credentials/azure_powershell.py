@@ -4,6 +4,7 @@
 # ------------------------------------
 import base64
 import logging
+import os
 import subprocess
 import sys
 from typing import Any, List, Tuple, Optional
@@ -270,7 +271,9 @@ def get_command_line(scopes: Tuple[str, ...], tenant_id: str) -> List[str]:
 
     command = "pwsh -NoProfile -NonInteractive -EncodedCommand " + encoded_script
     if sys.platform.startswith("win"):
-        return ["cmd", "/c", command + " & exit"]
+        system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or r"C:\Windows"
+        cmd_path = os.path.join(system_root, "System32", "cmd.exe")
+        return [cmd_path, "/d", "/c", command + " & exit"]
     return ["/bin/sh", "-c", command]
 
 

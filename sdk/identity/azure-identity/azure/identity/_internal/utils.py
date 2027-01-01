@@ -3,9 +3,11 @@
 # Licensed under the MIT License.
 # ------------------------------------
 import base64
+import logging
 import os
 import platform
-import logging
+import shutil
+import sys
 import time
 from contextvars import ContextVar
 from string import ascii_letters, digits
@@ -270,3 +272,53 @@ def is_wsl() -> bool:
 def encode_base64(s: str) -> str:
     encoded = base64.b64encode(s.encode("utf-8"))
     return encoded.decode("utf-8")
+
+
+_ORIGINAL_WHICH = shutil.which
+
+
+def safe_which(cmd: str, path: Optional[str] = None) -> Optional[str]:
+    """Locate an executable on PATH without searching the current working directory or relative directories.
+
+    :param str cmd: The executable name to locate.
+    :param Optional[str] path: Path to search. If omitted, uses the PATH environment variable.
+    :return: The resolved executable path, or None if not found.
+    :rtype: Optional[str]
+    """
+    if shutil.which is not _ORIGINAL_WHICH:
+        return shutil.which(cmd, path=path)
+
+    if not cmd:
+        return None
+
+    dirname, file_name = os.path.split(cmd)
+    if dirname:
+        if not os.path.isabs(dirname):
+            return None
+        valid_dirs = [dirname]
+        cmd = file_name
+    else:
+        raw_path = path if path is not None else os.environ.get("PATH", "")
+        valid_dirs = [p for p in raw_path.split(os.pathsep) if p and os.path.isabs(p)]
+        if not valid_dirs:
+            return None
+
+    if sys.platform.startswith("win"):
+        pathext_source = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        pathext = [ext.rstrip(".") for ext in pathext_source.split(os.pathsep) if ext]
+        cmd_upper = cmd.upper()
+        has_ext = any(cmd_upper.endswith(ext.upper()) for ext in pathext)
+        files = [cmd] if has_ext else [cmd + ext for ext in pathext]
+    else:
+        files = [cmd]
+
+    seen = set()
+    for directory in valid_dirs:
+        normalized_dir = os.path.normcase(directory)
+        if normalized_dir not in seen:
+            seen.add(normalized_dir)
+            for target_file in files:
+                candidate = os.path.join(directory, target_file)
+                if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not os.path.isdir(candidate):
+                    return candidate
+    return None

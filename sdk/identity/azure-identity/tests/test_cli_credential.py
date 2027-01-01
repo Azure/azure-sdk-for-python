@@ -6,6 +6,7 @@ from datetime import datetime
 from itertools import product
 import json
 import re
+import sys
 
 from azure.identity import AzureCliCredential, CredentialUnavailableError
 from azure.identity._constants import EnvironmentVariables
@@ -458,3 +459,28 @@ def test_claims_challenge_with_tenant(get_token_method):
         if get_token_method == "get_token_info":
             kwargs = {"options": kwargs}
         getattr(credential, get_token_method)("scope", **kwargs)
+
+
+def test_safe_which_ignores_cwd(tmpdir):
+    from azure.identity._internal import safe_which
+
+    fake_az = tmpdir.join("az.cmd" if sys.platform.startswith("win") else "az")
+    fake_az.write("echo fake")
+
+    with tmpdir.as_cwd():
+        # Searching without PATH or with relative PATH should not resolve from cwd
+        assert safe_which("az", path=".") is None
+        assert safe_which("az", path="") is None
+
+
+def test_safe_which_resolves_absolute_path(tmpdir):
+    import os
+    from azure.identity._internal import safe_which
+
+    fake_az = tmpdir.join("az.cmd" if sys.platform.startswith("win") else "az")
+    fake_az.write("echo fake")
+    fake_az.chmod(0o755)
+
+    resolved = safe_which("az", path=str(tmpdir))
+    assert resolved is not None
+    assert os.path.normcase(resolved) == os.path.normcase(str(fake_az))
