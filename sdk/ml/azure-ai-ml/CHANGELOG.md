@@ -5,6 +5,7 @@
 ### Features Added
 
 ### Bugs Fixed
+- `git`, the Azure CLI, VS Code and `nvidia-smi` are now only run from absolute `PATH` directories, not from the current directory, and local jobs on Windows run `cmd.exe` from `%ComSpec%` or the Windows system directory. Programs that are only in the current directory or in a relative `PATH` directory are no longer found.
 
 ## 1.36.0 (2026-12-17)
 

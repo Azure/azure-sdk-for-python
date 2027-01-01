@@ -174,6 +174,26 @@ class TestLocalJobInvoker:
                 processes[0].kill()
                 processes[0].wait()
 
+    @pytest.mark.skipif(os.name != "nt", reason="Windows invocation")
+    def test_invoke_command_does_not_run_cmd_from_working_directory(self, tmp_path, monkeypatch):
+        project_dir = tmp_path / "local run"
+        script = project_dir / "azureml-setup" / "Invocation.bat"
+        script.parent.mkdir(parents=True)
+        script.write_text("exit /b 0\n", encoding="utf-8")
+        (tmp_path / "cmd.exe").write_bytes(b"")
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("ComSpec", "cmd.exe")
+        popen = MagicMock()
+        monkeypatch.setattr(subprocess, "Popen", popen)
+
+        invoke_command(project_dir)
+
+        assert popen.call_args.args[0] == [
+            os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"),
+            "/c",
+            str(script),
+        ]
+
     def test_failed_launch_removes_extracted_bundle(self, tmp_path, monkeypatch):
         project_dir = tmp_path / "bundle"
         project_dir.mkdir()

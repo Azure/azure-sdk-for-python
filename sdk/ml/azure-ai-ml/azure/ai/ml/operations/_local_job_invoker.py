@@ -30,6 +30,7 @@ from azure.ai.ml._azure_environments import (
     _is_trusted_aml_execution_service_url,
 )
 from azure.ai.ml._restclient.arm_ml_service.models import JobBase as JobBaseData
+from azure.ai.ml._utils._executable_utils import get_windows_command_interpreter
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils.utils import DockerProxy
 from azure.ai.ml.constants._common import (
@@ -222,7 +223,7 @@ def invoke_command(project_temp_dir: Path) -> None:
         # This is a client-side patch until the service fixes it, at which point it should
         # be a no-op
         patch_invocation_script_serialization(invocation_script)
-        invoked_command = ["cmd.exe", "/c", "{0}".format(invocation_script)]
+        invoked_command = [get_windows_command_interpreter(), "/c", "{0}".format(invocation_script)]
     else:
         invocation_script = project_temp_dir / AZUREML_RUN_SETUP_DIR / INVOCATION_BASH_FILE
         subprocess.check_output(["chmod", "+x", invocation_script])

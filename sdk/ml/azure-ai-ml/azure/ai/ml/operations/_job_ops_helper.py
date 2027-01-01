@@ -18,6 +18,7 @@ from azure.ai.ml._artifacts._artifact_utilities import get_datastore_info, list_
 from azure.ai.ml._restclient.arm_ml_service.models import DataType, JobBase
 from azure.ai.ml._restclient.arm_ml_service.models import JobType as RestJobType
 from azure.ai.ml._restclient.runhistory.models import Run, RunDetails, TypedAssetReference
+from azure.ai.ml._utils._executable_utils import find_executable_on_path
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._storage_utils import AzureMLDatastorePathUri
 from azure.ai.ml._utils.utils import create_requests_pipeline_with_retry, download_text_from_url
@@ -405,6 +406,9 @@ def get_git_properties() -> Dict[str, str]:
             return None
         return str(value).strip() or None
 
+    # Started by name, git could run from the current directory on Windows, which may hold untrusted content.
+    git = find_executable_on_path("git")
+
     def _run_git_cmd(args: Iterable[str]) -> Optional[str]:
         """Runs git with the provided arguments
 
@@ -413,9 +417,11 @@ def get_git_properties() -> Dict[str, str]:
         :return: The output of running git with arguments, or None if it fails.
         :rtype: Optional[str]
         """
+        if git is None:
+            return None
         try:
             with open(os.devnull, "wb") as devnull:
-                return subprocess.check_output(["git"] + list(args), stderr=devnull).decode()
+                return subprocess.check_output([git] + list(args), stderr=devnull).decode()
         except KeyboardInterrupt:
             raise
         except BaseException:  # pylint: disable=W0718

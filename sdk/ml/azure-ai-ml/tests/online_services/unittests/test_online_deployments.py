@@ -1,3 +1,4 @@
+import os
 import platform
 from pathlib import Path
 from typing import Callable
@@ -15,6 +16,7 @@ from azure.ai.ml.entities._deployment.online_deployment import (
     ManagedOnlineDeployment,
     OnlineDeployment,
 )
+from azure.ai.ml.exceptions import LocalDeploymentGPUNotAvailable
 from azure.ai.ml.operations import OnlineDeploymentOperations, WorkspaceOperations
 from azure.core.polling import LROPoller
 
@@ -175,3 +177,23 @@ class TestOnlineDeploymentOperations:
         mock_aml_services_2022_10_01.online_deployments.begin_delete.return_value = mock_delete_poller
         mock_online_deployment_operations.begin_delete(endpoint_name="k8sendpoint", name=random_name)
         mock_online_deployment_operations._online_deployment.begin_delete.assert_called_once()
+
+    def test_local_gpu_check_runs_nvidia_smi_from_path(
+        self, mock_online_deployment_operations: OnlineDeploymentOperations, mocker: MockFixture
+    ) -> None:
+        module = "azure.ai.ml.operations._online_deployment_operations"
+        local_deployment_helper = mocker.patch.object(mock_online_deployment_operations, "_local_deployment_helper")
+        run = mocker.patch(f"{module}.subprocess.run")
+        find_executable = mocker.patch(f"{module}.find_executable_on_path", return_value=None)
+
+        with pytest.raises(LocalDeploymentGPUNotAvailable):
+            mock_online_deployment_operations.begin_create_or_update(Mock(), local=True, local_enable_gpu=True)
+        run.assert_not_called()
+        local_deployment_helper.create_or_update.assert_not_called()
+
+        nvidia_smi = os.path.join(os.path.abspath(os.sep), "nvidia", "nvidia-smi")
+        find_executable.return_value = nvidia_smi
+        mock_online_deployment_operations.begin_create_or_update(Mock(), local=True, local_enable_gpu=True)
+        find_executable.assert_called_with("nvidia-smi")
+        run.assert_called_once_with([nvidia_smi], check=True)
+        local_deployment_helper.create_or_update.assert_called_once()

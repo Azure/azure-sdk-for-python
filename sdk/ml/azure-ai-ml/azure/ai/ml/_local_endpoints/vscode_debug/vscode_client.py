@@ -2,10 +2,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 import binascii
+import os
 import re
 
 from azure.ai.ml._local_endpoints.utilities.commandline_utility import run_cli_command
 from azure.ai.ml._local_endpoints.vscode_debug.devcontainer_resolver import DevContainerResolver
+from azure.ai.ml._utils._executable_utils import find_executable_on_path
 from azure.ai.ml.exceptions import VSCodeCommandNotFound
 
 
@@ -33,8 +35,13 @@ class VSCodeClient(object):
 
     def invoke_dev_container(self, devcontainer_path: str, app_path: str) -> None:
         hex_encoded_devcontainer_path = _encode_hex(devcontainer_path)
+        # Started by name, VS Code could run from the current directory on Windows, which may hold untrusted content.
+        # Like starting it by name, only use code.exe on Windows. cmd.exe would parse the folder URI for code.cmd.
+        code = find_executable_on_path("code.exe" if os.name == "nt" else "code")
+        if code is None:
+            raise VSCodeCommandNotFound()
         command = [
-            "code",
+            code,
             "--folder-uri",
             f"vscode-remote://dev-container+{hex_encoded_devcontainer_path}{app_path}",
         ]

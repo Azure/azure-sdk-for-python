@@ -25,6 +25,7 @@ from typing_extensions import Literal
 from azure.ai.ml.constants._common import DefaultOpenEncoding
 from azure.core.exceptions import AzureError, HttpResponseError
 
+from ._executable_utils import find_executable_on_path
 from ._http_utils import HttpPipeline
 from .utils import ensure_private_directory, get_base_directory_for_cache, is_path_inside_directory
 
@@ -40,11 +41,14 @@ def _is_reserved_windows_name(name: str) -> bool:
 
 
 def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
+    launcher = Path(command[0])
+    if not launcher.is_absolute():
+        # Windows looks for a launcher without a directory in the current directory first.
+        raise RuntimeError(f"The Azure CLI launcher must be an absolute path: {launcher}")
     env = None
     if os.name == "nt":
-        launcher = Path(command[0])
         if launcher.suffix.lower() == ".exe":
-            command = [str(launcher.absolute()), *command[1:]]
+            command = [str(launcher), *command[1:]]
         else:
             prefix, installer = _windows_azure_cli_python(launcher)
             command = [*prefix, *command[1:]]
@@ -185,8 +189,11 @@ class ArtifactCache:
         :return organization_url, project: organization_url, project
         :rtype organization_url, project: str, str
         """
+        git = find_executable_on_path("git")
+        if git is None:
+            raise RuntimeError("Get the git origin url failed, git isn't installed in a directory on PATH.")
         result = subprocess.run(
-            [shutil.which("git"), "config", "--get", "remote.origin.url"],
+            [git, "config", "--get", "remote.origin.url"],
             capture_output=True,
             encoding="utf-8",
             check=False,
@@ -573,7 +580,7 @@ class ArtifactCache:
         if not isinstance(scope, str) or scope.lower() not in ("project", "organization"):
             raise ValueError("Artifact scope must be 'project' or 'organization'.")
         artifact_package_path = self._get_cache_path(organization, project, feed, name, version)
-        az_executable = shutil.which("az")
+        az_executable = find_executable_on_path("az")
         if az_executable is None:
             raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
         self.check_artifact_extension(az_executable)
