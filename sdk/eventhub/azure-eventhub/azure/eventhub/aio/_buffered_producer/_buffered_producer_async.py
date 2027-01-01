@@ -55,7 +55,7 @@ class BufferedProducer:
             self._cur_batch = EventDataBatch(self._max_message_size_on_link, amqp_transport=self._amqp_transport)
             self._running = True
             if self._max_wait_time:
-                self._last_send_time = time.time()
+                self._last_send_time = time.monotonic()
                 self._check_max_wait_time_future = asyncio.ensure_future(self.check_max_wait_time_worker())
 
     async def stop(self, flush=True, timeout_time=None, raise_error=False):
@@ -183,13 +183,13 @@ class BufferedProducer:
                     )
                 break
         # after finishing flushing, reset cur batch and put it into the buffer
-        self._last_send_time = time.time()
+        self._last_send_time = time.monotonic()
         _LOGGER.info("Partition %r finished flushing.", self.partition_id)
 
     async def check_max_wait_time_worker(self):
         while self._running:
             if self._cur_buffered_len > 0:
-                now_time = time.time()
+                now_time = time.monotonic()
                 _LOGGER.info("Partition %r worker is checking max_wait_time.", self.partition_id)
                 # flush the partition if its beyond the waiting time or the buffer is at max capacity
                 if (now_time - self._last_send_time > self._max_wait_time) or (

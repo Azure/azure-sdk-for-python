@@ -240,7 +240,7 @@ class PyamqpTransportAsync(PyamqpTransport, AmqpTransportAsync):
                     consumer._next_message_in_buffer()
                     for _ in range(min(max_batch_size, len(consumer._message_buffer)))
                 ]
-            now_time = time.time()
+            now_time = time.monotonic()
             if len(events) > 0:
                 await consumer._on_event_received(events if batch else events[0])
                 consumer._last_callback_called_time = now_time
@@ -317,7 +317,7 @@ class PyamqpTransportAsync(PyamqpTransport, AmqpTransportAsync):
         """
         # pylint:disable=protected-access
         consumer._callback_task_run = True
-        consumer._last_callback_called_time = time.time()
+        consumer._last_callback_called_time = time.monotonic()
 
         callback_task = asyncio.create_task(
             PyamqpTransportAsync._callback_task(consumer, batch, max_batch_size, max_wait_time)
