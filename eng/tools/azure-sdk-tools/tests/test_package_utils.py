@@ -1,8 +1,11 @@
 from pathlib import Path
 import os
 import json
+import logging
 from unittest.mock import patch, MagicMock
 from packaging.version import Version
+from types import SimpleNamespace
+import pytest
 
 try:
     import tomllib as toml
@@ -184,3 +187,53 @@ def test_get_version_info_skips_package_specific_version():
         result = pu.get_version_info("azure-mgmt-datatransfer", tag_is_stable=False)
 
     assert result == ("0.9.0", "0.9.0")
+
+
+@pytest.mark.parametrize("enable_log_error", [False, True])
+def test_version_lookup_failure_log_policy(enable_log_error, caplog):
+    with patch(
+        "pypi_tools.pypi.PyPIClient.get_ordered_versions", side_effect=RuntimeError("PyPI unavailable")
+    ) as lookup:
+        assert pu.get_version_info("azure-mgmt-example", enable_log_error=enable_log_error) == ("", "")
+        if enable_log_error:
+            lookup.assert_called_once_with("azure-mgmt-example", allow_missing=True)
+        else:
+            lookup.assert_called_once_with("azure-mgmt-example")
+    record = next(record for record in caplog.records if "PyPI unavailable" in record.message)
+    assert record.levelname == ("ERROR" if enable_log_error else "WARNING")
+    assert bool(record.exc_info) is enable_log_error
+
+
+@pytest.mark.parametrize(
+    "status, body, logs_error",
+    [
+        (404, b'{"message": "Not Found"}', False),
+        (503, b'{"releases": {}}', True),
+        (200, b"null", True),
+    ],
+)
+def test_detector_distinguishes_missing_project_from_failed_lookup(status, body, logs_error, caplog):
+    from pypi_tools.pypi import PyPIClient
+
+    client = PyPIClient(force_pypi=True)
+    with (
+        patch("pypi_tools.pypi.PyPIClient", return_value=client),
+        patch.object(client._http, "request", return_value=SimpleNamespace(status=status, data=body)),
+    ):
+        assert pu.get_version_info("azure-mgmt-example", enable_log_error=True) == ("", "")
+    assert any(record.levelname == "ERROR" for record in caplog.records) is logs_error
+
+
+def test_recovered_comparator_diagnostics_remain_non_error(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "azure-mgmt-example").mkdir()
+    with (
+        patch.object(pu, "getoutput", return_value="[ERROR] primary failed\n[ERROR] details"),
+        patch.object(pu, "find_spec", return_value=object()),
+        patch.object(pu, "change_log_main", return_value=""),
+    ):
+        assert pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path)) == ""
+    assert not any(record.levelname == "ERROR" for record in caplog.records)
+    assert all("\n" not in record.message for record in caplog.records)
+    assert any("[ERROR] primary failed" in record.message for record in caplog.records)

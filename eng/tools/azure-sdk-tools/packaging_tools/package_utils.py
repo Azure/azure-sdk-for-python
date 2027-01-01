@@ -49,7 +49,8 @@ def change_log_new(package_folder: str, lastest_pypi_version: bool) -> str:
     except CalledProcessError as e:
         _LOGGER.warning(f"Error ocurred when call breaking change detector: {e.output.decode('utf-8')}")
         raise e
-    _LOGGER.info(f"Breaking change detector output: {output}")
+    for line in output.splitlines() or [""]:
+        _LOGGER.info(f"Breaking change detector output: {line}")
     result = [l for l in output.split("\n")]
     try:
         begin = result.index("===== changelog start =====")
@@ -59,7 +60,9 @@ def change_log_new(package_folder: str, lastest_pypi_version: bool) -> str:
     return "\n".join(result[begin + 1 : end]).strip()
 
 
-def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[str, str]:
+def get_version_info(
+    package_name: str, tag_is_stable: bool = False, *, enable_log_error: bool = False
+) -> Tuple[str, str]:
     from pypi_tools.pypi import PyPIClient
 
     SDK_VERSIONS_WITH_CHANGELOG_ISSUE = {}
@@ -67,11 +70,14 @@ def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[st
 
     try:
         client = PyPIClient(force_pypi=True)
+        versions = (
+            client.get_ordered_versions(package_name, allow_missing=True)
+            if enable_log_error
+            else client.get_ordered_versions(package_name)
+        )
         # Ignore 0.0.0 placeholder releases, including prereleases like 0.0.0b1 via base_version.
         ordered_versions = [
-            v
-            for v in client.get_ordered_versions(package_name)
-            if v.base_version != "0.0.0" and str(v) != SKIP_SDK_VERSIONS.get(package_name)
+            v for v in versions if v.base_version != "0.0.0" and str(v) != SKIP_SDK_VERSIONS.get(package_name)
         ]
         if not ordered_versions:
             return "", ""
@@ -97,7 +103,11 @@ def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[st
             last_stable_version = ""
 
     except Exception as e:
-        _LOGGER.warning(f"Failed to get version info from PyPI for {package_name}: {e}")
+        _LOGGER.log(
+            logging.ERROR if enable_log_error else logging.WARNING,
+            f"Failed to get version info from PyPI for {package_name}: {e}",
+            exc_info=enable_log_error,
+        )
         last_version = ""
         last_stable_version = ""
 
@@ -124,7 +134,8 @@ def change_log_generate(
         try:
             return change_log_new(str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable))
         except Exception as e:
-            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}")
+            for line in str(e).splitlines() or [""]:
+                _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {line}")
 
     # fallback to old changelog tool
     _LOGGER.info("Fallback to old changelog tool")

@@ -266,7 +266,12 @@ def execute_func_with_timeout(func, timeout: int = 900) -> Any:
 
 
 def get_changelog_content(
-    package_path: Path, package_result: dict, enable_changelog: bool, timeout: int = 900
+    package_path: Path,
+    package_result: dict,
+    enable_changelog: bool,
+    timeout: int = 900,
+    *,
+    enable_log_error: bool = False,
 ) -> tuple[str, str]:
     """Generate changelog content for the given package path.
     Args:
@@ -274,6 +279,7 @@ def get_changelog_content(
         package_result (dict): The package result dictionary to store changelog info.
         enable_changelog (bool): Flag to enable or disable changelog generation.
         timeout (int): Timeout in seconds for changelog generation. Defaults to 900.
+        enable_log_error (bool): Log incomplete detector checks as errors instead of generation warnings.
     Returns:
         tuple[str, str]: A tuple containing the generated markdown content and the last version.
     NOTE:
@@ -282,17 +288,22 @@ def get_changelog_content(
     """
 
     package_name = package_path.name
+    options = {"enable_log_error": True} if enable_log_error else {}
 
     if not is_arm_sdk(package_name):
         _LOGGER.info(f"Skip changelog generation for data-plane package: {package_name}")
         md_output = "skip changelog generation for data-plane package and please add changelog manually."
-        last_version, _ = get_version_info(package_name)
+        last_version, _ = get_version_info(package_name, **options)
     else:
         tag_is_stable = package_result.get("tagIsStable")
         if tag_is_stable is None:
             tag_is_stable = not judge_tag_preview(str(package_path), package_name)
-        last_version, last_stable_release = get_version_info(package_name, tag_is_stable)
-
+        last_version, last_stable_release = get_version_info(package_name, tag_is_stable, **options)
+        _LOGGER.info(
+            f"Generating changelog for {package_path} against {last_version or 'initial release'} "
+            f"(stable baseline: {last_stable_release or 'none'}, tag is stable: {tag_is_stable}, "
+            f"timeout: {timeout} seconds)"
+        )
         change_log_func = partial(
             change_log_generate,
             package_name,
@@ -309,9 +320,15 @@ def get_changelog_content(
                 md_output = "skip changelog generation"
         except multiprocessing.TimeoutError:
             md_output = "change log generation was timeout!!! You need to write it manually!!!"
+            if enable_log_error:
+                _LOGGER.error(f"Changelog generation timed out for {package_name}", exc_info=True)
         except Exception as e:
             md_output = "change log generation failed!!! You need to write it manually!!!"
-            _LOGGER.warning(f"Exception occurred during changelog generation for {package_name}: {str(e)}")
+            _LOGGER.log(
+                logging.ERROR if enable_log_error else logging.WARNING,
+                f"Exception occurred during changelog generation for {package_name}: {str(e)}",
+                exc_info=enable_log_error,
+            )
         finally:
             for file in ["stable.json", "current.json"]:
                 file_path = package_path / file
@@ -346,13 +363,17 @@ def main(
     """
 
     package_name = package_path.name
+    detector_mode = output_json is not None
     # When package_result is provided, it means this function is called in pipeline and we should not log error
     enable_log_error = not bool(package_result)
 
     # Changelog generation
     try:
         changelog_generation_start_time = time.time()
-        md_output, last_version = get_changelog_content(package_path, package_result, enable_changelog, timeout=timeout)
+        options = {"enable_log_error": True} if detector_mode else {}
+        md_output, last_version = get_changelog_content(
+            package_path, package_result, enable_changelog, timeout=timeout, **options
+        )
         _LOGGER.info(f"changelog generation cost time: {int(time.time() - changelog_generation_start_time)} seconds")
         has_breaking_change = "Breaking Changes" in md_output
         if has_breaking_change and (package_result or output_json is not None):
@@ -416,7 +437,10 @@ def main(
         trim_changelog_if_needed(package_path)
 
     except Exception as e:
-        log_failed_message(f"Fail to generate changelog for {package_name}: {str(e)}", enable_log_error)
+        if detector_mode:
+            _LOGGER.exception(f"Fail to generate changelog for {package_name}")
+        else:
+            log_failed_message(f"Fail to generate changelog for {package_name}: {str(e)}", enable_log_error)
     else:
         if is_arm_sdk(package_name) and not is_valid_changelog_content(md_output):
             log_failed_message(

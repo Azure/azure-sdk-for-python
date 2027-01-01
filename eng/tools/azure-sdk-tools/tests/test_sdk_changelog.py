@@ -4,8 +4,11 @@ from pathlib import Path
 import json
 import tempfile
 import shutil
+import multiprocessing
+import sys
 
 from packaging_tools.sdk_changelog import main as changelog_main
+from packaging_tools.sdk_changelog import generate_main
 from packaging_tools.sdk_changelog import trim_changelog_if_needed
 from packaging_tools.sdk_changelog import update_api_versions_in_changelog
 
@@ -343,6 +346,86 @@ def test_output_json_detector_mode_no_breaking(mock_get_changelog_content, temp_
     # CHANGELOG.md must NOT be modified in detector mode
     with open(changelog_path, "r") as f:
         assert f.read() == "# Release History\n\n"
+
+
+@pytest.mark.parametrize(
+    "error", [RuntimeError("comparison failed"), multiprocessing.TimeoutError("comparison timed out")]
+)
+@pytest.mark.parametrize("detector_mode", [False, True])
+def test_worker_failure_log_policy_preserves_generation(temp_arm_package, error, detector_mode, caplog):
+    caplog.set_level("INFO")
+    package_path, changelog = temp_arm_package
+    original = changelog.read_bytes()
+    package_result = {"tagIsStable": True}
+    output = package_path / "changes.json" if detector_mode else None
+    for name in ("stable.json", "current.json"):
+        (package_path / name).write_text("{}")
+
+    with (
+        patch("packaging_tools.sdk_changelog.get_version_info", return_value=("1.0.0", "1.0.0")) as versions,
+        patch("packaging_tools.sdk_changelog.execute_func_with_timeout", side_effect=error),
+    ):
+        changelog_main(package_path, package_result=package_result, output_json=output)
+
+    versions.assert_called_once_with(package_path.name, True, **({"enable_log_error": True} if detector_mode else {}))
+    assert not (package_path / "stable.json").exists()
+    assert not (package_path / "current.json").exists()
+    assert "You need to write it manually" in package_result["changelog"]["content"]
+    assert package_result["version"] == "1.0.0"
+    assert any(
+        record.levelname == "INFO" and str(package_path) in record.message and "1.0.0" in record.message
+        for record in caplog.records
+    )
+    errors = [record for record in caplog.records if record.levelname == "ERROR"]
+    if detector_mode:
+        assert errors and errors[0].exc_info
+        assert changelog.read_bytes() == original
+    else:
+        assert not errors
+        assert package_result["changelog"]["content"] in changelog.read_text()
+
+
+def test_detector_accepts_completed_empty_comparison(temp_arm_package):
+    package_path, changelog = temp_arm_package
+    original = changelog.read_bytes()
+    output = package_path / "changes.json"
+    with (
+        patch("packaging_tools.sdk_changelog.judge_tag_preview", return_value=False),
+        patch("packaging_tools.sdk_changelog.get_version_info", return_value=("1.0.0", "1.0.0")),
+        patch("packaging_tools.sdk_changelog.execute_func_with_timeout", return_value=""),
+    ):
+        changelog_main(package_path, output_json=output)
+    assert json.loads(output.read_text()) == {"changes": "", "hasBreakingChange": False}
+    assert changelog.read_bytes() == original
+
+
+@pytest.mark.parametrize("detector_mode", [False, True])
+def test_data_plane_lookup_failure_uses_selected_log_policy(tmp_path, detector_mode, caplog):
+    package = tmp_path / "azure-example"
+    package.mkdir()
+    output = package / "changes.json" if detector_mode else None
+    package_result = {"tagIsStable": True}
+    with patch(
+        "pypi_tools.pypi.PyPIClient.get_ordered_versions", side_effect=RuntimeError("PyPI unavailable")
+    ) as lookup:
+        changelog_main(package, package_result=package_result, output_json=output)
+
+    lookup.assert_called_once_with(package.name, **({"allow_missing": True} if detector_mode else {}))
+    record = next(record for record in caplog.records if "PyPI unavailable" in record.message)
+    assert record.levelname == ("ERROR" if detector_mode else "WARNING")
+    assert package_result["version"] == ""
+    assert package_result["changelog"]["content"].startswith("skip changelog generation for data-plane")
+
+
+def test_detector_cli_logs_traceback_for_wrapper(temp_arm_package, monkeypatch, caplog):
+    package, _ = temp_arm_package
+    monkeypatch.setattr(
+        sys, "argv", ["sdk_changelog", "--package-path", str(package), "--output-json", str(package / "out.json")]
+    )
+    with patch("packaging_tools.sdk_changelog.get_changelog_content", side_effect=RuntimeError("comparison failed")):
+        generate_main()
+    assert any(record.levelname == "ERROR" and record.exc_info for record in caplog.records)
+    assert "RuntimeError: comparison failed" in caplog.text
 
 
 @pytest.mark.parametrize("tag_is_stable", [False, True], ids=["preview-target", "stable-target"])
