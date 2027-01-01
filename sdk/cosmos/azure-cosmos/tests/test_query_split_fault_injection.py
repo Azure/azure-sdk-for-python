@@ -652,6 +652,582 @@ class _ServiceFixture(unittest.TestCase):
         )
 
 
+def _extract_search_response_documents(response):
+    """Extract service query rows without assuming a vector or hybrid payload layout."""
+    body = response.body()
+    if not body:
+        raise AssertionError("A successful search response must contain a JSON body")
+    content = json.loads(body)
+    documents = content.get("Documents")
+    if not isinstance(documents, list):
+        raise AssertionError("A successful search response must contain a Documents array")
+    return documents
+
+
+class _SearchSplitScenario(_SplitScenario):
+    """Search-specific phase tracking over real service response pages."""
+
+    def __init__(self, ranges, phase="statistics", **kwargs):
+        super().__init__(ranges, **kwargs)
+        self.phase = phase
+        if phase == "component":
+            # Keep the completed statistics query identical to the service baseline.
+            self.width = 1
+            self.aliases[self.parent_id] = 1
+            self.after_page = True
+        self.statistics_ranges = set()
+        self.request_phases = {}
+        self.scoped_requests = []
+        self.fault_phases = []
+
+    def _request_phase(self):
+        if self.phase == "component" and self.statistics_ranges == {
+            target["id"] for target in self.ranges
+        }:
+            return "component"
+        return "statistics"
+
+    def prepare_request(self, request):
+        is_query = request.method == "POST" and request.url.rstrip("/").endswith("/docs")
+        range_id = request.headers.get(HttpHeaders.PartitionKeyRangeID) if is_query else None
+        phase = self._request_phase()
+        if is_query:
+            self.request_phases[id(request)] = phase
+            self.scoped_requests.append(
+                (
+                    range_id,
+                    phase,
+                    request.headers.get(HttpHeaders.StartEpkString),
+                    request.headers.get(HttpHeaders.EndEpkString),
+                )
+            )
+        super().prepare_request(request)
+
+    def observe_page(self, request, response, response_class):
+        if response.status_code == StatusCodes.OK:
+            range_id = request.headers.get(HttpHeaders.PartitionKeyRangeID)
+            if any(
+                "documentCount" in row and "fullTextStatistics" in row
+                for row in _extract_search_response_documents(response)
+                if isinstance(row, dict)
+            ):
+                self.statistics_ranges.add(range_id)
+        return super().observe_page(request, response, response_class)
+
+    def gone(self, request):
+        self.fault_phases.append(self.request_phases.get(id(request), "unknown"))
+        return super().gone(request)
+
+    def assert_search_recovery(self, test):
+        test.assertEqual(len(self.faults), 2 if self.cascading else 1)
+        test.assertTrue(all(count == 1 for count in self.faults.values()))
+        test.assertGreater(self.metadata_refreshes, 0)
+        if self.phase == "statistics":
+            for alias in self.retired:
+                test.assertEqual(
+                    self.successful_pages[alias],
+                    0,
+                    "A statistics-phase fault must precede the failed range's first page",
+                )
+        else:
+            test.assertIn("component", self.fault_phases)
+            test.assertEqual(
+                self.statistics_ranges,
+                {target["id"] for target in self.ranges},
+                "The global statistics phase must complete before component recovery",
+            )
+            test.assertGreater(
+                self.successful_pages[self.parent_id],
+                0,
+                "The component phase must return one successful page before retirement",
+            )
+            test.assertTrue(
+                self.parent_checkpoint,
+                "The component retry must retain the successful page continuation",
+            )
+
+        for alias in self.retired:
+            test.assertEqual(
+                sum(range_id == alias for range_id, _ in self.requests),
+                1,
+                "A retired logical range must fault only once",
+            )
+        for generation, alias in enumerate(self.retired):
+            end = self.start + self.aliases[alias]
+            if generation + 1 < len(self.retired):
+                child = self.retired[generation + 1]
+                replacements = [child] + [
+                    target["id"] for target in self.ranges[self.start + self.aliases[child] : end]
+                ]
+            else:
+                replacements = [target["id"] for target in self.ranges[self.start : end]]
+            for target in replacements:
+                test.assertTrue(
+                    any(range_id == target for range_id, _ in self.requests),
+                    "A replacement range was not queried",
+                )
+
+    def assert_component_scope(self, test):
+        failed_scopes = {
+            (lower, upper)
+            for range_id, phase, lower, upper in self.scoped_requests
+            if range_id == self.parent_id and phase == "component"
+        }
+        replacement_id = self.ranges[self.start]["id"]
+        replacement_scopes = {
+            (lower, upper)
+            for range_id, phase, lower, upper in self.scoped_requests
+            if range_id == replacement_id and phase == "component"
+        }
+        test.assertTrue(failed_scopes)
+        test.assertTrue(all(lower is not None and upper is not None for lower, upper in failed_scopes))
+        test.assertTrue(
+            failed_scopes.intersection(replacement_scopes),
+            "The replacement component request must retain the failed producer's EPK scope",
+        )
+
+
+class _SyntheticSearchResponse:
+    def __init__(self, rows, continuation=None):
+        self.status_code = StatusCodes.OK
+        self.headers = {}
+        if continuation is not None:
+            self.headers[HttpHeaders.Continuation] = continuation
+        self._body = json.dumps({"Documents": rows, "_count": len(rows)})
+
+    def body(self):
+        return self._body
+
+
+class _SyntheticRequest:
+    def __init__(self, range_id, continuation=None):
+        self.url = "https://localhost:8081/dbs/db/colls/search-items/docs"
+        self.method = "POST"
+        self.headers = {HttpHeaders.PartitionKeyRangeID: range_id}
+        if continuation is not None:
+            self.headers[HttpHeaders.Continuation] = continuation
+
+
+class TestSearchSplitScenarioStateTransition(unittest.TestCase):
+    def test_component_failure_occurs_after_successful_page_sync(self):
+        ranges = [
+            {"id": "900001", "minInclusive": "00", "maxExclusive": "20"},
+            {"id": "900002", "minInclusive": "20", "maxExclusive": "40"},
+            {"id": "900003", "minInclusive": "40", "maxExclusive": "60"},
+            {"id": "900004", "minInclusive": "60", "maxExclusive": "80"},
+        ]
+        scenario = _SearchSplitScenario(ranges, phase="component", start=1)
+        scenario.statistics_ranges = {target["id"] for target in ranges}
+
+        first_request = _SyntheticRequest(scenario.parent_id)
+        scenario.prepare_request(first_request)
+
+        self.assertEqual(
+            first_request.headers[HttpHeaders.PartitionKeyRangeID],
+            ranges[1]["id"],
+            "The first component request must reach the real range before retirement",
+        )
+        self.assertFalse(
+            scenario.is_retired_request(first_request),
+            "The first component request must not be faulted before a successful page",
+        )
+
+        first_page = _SyntheticSearchResponse(
+            [{"payload": {"id": "search-result-1"}}],
+            continuation="component-page-checkpoint",
+        )
+        returned_page = scenario.observe_page(
+            first_request,
+            first_page,
+            lambda request, status_code, content: first_page,
+        )
+        self.assertIs(returned_page, first_page)
+        self.assertEqual(scenario.successful_pages[scenario.parent_id], 1)
+        self.assertEqual(
+            scenario.parent_checkpoint,
+            "component-page-checkpoint",
+        )
+
+        second_request = _SyntheticRequest(
+            scenario.parent_id,
+            continuation="component-page-checkpoint",
+        )
+        scenario.prepare_request(second_request)
+
+        self.assertTrue(
+            scenario.is_retired_request(second_request),
+            "The continuation request must be marked retired before gone() injection",
+        )
+        error = scenario.gone(second_request)
+        self.assertEqual(error.status_code, StatusCodes.GONE)
+        self.assertEqual(
+            error.sub_status,
+            SubStatusCodes.PARTITION_KEY_RANGE_GONE,
+        )
+        self.assertIn("component", scenario.fault_phases)
+
+        replacement_request = _SyntheticRequest(ranges[1]["id"])
+        scenario.prepare_request(replacement_request)
+        self.assertFalse(
+            scenario.is_retired_request(replacement_request),
+            "Replacement requests must bypass the retired alias fault",
+        )
+        self.assertIn(scenario.parent_id, scenario.retired)
+
+
+class TestSearchSplitScenarioStateTransitionAsync(unittest.IsolatedAsyncioTestCase):
+    async def test_component_failure_occurs_after_successful_page_async(self):
+        ranges = [
+            {"id": "900001", "minInclusive": "00", "maxExclusive": "20"},
+            {"id": "900002", "minInclusive": "20", "maxExclusive": "40"},
+            {"id": "900003", "minInclusive": "40", "maxExclusive": "60"},
+            {"id": "900004", "minInclusive": "60", "maxExclusive": "80"},
+        ]
+        scenario = _SearchSplitScenario(ranges, phase="component", start=1)
+        scenario.statistics_ranges = {target["id"] for target in ranges}
+
+        first_request = _SyntheticRequest(scenario.parent_id)
+        scenario.prepare_request(first_request)
+        self.assertEqual(
+            first_request.headers[HttpHeaders.PartitionKeyRangeID],
+            ranges[1]["id"],
+        )
+        self.assertFalse(scenario.is_retired_request(first_request))
+
+        first_page = _SyntheticSearchResponse(
+            [{"payload": {"id": "search-result-1"}}],
+            continuation="component-page-checkpoint",
+        )
+        scenario.observe_page(
+            first_request,
+            first_page,
+            lambda request, status_code, content: first_page,
+        )
+
+        second_request = _SyntheticRequest(
+            scenario.parent_id,
+            continuation="component-page-checkpoint",
+        )
+        scenario.prepare_request(second_request)
+        self.assertTrue(scenario.is_retired_request(second_request))
+
+        error = scenario.gone(second_request)
+        self.assertEqual(error.status_code, StatusCodes.GONE)
+        self.assertEqual(error.sub_status, SubStatusCodes.PARTITION_KEY_RANGE_GONE)
+        self.assertIn("component", scenario.fault_phases)
+
+        replacement_request = _SyntheticRequest(ranges[1]["id"])
+        scenario.prepare_request(replacement_request)
+        self.assertFalse(scenario.is_retired_request(replacement_request))
+
+
+class _SearchServiceFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.host = test_config.TestConfig.host
+        cls.key = test_config.TestConfig.masterKey
+        cls.management = CosmosClient(cls.host, cls.key)
+        cls.addClassCleanup(cls.management.close)
+        cls.database_id = test_config.unique_database_id("search-split-fi")
+        cls.addClassCleanup(cls.cleanup_database)
+        database = test_config.retry_control_plane(cls.management.create_database, cls.database_id)
+
+        indexing_policy = test_config.get_vector_indexing_policy("flat")
+        indexing_policy["fullTextIndexes"] = [{"path": "/text"}]
+        cls.container = test_config.retry_control_plane(
+            database.create_container,
+            id="search-items",
+            partition_key=PartitionKey(path="/pk"),
+            offer_throughput=31000,
+            indexing_policy=indexing_policy,
+            vector_embedding_policy=test_config.get_vector_embedding_policy(
+                data_type="float32", distance_function="euclidean", dimensions=2
+            ),
+            full_text_policy=test_config.get_full_text_policy(path="/text"),
+        )
+        cls.ranges = sorted(
+            cls.container.client_connection._ReadPartitionKeyRanges(cls.container.container_link),
+            key=lambda target: target["minInclusive"],
+        )
+        if len(cls.ranges) < 4:
+            raise AssertionError("Search fault injection requires at least four physical ranges")
+
+        partition_key = PartitionKey(path="/pk")
+        cls.range_keys = []
+        for range_index, target in enumerate(cls.ranges):
+            for attempt in range(10000):
+                key = "search-range-{}-{}".format(range_index, attempt)
+                epk = partition_key._get_effective_partition_key_string([key])
+                if target["minInclusive"] <= epk < target["maxExclusive"]:
+                    cls.range_keys.append(key)
+                    break
+            else:
+                raise AssertionError("Could not generate a partition key in each required range")
+
+        cls.range_by_id = {}
+        cls.expected = []
+        document_count = 24 * len(cls.ranges)
+        for ordinal in range(document_count):
+            range_index = ordinal % len(cls.ranges)
+            item = {
+                "id": "search-item-{:04d}".format(ordinal),
+                "pk": cls.range_keys[range_index],
+                "ordinal": ordinal,
+                "embedding": [float(ordinal + 1), 0.0],
+                "text": "needle " * (ordinal + 1),
+            }
+            test_config.retry_control_plane(cls.container.create_item, item)
+            cls.expected.append(item)
+            cls.range_by_id[item["id"]] = cls.ranges[range_index]["id"]
+
+    @classmethod
+    def cleanup_database(cls):
+        try:
+            test_config.retry_control_plane(cls.management.delete_database, cls.database_id)
+        except exceptions.CosmosResourceNotFoundError:
+            pass
+
+    def _vector_query(self, top=None, offset=None, limit=None):
+        select = "SELECT "
+        if top is not None:
+            select += "TOP {} ".format(top)
+        query = (
+            select
+            + "c.id AS id, c.ordinal AS ordinal, "
+            "VectorDistance(c.embedding, [0, 0]) AS distance FROM c "
+            "ORDER BY VectorDistance(c.embedding, [0, 0])"
+        )
+        if offset is not None:
+            query += " OFFSET {} LIMIT {}".format(offset, limit)
+        return query
+
+    def _hybrid_query(self, top=None, offset=None, limit=None):
+        select = "SELECT "
+        if top is not None:
+            select += "TOP {} ".format(top)
+        parameters = [
+            {"name": "@pk{}".format(index), "value": key} for index, key in enumerate(self.range_keys)
+        ]
+        partition_parameters = ", ".join(parameter["name"] for parameter in parameters)
+        query = (
+            select
+            + "c.id AS id, c.ordinal AS ordinal FROM c "
+            "WHERE c.pk IN ({}) ".format(partition_parameters)
+            + "ORDER BY RANK RRF(FullTextScore(c.text, 'needle'), "
+            "VectorDistance(c.embedding, [0, 0]), [1, 2])"
+        )
+        if offset is not None:
+            query += " OFFSET {} LIMIT {}".format(offset, limit)
+        return query, parameters
+
+    @staticmethod
+    def _result_ids(rows):
+        return [row["id"] for row in rows]
+
+    def _run_search_sync(self, query, scenario=None, parameters=None):
+        client_options = {"transport": _SplitTransport(scenario)} if scenario else {}
+        with test_config.TestConfig.create_data_client(**client_options) as client:
+            client.client_connection._routing_map_provider.clear_cache()
+            container = client.get_database_client(self.database_id).get_container_client("search-items")
+            pages = container.query_items(
+                query,
+                parameters=parameters,
+                enable_cross_partition_query=True,
+                max_item_count=7,
+            ).by_page()
+            pages._ex_context._create_execution_context_with_query_plan()
+            pipeline = pages._ex_context._execution_context
+            aggregator = pipeline._execution_context
+            rows = [row for page in pages for row in page]
+            return rows, aggregator
+
+    async def _run_search_async(self, query, scenario=None, parameters=None):
+        client_options = {"transport": _AsyncSplitTransport(scenario)} if scenario else {}
+        async with test_config.TestConfig.create_data_client_async(**client_options) as client:
+            client.client_connection._routing_map_provider.clear_cache()
+            container = client.get_database_client(self.database_id).get_container_client("search-items")
+            pages = container.query_items(
+                query,
+                parameters=parameters,
+                enable_cross_partition_query=True,
+                max_item_count=7,
+            ).by_page()
+            await pages._ex_context._create_execution_context_with_query_plan()
+            pipeline = pages._ex_context._execution_context
+            aggregator = pipeline._execution_context
+            rows = []
+            async for page in pages:
+                rows.extend([row async for row in page])
+            return rows, aggregator
+
+    def assert_search_rows(self, actual, expected):
+        actual_ids = self._result_ids(actual)
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual_ids), len(set(actual_ids)), "Search recovery must not duplicate candidates")
+
+    def assert_replacement_branches_contributed(self, rows, scenario):
+        result_ids = set(self._result_ids(rows))
+        for target in self.ranges[scenario.start : scenario.start + scenario.width]:
+            self.assertTrue(
+                any(self.range_by_id[result_id] == target["id"] for result_id in result_ids),
+                "Every replacement branch must contribute a final search result",
+            )
+
+
+@pytest.mark.cosmosAADQuery
+@pytest.mark.cosmosSearchQuery
+class TestSearchSplitFaultInjection(_SearchServiceFixture):
+    def test_vector_search_recovers_before_first_page(self):
+        reference_query = self._vector_query(top=40)
+        reference, _ = self._run_search_sync(reference_query)
+        self.assertEqual(self._result_ids(reference), [row["id"] for row in self.expected[:40]])
+        cases = (
+            (_SplitScenario(self.ranges), reference_query, reference),
+            (_SplitScenario(self.ranges, cascading=True), self._vector_query(offset=5, limit=30), reference[5:35]),
+        )
+        for scenario, query, expected in cases:
+            with self.subTest(cascading=scenario.cascading):
+                rows, _ = self._run_search_sync(query, scenario)
+                self.assert_search_rows(rows, expected)
+                self.assertEqual(scenario.successful_pages[scenario.parent_id], 0)
+                scenario.assert_recovery(self)
+                self.assert_replacement_branches_contributed(rows, scenario)
+
+    def test_vector_search_propagates_unrelated_errors_and_bounds_recovery(self):
+        query = self._vector_query(top=40)
+        for case in (
+            {"exhaust": True},
+            {"status": StatusCodes.BAD_REQUEST, "sub_status": 0},
+        ):
+            with self.subTest(**case):
+                scenario = _SplitScenario(self.ranges, **case)
+                with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                    self._run_search_sync(query, scenario)
+                scenario.assert_failure(self, raised.exception)
+
+
+@pytest.mark.cosmosAADQuery
+@pytest.mark.cosmosSearchQuery
+class TestSearchSplitFaultInjectionAsync(_SearchServiceFixture, unittest.IsolatedAsyncioTestCase):
+    async def test_vector_search_recovers_before_first_page_async(self):
+        reference_query = self._vector_query(top=40)
+        reference, _ = await self._run_search_async(reference_query)
+        self.assertEqual(self._result_ids(reference), [row["id"] for row in self.expected[:40]])
+        cases = (
+            (_SplitScenario(self.ranges), reference_query, reference),
+            (_SplitScenario(self.ranges, cascading=True), self._vector_query(offset=5, limit=30), reference[5:35]),
+        )
+        for scenario, query, expected in cases:
+            with self.subTest(cascading=scenario.cascading):
+                rows, _ = await self._run_search_async(query, scenario)
+                self.assert_search_rows(rows, expected)
+                self.assertEqual(scenario.successful_pages[scenario.parent_id], 0)
+                scenario.assert_recovery(self)
+                self.assert_replacement_branches_contributed(rows, scenario)
+
+    async def test_vector_search_propagates_unrelated_errors_and_bounds_recovery_async(self):
+        query = self._vector_query(top=40)
+        for case in (
+            {"exhaust": True},
+            {"status": StatusCodes.BAD_REQUEST, "sub_status": 0},
+        ):
+            with self.subTest(**case):
+                scenario = _SplitScenario(self.ranges, **case)
+                with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                    await self._run_search_async(query, scenario)
+                scenario.assert_failure(self, raised.exception)
+
+
+    def test_hybrid_search_recovers_with_exact_baseline_statistics_and_window(self):
+        full_query, parameters = self._hybrid_query(top=40)
+        full_results, full_aggregator = self._run_search_sync(full_query, parameters=parameters)
+        window_query, window_parameters = self._hybrid_query(offset=5, limit=30)
+        baseline_window, baseline_window_aggregator = self._run_search_sync(
+            window_query, parameters=window_parameters
+        )
+        self.assertEqual(baseline_window, full_results[5:35])
+        baseline_statistics = full_aggregator._aggregated_global_statistics
+        self.assertEqual(baseline_window_aggregator._aggregated_global_statistics, baseline_statistics)
+
+        scenarios = (
+            _SearchSplitScenario(self.ranges, phase="statistics"),
+            _SearchSplitScenario(self.ranges, phase="component", start=1),
+            _SearchSplitScenario(self.ranges, phase="statistics", cascading=True),
+        )
+        for scenario in scenarios:
+            with self.subTest(phase=scenario.phase, cascading=scenario.cascading):
+                rows, aggregator = self._run_search_sync(window_query, scenario, window_parameters)
+                self.assert_search_rows(rows, baseline_window)
+                self.assertEqual(aggregator._aggregated_global_statistics, baseline_statistics)
+                scenario.assert_search_recovery(self)
+                self.assert_replacement_branches_contributed(rows, scenario)
+                if scenario.phase == "component":
+                    scenario.assert_component_scope(self)
+                    component_ranges = {
+                        range_id
+                        for range_id, phase, _, _ in scenario.scoped_requests
+                        if phase == "component"
+                    }
+                    self.assertEqual(component_ranges, {target["id"] for target in self.ranges})
+
+    def test_hybrid_search_propagates_unrelated_errors_and_bounds_recovery(self):
+        query, parameters = self._hybrid_query(top=40)
+        for case in (
+            {"exhaust": True},
+            {"status": StatusCodes.BAD_REQUEST, "sub_status": 0},
+        ):
+            with self.subTest(**case):
+                scenario = _SearchSplitScenario(self.ranges, phase="statistics", **case)
+                with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                    self._run_search_sync(query, scenario, parameters)
+                scenario.assert_failure(self, raised.exception)
+
+
+    async def test_hybrid_search_recovers_with_exact_baseline_statistics_and_window_async(self):
+        full_query, parameters = self._hybrid_query(top=40)
+        full_results, full_aggregator = await self._run_search_async(full_query, parameters=parameters)
+        window_query, window_parameters = self._hybrid_query(offset=5, limit=30)
+        baseline_window, baseline_window_aggregator = await self._run_search_async(
+            window_query, parameters=window_parameters
+        )
+        self.assertEqual(baseline_window, full_results[5:35])
+        baseline_statistics = full_aggregator._aggregated_global_statistics
+        self.assertEqual(baseline_window_aggregator._aggregated_global_statistics, baseline_statistics)
+
+        scenarios = (
+            _SearchSplitScenario(self.ranges, phase="statistics"),
+            _SearchSplitScenario(self.ranges, phase="component", start=1),
+            _SearchSplitScenario(self.ranges, phase="statistics", cascading=True),
+        )
+        for scenario in scenarios:
+            with self.subTest(phase=scenario.phase, cascading=scenario.cascading):
+                rows, aggregator = await self._run_search_async(window_query, scenario, window_parameters)
+                self.assert_search_rows(rows, baseline_window)
+                self.assertEqual(aggregator._aggregated_global_statistics, baseline_statistics)
+                scenario.assert_search_recovery(self)
+                self.assert_replacement_branches_contributed(rows, scenario)
+                if scenario.phase == "component":
+                    scenario.assert_component_scope(self)
+                    component_ranges = {
+                        range_id
+                        for range_id, phase, _, _ in scenario.scoped_requests
+                        if phase == "component"
+                    }
+                    self.assertEqual(component_ranges, {target["id"] for target in self.ranges})
+
+    async def test_hybrid_search_propagates_unrelated_errors_and_bounds_recovery_async(self):
+        query, parameters = self._hybrid_query(top=40)
+        for case in (
+            {"exhaust": True},
+            {"status": StatusCodes.BAD_REQUEST, "sub_status": 0},
+        ):
+            with self.subTest(**case):
+                scenario = _SearchSplitScenario(self.ranges, phase="statistics", **case)
+                with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                    await self._run_search_async(query, scenario, parameters)
+                scenario.assert_failure(self, raised.exception)
+
+
 @pytest.mark.cosmosEmulator
 class TestQuerySplitFaultInjection(_ServiceFixture):
     def test_query_page_timeout(self):

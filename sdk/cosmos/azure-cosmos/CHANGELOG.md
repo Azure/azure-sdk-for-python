@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Improved partition-range recovery for hybrid search and non-streaming ORDER BY queries in sync and async clients.
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)

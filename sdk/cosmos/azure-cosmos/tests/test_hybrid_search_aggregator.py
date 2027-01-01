@@ -27,6 +27,138 @@ def _result(document_rid, scores, payload=None, prefix=b"\x01" * 8):
     return {"_rid": rid, "payload": {"componentScores": scores, "payload": payload}}
 
 
+class _SyncProducerDouble:
+    def __init__(self, rows):
+        self._rows = iter(rows)
+        self._current = None
+        self._has_current = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if not self._has_current:
+            return next(self._rows)
+        result = self._current
+        self._current = None
+        self._has_current = False
+        return result
+
+    def peek(self):
+        if not self._has_current:
+            self._current = next(self._rows)
+            self._has_current = True
+        return self._current
+
+
+class _AsyncProducerDouble:
+    def __init__(self, rows):
+        self._rows = iter(rows)
+        self._current = None
+        self._has_current = False
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if self._has_current:
+            result = self._current
+            self._current = None
+            self._has_current = False
+            return result
+        try:
+            return next(self._rows)
+        except StopIteration:
+            raise StopAsyncIteration from None
+
+    async def peek(self):
+        if not self._has_current:
+            self._current = await self.__anext__()
+            self._has_current = True
+        return self._current
+
+
+def test_sync_producer_double_peek_does_not_consume_rows():
+    rows = [{"id": 1}, {"id": 2}]
+    producer = _SyncProducerDouble(rows)
+
+    assert producer.peek() is rows[0]
+    assert producer.peek() is rows[0]
+    assert next(producer) is rows[0]
+    assert next(producer) is rows[1]
+    with pytest.raises(StopIteration):
+        next(producer)
+
+
+@pytest.mark.asyncio
+async def test_async_producer_double_peek_does_not_consume_rows():
+    rows = [{"id": 1}, {"id": 2}]
+    producer = _AsyncProducerDouble(rows)
+
+    assert await producer.peek() is rows[0]
+    assert await producer.peek() is rows[0]
+    assert await producer.__anext__() is rows[0]
+    assert await producer.__anext__() is rows[1]
+    with pytest.raises(StopAsyncIteration):
+        await producer.__anext__()
+
+
+@pytest.mark.parametrize("module", [sync_aggregator, async_aggregator], ids=["sync", "async"])
+@pytest.mark.asyncio
+async def test_one_component_across_multiple_ranges_skips_rrf(module, monkeypatch):
+    is_async = module is async_aggregator
+    info = {
+        "requiresGlobalStatistics": False,
+        "componentQueryInfos": [
+            {"orderBy": ["Descending"], "rewrittenQuery": "single"},
+        ],
+        "skip": 0,
+        "take": 2,
+    }
+    first = _result(1, [5], {"id": "first"})
+    second = _result(2, [4], {"id": "second"})
+    producers = [
+        _AsyncProducerDouble([row]) if is_async else _SyncProducerDouble([row])
+        for row in (first, second)
+    ]
+    monkeypatch.setattr(
+        module.document_producer,
+        "_DocumentProducer",
+        Mock(side_effect=producers),
+    )
+    rank_calls = []
+    monkeypatch.setattr(
+        module,
+        "_rank_results",
+        lambda results, query_info: rank_calls.append(results),
+    )
+
+    context = module._HybridSearchContextAggregator(
+        SimpleNamespace(_routing_map_provider=None),
+        "colls/test",
+        {},
+        None,
+        info,
+        None,
+        None,
+    )
+    context._get_target_partition_key_range = (
+        AsyncMock(return_value=[{"id": "A"}, {"id": "B"}])
+        if is_async
+        else Mock(return_value=[{"id": "A"}, {"id": "B"}])
+    )
+
+    if is_async:
+        await context._run_hybrid_search()
+        actual = [item async for item in context]
+    else:
+        context._run_hybrid_search()
+        actual = list(context)
+
+    assert rank_calls == []
+    assert actual == [{"id": "first"}, {"id": "second"}]
+
+
 def test_tied_component_scores_receive_consecutive_ordinal_ranks():
     scores = [[(score, index) for index, score in enumerate([10, 5, 5, 5, 0])]]
     assert _compute_ranks(scores) == [[1, 2, 3, 4, 5]]
@@ -151,8 +283,8 @@ async def test_query_uses_ordinal_ranks_and_preserves_dedup_payload_and_window(m
     high = _result(256, [5, 5], {"id": "high"})
     producers = []
     for rows in ([original, middle, high], [replacement, middle]):
-        peek = AsyncMock(return_value=rows[0]) if is_async else Mock(return_value=rows[0])
-        producers.append(SimpleNamespace(peek=peek, _ex_context=SimpleNamespace(_buffer=rows[1:])))
+        producer = _AsyncProducerDouble(rows) if is_async else _SyncProducerDouble(rows)
+        producers.append(producer)
     monkeypatch.setattr(module.document_producer, "_DocumentProducer", Mock(side_effect=producers))
     client = SimpleNamespace(_routing_map_provider=None)
     context = module._HybridSearchContextAggregator(client, "colls/test", {}, None, info, None, None)
@@ -187,10 +319,7 @@ async def test_query_uses_plan_component_count_for_empty_scores(module, second_s
     empty = _result(255, [], {"id": "empty"})
     second = _result(256, second_scores, {"id": "second"})
     producers = [
-        SimpleNamespace(
-            peek=AsyncMock(return_value=row) if is_async else Mock(return_value=row),
-            _ex_context=SimpleNamespace(_buffer=[]),
-        )
+        _AsyncProducerDouble([row]) if is_async else _SyncProducerDouble([row])
         for row in (empty, second)
     ]
     monkeypatch.setattr(module.document_producer, "_DocumentProducer", Mock(side_effect=producers))
