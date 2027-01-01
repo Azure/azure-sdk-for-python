@@ -11,8 +11,9 @@ Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
 import os
+from collections.abc import MutableMapping
 from pathlib import Path
-from typing import Any, Literal, Optional, Union, overload
+from typing import IO, Any, Literal, Optional, Union, overload
 
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.tracing.decorator_async import distributed_trace_async
@@ -24,6 +25,8 @@ from ...models._models import (
     ModelVersion,
     PendingUploadType,
 )
+
+from ...operations._patch_models import _with_derived_model_information
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,28 @@ class BetaModelsOperations(BetaModelsOperationsGenerated):
         :class:`~azure.ai.projects.aio.AIProjectClient`'s
         :attr:`beta.models <azure.ai.projects.aio.operations.BetaOperations.models>` attribute.
     """
+
+    async def pending_create_version(
+        self,
+        name: str,
+        version: str,
+        model_version: Union[ModelVersion, MutableMapping[str, Any], IO[bytes]],
+        **kwargs: Any,
+    ) -> Any:
+        """Create a model version asynchronously with blob content validation.
+
+        :param name: Name of the model. Required.
+        :type name: str
+        :param version: Version of the model. Required.
+        :type version: str
+        :param model_version: Model version to create. Required.
+        :type model_version: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
+        :return: CreateAsyncResponse. The CreateAsyncResponse is compatible with MutableMapping.
+        :rtype: ~azure.ai.projects.models.CreateAsyncResponse
+        """
+        return await super().pending_create_version(
+            name, version, _with_derived_model_information(model_version), **kwargs  # type: ignore[arg-type]
+        )
 
     @staticmethod
     def _extract_pending_upload_targets(

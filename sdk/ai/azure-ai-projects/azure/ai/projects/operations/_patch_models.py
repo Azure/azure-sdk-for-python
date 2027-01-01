@@ -8,18 +8,21 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 
+import json
 import logging
 import os
 import shutil
 import subprocess
 import time
+from collections.abc import MutableMapping
 from pathlib import Path
-from typing import Any, Literal, Optional, Union, overload
+from typing import IO, Any, Literal, Optional, Union, overload
 
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.tracing.decorator import distributed_trace
 
 from ._operations import BetaModelsOperations as BetaModelsOperationsGenerated
+from .._utils.model_base import SdkJSONEncoder
 from ..models._models import (
     ModelPendingUploadRequest,
     ModelPendingUploadResponse,
@@ -28,6 +31,28 @@ from ..models._models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _with_derived_model_information(model_version: Any) -> Any:
+    """Send the base model in the field that the model registry reads.
+
+    The service stores a registered model's base model from derivedModelInformation.baseModel.
+    Keep the existing top-level baseModel for compatibility.
+
+    :param model_version: The model version request body.
+    :type model_version: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
+    :return: The request body to send.
+    :rtype: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
+    """
+    if not isinstance(model_version, (ModelVersion, dict)):
+        return model_version
+    base_model = model_version.get("baseModel")
+    if not base_model or "derivedModelInformation" in model_version:
+        return model_version
+    # Use the same serialization as the generated operation so read-only properties remain excluded.
+    body = json.loads(json.dumps(model_version, cls=SdkJSONEncoder, exclude_readonly=True))  # type: ignore[call-arg]
+    body["derivedModelInformation"] = {"baseModel": base_model}
+    return body
 
 
 class BetaModelsOperations(BetaModelsOperationsGenerated):
@@ -39,6 +64,28 @@ class BetaModelsOperations(BetaModelsOperationsGenerated):
         :class:`~azure.ai.projects.AIProjectClient`'s
         :attr:`beta.models <azure.ai.projects.operations.BetaOperations.models>` attribute.
     """
+
+    def pending_create_version(
+        self,
+        name: str,
+        version: str,
+        model_version: Union[ModelVersion, MutableMapping[str, Any], IO[bytes]],
+        **kwargs: Any,
+    ) -> Any:
+        """Create a model version asynchronously with blob content validation.
+
+        :param name: Name of the model. Required.
+        :type name: str
+        :param version: Version of the model. Required.
+        :type version: str
+        :param model_version: Model version to create. Required.
+        :type model_version: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
+        :return: CreateAsyncResponse. The CreateAsyncResponse is compatible with MutableMapping.
+        :rtype: ~azure.ai.projects.models.CreateAsyncResponse
+        """
+        return super().pending_create_version(
+            name, version, _with_derived_model_information(model_version), **kwargs  # type: ignore[arg-type]
+        )
 
     @staticmethod
     def _extract_pending_upload_targets(
