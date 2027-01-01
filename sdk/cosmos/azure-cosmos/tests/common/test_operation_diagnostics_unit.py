@@ -234,6 +234,49 @@ async def test_retry_charge_is_counted_once_per_response(aio, operation, first_c
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("feed", ["query", "LatestVersion", "AllVersionsAndDeletes"])
+@pytest.mark.parametrize("charge", ["1.5", "0", None])
+async def test_page_header_preserves_driver_charge_while_diagnostics_include_other_requests(aio, feed, charge):
+    calls = []
+    header = "x-ms-request-charge"
+
+    def reply(operation, _):
+        calls.append(operation)
+        if len(calls) == 1:
+            if feed == "AllVersionsAndDeletes":
+                return 304, b"", {"ETag": '"1"', header: "0.75"}
+            return 429, {"message": "wait"}, {"x-ms-retry-after-ms": "1", header: "0.75"}
+        response = {"ETag": '"2"'}
+        if charge is not None:
+            response[header] = charge
+        return 200, {"Documents": [{"id": "order-42"}], "_count": 1}, response
+
+    with failover_gateway(200, regions=("East US",), data_reply=reply) as (options, _, _):
+        client = (AsyncClient if aio else CosmosClient)(**options)
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            if feed == "query":
+                pager = container.query_items("SELECT * FROM c", partition_key="pk")
+            else:
+                pager = container.query_items_change_feed(mode=feed)
+            pages = pager.by_page()
+            if aio:
+                await anext(pages)
+            else:
+                next(pages)
+            assert calls == ["query" if feed == "query" else "change_feed"] * 2
+            actual = pager.get_response_headers().get(header)
+            assert (float(actual) if actual is not None else None) == (float(charge) if charge is not None else None)
+            assert pager.diagnostics.request_charge == 0.75 + float(charge or 0)
+        finally:
+            if aio:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("replace,final_charge,expected", [
     (False, "1.5", 3.75),

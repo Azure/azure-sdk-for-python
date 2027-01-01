@@ -240,8 +240,8 @@ All three raise `CosmosHttpResponseError`. If your app catches
 `populate_query_metrics` asks the service how it ran a query, such as how long
 it took and how many documents it read. It doesn't break down the cost.
 After each page fetch, read `pager.diagnostics.request_charge` for the known
-cost in request units (RU), including retries. To get the cost of the query,
-add each page's charge once.
+cost in request units (RU), including retries. To track the whole query,
+use `diagnostics_handler` so you also count fetches that return no page.
 
 Only `query_items` accepts this option. Every other call raises `TypeError`, so
 remove it there.

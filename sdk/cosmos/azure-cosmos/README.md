@@ -1440,8 +1440,11 @@ For example, if a throttled attempt costs 0.75 RU and the retry costs 1.50 RU,
 the read costs 2.25 RU. Don't add the response header to this total.
 
 If the service rejects the read, inspect `diagnostics` on the `CosmosHttpResponseError` exception.
-For queries, inspect `pager.diagnostics` and `pager.get_response_headers()` after each fetch.
-They describe the latest fetch, even if it returned no items, not the whole query.
+For queries and change feeds, inspect `pager.diagnostics` and `pager.get_response_headers()`
+before fetching the next page. The header reports the charge returned with the page.
+`pager.diagnostics.request_charge` includes known charges for the whole fetch, including
+retries. For `AllVersionsAndDeletes` starting at `Now`, the first fetch also includes
+the cost of establishing a starting position for each selected partition range.
 
 **Log failures and retries**
 

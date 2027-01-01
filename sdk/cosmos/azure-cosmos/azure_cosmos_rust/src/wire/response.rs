@@ -249,14 +249,11 @@ fn backend_response_tuple_from_success<'py>(
     // the raw HTTP headers.
     let driver_headers = response.headers();
     let response_headers = response_headers_dict(py, driver_headers)?;
-    if item_feed {
+    // Only read_items combines retry-inclusive page charges into one result.
+    // A charged retry cannot establish the cost of a page with no charge.
+    if matches!(kind, SuccessKind::ReadMany) && driver_headers.request_charge.is_some() {
         let charge = response.diagnostics_ref().total_request_charge();
-        // A charged retry cannot establish the cost of a read_items page with no charge.
-        if driver_headers.request_charge.is_some()
-            || (matches!(kind, SuccessKind::ItemFeed) && f64::from(charge) > 0.0)
-        {
-            response_headers.set_item("x-ms-request-charge", charge.to_string())?;
-        }
+        response_headers.set_item("x-ms-request-charge", charge.to_string())?;
     }
 
     match response.into_body() {
