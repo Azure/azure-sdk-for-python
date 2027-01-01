@@ -14,19 +14,13 @@ requirements can change. For example, a vault may move to a new tenant. In such 
 protocol again.
 """
 
+from contextlib import contextmanager
 from copy import deepcopy
 import time
-from typing import Any, cast, Optional, Tuple, Union
-from urllib.parse import urlparse
+from typing import Any, Dict, Iterator, Optional, Tuple, Union
+from urllib.parse import urljoin, urlparse
 
-from azure.core.credentials import (
-    AccessToken,
-    AccessTokenInfo,
-    TokenCredential,
-    TokenProvider,
-    TokenRequestOptions,
-    SupportsTokenInfo,
-)
+from azure.core.credentials import AccessToken, AccessTokenInfo, TokenProvider
 from azure.core.exceptions import ServiceRequestError
 from azure.core.pipeline import PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import BearerTokenCredentialPolicy
@@ -45,9 +39,57 @@ _ChallengeInfo = Tuple[str, str, Optional[str]]
 # Eviction identity is separate from the immutable accepted scope and tenant.
 _CHALLENGE_CACHE_KEY = "key_vault_challenge_cache"
 _ChallengeCacheEntry = Tuple[str, Optional[HttpChallenge]]
+_PAGING_URL_ERROR = "Key Vault paging requests must target the configured HTTPS vault origin."
 
 
-def _enforce_tls(request: PipelineRequest) -> None:
+def _paging_origin(url: str) -> Tuple[str, int]:
+    if not isinstance(url, str):
+        raise ValueError(_PAGING_URL_ERROR)
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(_PAGING_URL_ERROR) from None
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or "@" in parsed.netloc
+        or "\\" in parsed.netloc
+        or parsed.netloc.endswith(":")
+    ):
+        raise ValueError(_PAGING_URL_ERROR)
+    # Compare the entire host authority, including IPv6 brackets, rather than a DNS suffix.
+    host = parsed.netloc.rsplit(":", 1)[0] if port is not None else parsed.netloc
+    return host.lower() if host.isascii() else host, 443 if port is None else port
+
+
+def _validate_continuation(vault_url: str, link: Optional[str]) -> None:
+    origin = _paging_origin(vault_url)
+    if link is None or link == "":
+        return
+    if not isinstance(link, str):
+        raise ValueError(_PAGING_URL_ERROR)
+    try:
+        parsed = urlparse(link)
+    except ValueError:
+        raise ValueError(_PAGING_URL_ERROR) from None
+    # The generated pager joins a link with its own path. Network-path references and a
+    # path beginning with // can replace the authority during that join.
+    if (parsed.netloc and not parsed.scheme) or parsed.path.startswith("//"):
+        raise ValueError(_PAGING_URL_ERROR)
+    resolved = urljoin(vault_url.rstrip("/") + "/", link) if not parsed.scheme else link
+    if _paging_origin(resolved) != origin:
+        raise ValueError(_PAGING_URL_ERROR)
+
+
+def _validate_request_url(request: PipelineRequest) -> None:
+    # Keep the originating vault on the request context, not on the shared policy. Redirects and
+    # retries must recheck the resolved URL before looking up a challenge or using a credential.
+    if "_paging_vault_url" in request.context.options:
+        request.context["_paging_origin"] = _paging_origin(request.context.options.pop("_paging_vault_url"))
+    expected = request.context.get("_paging_origin")
+    if expected is not None and _paging_origin(request.http_request.url) != expected:
+        raise ValueError(_PAGING_URL_ERROR)
     # URL parsers used by transports can interpret backslashes as authority delimiters.
     if "\\" in urlparse(request.http_request.url).netloc:
         raise ValueError("Key Vault request URL must not contain backslashes in its authority.")
@@ -136,6 +178,52 @@ def _remove_challenge_for_request(request: PipelineRequest) -> None:
     ChallengeCache.remove_challenge_for_url_if_matches(request.http_request.url, _get_challenge_candidate(request))
 
 
+class _BoundToken(AccessTokenInfo):
+    """Keep the token and the exact accepted challenge together in one policy cache slot."""
+
+    def __init__(self, token: Union[AccessToken, AccessTokenInfo], info: _ChallengeInfo, claims: Optional[str]):
+        super().__init__(
+            token.token,
+            token.expires_on,
+            token_type=getattr(token, "token_type", "Bearer"),
+            refresh_on=getattr(token, "refresh_on", None),
+        )
+        self._info = info
+        self._claims = claims
+
+    def matches(self, info: _ChallengeInfo, claims: Optional[str]) -> bool:
+        now = time.time()
+        return (
+            self._info == info
+            and self._claims == claims
+            and self.expires_on - now >= 300
+            and (self.refresh_on is None or self.refresh_on > now)
+        )
+
+
+@contextmanager
+def _token_request(
+    request: PipelineRequest, info: _ChallengeInfo, claims: Optional[str], *, fresh: bool
+) -> Iterator[Dict[str, Any]]:
+    _, _, tenant = info
+    options: Dict[str, Any] = {}
+    if fresh or claims is not None:
+        options["claims"] = claims
+    # AD FS challenges use "adfs" in place of a tenant ID.
+    if not (tenant and tenant.lower().endswith("adfs")) and (fresh or tenant):
+        options["tenant_id"] = tenant
+    acquired = False
+    try:
+        yield options
+        acquired = True
+    finally:
+        if not acquired:
+            # Includes cancellation. Never evict a concurrent request's replacement.
+            request.http_request.headers.pop("Authorization", None)
+            request.context.pop(_CHALLENGE_INFO_KEY, None)
+            _remove_challenge_for_request(request)
+
+
 def _restore_request(request: PipelineRequest) -> None:
     request_copy = request.context.pop(_REQUEST_COPY_KEY, None)
     if request_copy and request_copy.method == request.http_request.method:
@@ -182,7 +270,7 @@ class ChallengeAuthPolicy(BearerTokenCredentialPolicy):
     """
 
     def __init__(self, credential: TokenProvider, *scopes: str, **kwargs: Any) -> None:
-        # Pass `enable_cae` so `enable_cae=True` is always passed through self.authorize_request
+        # Azure Core passes enable_cae to both credential interfaces.
         super(ChallengeAuthPolicy, self).__init__(credential, *scopes, enable_cae=True, **kwargs)
         self._credential: TokenProvider = credential
         self._token: Optional[Union["AccessToken", "AccessTokenInfo"]] = None
@@ -264,7 +352,7 @@ class ChallengeAuthPolicy(BearerTokenCredentialPolicy):
         return response
 
     def on_request(self, request: PipelineRequest) -> None:
-        _enforce_tls(request)
+        _validate_request_url(request)
         request.context.pop(_CHALLENGE_INFO_KEY, None)
         challenge = ChallengeCache.get_challenge_for_url(request.http_request.url)
         request.context[_CHALLENGE_CACHE_KEY] = (_request_origin(request.http_request.url), challenge)
@@ -284,12 +372,9 @@ class ChallengeAuthPolicy(BearerTokenCredentialPolicy):
                 scope,
                 challenge.tenant_id,
             )
-            # Note that if the vault has moved to a new tenant since our last request for it, this request will fail.
-            if self._need_new_token:
-                self._request_kv_token(scope, challenge)
-
+            token = self._get_kv_token(request, challenge, fresh=False)
             _restore_request(request)
-            bearer_token = cast(Union["AccessToken", "AccessTokenInfo"], self._token).token
+            bearer_token = token.token
             request.http_request.headers["Authorization"] = f"Bearer {bearer_token}"
             return
 
@@ -311,7 +396,7 @@ class ChallengeAuthPolicy(BearerTokenCredentialPolicy):
             request.http_request = bodiless_request
 
     def on_challenge(self, request: PipelineRequest, response: PipelineResponse) -> bool:
-        _enforce_tls(request)
+        _validate_request_url(request)
         previous_challenge = request.context.pop(_CHALLENGE_INFO_KEY, None)
         try:
             challenge = _update_challenge(request, response)
@@ -355,40 +440,18 @@ class ChallengeAuthPolicy(BearerTokenCredentialPolicy):
         # If we stashed the original request in on_request, use it now to send along the original body content
         _restore_request(request)
 
-        # The tenant parsed from AD FS challenges is "adfs"; we don't actually need a tenant for AD FS authentication
-        # For AD FS we skip cross-tenant authentication per https://github.com/Azure/azure-sdk-for-python/issues/28648
-        if challenge.tenant_id and challenge.tenant_id.lower().endswith("adfs"):
-            self.authorize_request(request, scope, claims=challenge.claims)
-        else:
-            self.authorize_request(request, scope, claims=challenge.claims, tenant_id=challenge.tenant_id)
-
+        token = self._get_kv_token(request, challenge, fresh=True)
+        self._update_headers(request.http_request.headers, token.token)
         return True
 
-    @property
-    def _need_new_token(self) -> bool:
-        now = time.time()
-        refresh_on = getattr(self._token, "refresh_on", None)
-        return not self._token or (refresh_on and refresh_on <= now) or self._token.expires_on - now < 300
-
-    def _request_kv_token(self, scope: str, challenge: HttpChallenge) -> None:
-        """Implementation of BearerTokenCredentialPolicy's _request_token method, but specific to Key Vault.
-
-        :param str scope: The scope for which to request a token.
-        :param challenge: The challenge for the request being made.
-        :type challenge: HttpChallenge
-        """
-        # Exclude tenant for AD FS authentication
-        exclude_tenant = challenge.tenant_id and challenge.tenant_id.lower().endswith("adfs")
-        # The SupportsTokenInfo protocol needs TokenRequestOptions for token requests instead of kwargs
-        if hasattr(self._credential, "get_token_info"):
-            options: TokenRequestOptions = {"enable_cae": True}
-            if challenge.tenant_id and not exclude_tenant:
-                options["tenant_id"] = challenge.tenant_id
-            self._token = cast(SupportsTokenInfo, self._credential).get_token_info(scope, options=options)
-        else:
-            if exclude_tenant:
-                self._token = self._credential.get_token(scope, enable_cae=True)
-            else:
-                self._token = cast(TokenCredential, self._credential).get_token(
-                    scope, tenant_id=challenge.tenant_id, enable_cae=True
-                )
+    def _get_kv_token(self, request: PipelineRequest, challenge: HttpChallenge, *, fresh: bool) -> _BoundToken:
+        info: _ChallengeInfo = request.context[_CHALLENGE_INFO_KEY]
+        claims = challenge.claims
+        token = self._token
+        if not fresh and isinstance(token, _BoundToken) and token.matches(info, claims):
+            return token
+        with _token_request(request, info, claims, fresh=fresh) as options:
+            token = _BoundToken(self._get_token(info[1], **options), info, claims)
+        # Another thread can replace the policy slot before the header is written.
+        self._token = token
+        return token

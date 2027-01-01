@@ -33,6 +33,7 @@ from test_challenge_auth import (
     VALID_CACHED_URLS,
     VALID_CHALLENGE_AUTHORITIES,
     get_random_url,
+    warm_token,
 )
 
 
@@ -61,7 +62,7 @@ async def test_rejects_backslash_authority(authority, cache_state, verify_challe
     if cache_state != "empty":
         HttpChallengeCache.set_challenge_for_url(url, HttpChallenge(url, CHALLENGE))
     if cache_state == "token":
-        policy._token = AccessToken("cached-token", time.time() + 3600)
+        warm_token(policy, url, AccessToken("cached-token", time.time() + 3600))
     cached = HttpChallengeCache._cache.copy()
 
     for _ in range(2):
@@ -110,7 +111,7 @@ async def test_request_url_validation_preserves_cached_urls(url):
     credential = Mock(spec_set=["get_token"], get_token=AsyncMock())
     # These URL-only fixtures deliberately use an unrelated challenge resource.
     policy = AsyncChallengeAuthPolicy(credential, verify_challenge_resource=False)
-    policy._token = AccessToken("cached-token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("cached-token", time.time() + 3600))
 
     for _ in range(2):
         request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
@@ -302,7 +303,7 @@ async def test_cached_challenge_resource_is_verified(token_type, cached_token, r
     )
     policy = AsyncChallengeAuthPolicy(credential)
     if cached_token:
-        policy._token = token_type("cached-token", time.time() + 3600)
+        warm_token(policy, url, token_type("cached-token", time.time() + 3600))
     transport = Mock(send=Mock(side_effect=AssertionError("unexpected transport call")))
     request = HttpRequest("POST", url, content=b"secret")
 
@@ -418,7 +419,7 @@ async def test_malformed_challenge_flow_clears_cache(header, consecutive):
     credential = Mock(spec_set=["get_token"])
     policy = AsyncChallengeAuthPolicy(credential)
     request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
-    policy._token = AccessToken("token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("token", time.time() + 3600))
     await policy.on_request(request)
     response = PipelineResponse(
         request.http_request, Mock(status_code=401, headers={"WWW-Authenticate": header}), request.context

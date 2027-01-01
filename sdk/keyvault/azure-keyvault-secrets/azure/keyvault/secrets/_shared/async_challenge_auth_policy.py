@@ -16,13 +16,12 @@ protocol again.
 
 from copy import deepcopy
 import sys
-import time
-from typing import Any, Callable, cast, Optional, overload, TypeVar, Union
+from typing import Any, Callable, Optional, overload, TypeVar, Union
 
 from typing_extensions import ParamSpec
 
-from azure.core.credentials import AccessToken, AccessTokenInfo, TokenRequestOptions
-from azure.core.credentials_async import AsyncSupportsTokenInfo, AsyncTokenCredential, AsyncTokenProvider
+from azure.core.credentials import AccessToken, AccessTokenInfo
+from azure.core.credentials_async import AsyncTokenProvider
 from azure.core.pipeline import PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import AsyncBearerTokenCredentialPolicy
 from azure.core.rest import AsyncHttpResponse, HttpRequest
@@ -30,7 +29,10 @@ from azure.core.rest import AsyncHttpResponse, HttpRequest
 from .http_challenge import HttpChallenge
 from . import http_challenge_cache as ChallengeCache
 from .challenge_auth_policy import (
-    _enforce_tls,
+    _BoundToken,
+    _ChallengeInfo,
+    _token_request,
+    _validate_request_url,
     _has_claims,
     _update_challenge,
     _validate_challenge_resource,
@@ -88,7 +90,7 @@ class AsyncChallengeAuthPolicy(AsyncBearerTokenCredentialPolicy):
     """
 
     def __init__(self, credential: AsyncTokenProvider, *scopes: str, **kwargs: Any) -> None:
-        # Pass `enable_cae` so `enable_cae=True` is always passed through self.authorize_request
+        # Azure Core passes enable_cae to both credential interfaces.
         super().__init__(credential, *scopes, enable_cae=True, **kwargs)
         self._credential: AsyncTokenProvider = credential
         self._token: Optional[Union["AccessToken", "AccessTokenInfo"]] = None
@@ -173,7 +175,7 @@ class AsyncChallengeAuthPolicy(AsyncBearerTokenCredentialPolicy):
 
 
     async def on_request(self, request: PipelineRequest) -> None:
-        _enforce_tls(request)
+        _validate_request_url(request)
         request.context.pop(_CHALLENGE_INFO_KEY, None)
         challenge = ChallengeCache.get_challenge_for_url(request.http_request.url)
         request.context[_CHALLENGE_CACHE_KEY] = (_request_origin(request.http_request.url), challenge)
@@ -193,12 +195,9 @@ class AsyncChallengeAuthPolicy(AsyncBearerTokenCredentialPolicy):
                 scope,
                 challenge.tenant_id,
             )
-            # Note that if the vault has moved to a new tenant since our last request for it, this request will fail.
-            if self._need_new_token():
-                await self._request_kv_token(scope, challenge)
-
+            token = await self._get_kv_token(request, challenge, fresh=False)
             _restore_request(request)
-            bearer_token = cast(Union[AccessToken, AccessTokenInfo], self._token).token
+            bearer_token = token.token
             request.http_request.headers["Authorization"] = f"Bearer {bearer_token}"
             return
 
@@ -220,7 +219,7 @@ class AsyncChallengeAuthPolicy(AsyncBearerTokenCredentialPolicy):
             request.http_request = bodiless_request
 
     async def on_challenge(self, request: PipelineRequest, response: PipelineResponse) -> bool:
-        _enforce_tls(request)
+        _validate_request_url(request)
         previous_challenge = request.context.pop(_CHALLENGE_INFO_KEY, None)
         try:
             challenge = _update_challenge(request, response)
@@ -264,41 +263,21 @@ class AsyncChallengeAuthPolicy(AsyncBearerTokenCredentialPolicy):
         # If we stashed the original request in on_request, use it now to send along the original body content
         _restore_request(request)
 
-        # The tenant parsed from AD FS challenges is "adfs"; we don't actually need a tenant for AD FS authentication
-        # For AD FS we skip cross-tenant authentication per https://github.com/Azure/azure-sdk-for-python/issues/28648
-        if challenge.tenant_id and challenge.tenant_id.lower().endswith("adfs"):
-            await self.authorize_request(request, scope, claims=challenge.claims)
-        else:
-            await self.authorize_request(
-                request, scope, claims=challenge.claims, tenant_id=challenge.tenant_id
-            )
-
+        token = await self._get_kv_token(request, challenge, fresh=True)
+        request.http_request.headers["Authorization"] = f"Bearer {token.token}"
         return True
 
-    def _need_new_token(self) -> bool:
-        now = time.time()
-        refresh_on = getattr(self._token, "refresh_on", None)
-        return not self._token or (refresh_on and refresh_on <= now) or self._token.expires_on - now < 300
-
-    async def _request_kv_token(self, scope: str, challenge: HttpChallenge) -> None:
-        """Implementation of BearerTokenCredentialPolicy's _request_token method, but specific to Key Vault.
-
-        :param str scope: The scope for which to request a token.
-        :param challenge: The challenge for the request being made.
-        :type challenge: HttpChallenge
-        """
-        # Exclude tenant for AD FS authentication
-        exclude_tenant = challenge.tenant_id and challenge.tenant_id.lower().endswith("adfs")
-        # The AsyncSupportsTokenInfo protocol needs TokenRequestOptions for token requests instead of kwargs
-        if hasattr(self._credential, "get_token_info"):
-            options: TokenRequestOptions = {"enable_cae": True}
-            if challenge.tenant_id and not exclude_tenant:
-                options["tenant_id"] = challenge.tenant_id
-            self._token = await cast(AsyncSupportsTokenInfo, self._credential).get_token_info(scope, options=options)
-        else:
-            if exclude_tenant:
-                self._token = await self._credential.get_token(scope, enable_cae=True)
-            else:
-                self._token = await cast(AsyncTokenCredential, self._credential).get_token(
-                    scope, tenant_id=challenge.tenant_id, enable_cae=True
-                )
+    async def _get_kv_token(self, request: PipelineRequest, challenge: HttpChallenge, *, fresh: bool) -> _BoundToken:
+        info: _ChallengeInfo = request.context[_CHALLENGE_INFO_KEY]
+        claims = challenge.claims
+        token = self._token
+        if not fresh and isinstance(token, _BoundToken) and token.matches(info, claims):
+            return token
+        with _token_request(request, info, claims, fresh=fresh) as options:
+            async with self._lock:
+                token = self._token
+                if not fresh and isinstance(token, _BoundToken) and token.matches(info, claims):
+                    return token
+                token = _BoundToken(await self._get_token(info[1], **options), info, claims)
+                self._token = token
+        return token

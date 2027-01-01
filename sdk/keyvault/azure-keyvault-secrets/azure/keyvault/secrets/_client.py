@@ -229,10 +229,11 @@ class SecretClient(KeyVaultClientBase):
                 :dedent: 8
 
         """
-        return self._client.get_secrets(
+        return self._get_pages(
+            self._client.get_secrets,
             maxresults=kwargs.pop("max_page_size", None),
-            cls=lambda objs: [SecretProperties._from_secret_item(x) for x in objs],
-            **kwargs
+            cls=SecretProperties._from_secret_items,
+            **kwargs,
         )
 
     @distributed_trace
@@ -255,11 +256,12 @@ class SecretClient(KeyVaultClientBase):
                 :dedent: 8
 
         """
-        return self._client.get_secret_versions(
+        return self._get_pages(
+            self._client.get_secret_versions,
             name,
             maxresults=kwargs.pop("max_page_size", None),
-            cls=lambda objs: [SecretProperties._from_secret_item(x) for x in objs],
-            **kwargs
+            cls=SecretProperties._from_secret_items,
+            **kwargs,
         )
 
     @distributed_trace
@@ -405,10 +407,11 @@ class SecretClient(KeyVaultClientBase):
                 :dedent: 8
 
         """
-        return self._client.get_deleted_secrets(
+        return self._get_pages(
+            self._client.get_deleted_secrets,
             maxresults=kwargs.pop("max_page_size", None),
-            cls=lambda objs: [DeletedSecret._from_deleted_secret_item(x) for x in objs],
-            **kwargs
+            cls=DeletedSecret._from_deleted_secret_items,
+            **kwargs,
         )
 
     @distributed_trace

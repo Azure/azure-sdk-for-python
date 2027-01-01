@@ -168,6 +168,11 @@ print(deleted_secret.deleted_date)
 [list_properties_of_secrets](https://aka.ms/azsdk/python/keyvault-secrets/docs#azure.keyvault.secrets.SecretClient.list_properties_of_secrets)
 lists the properties of all of the secrets in the client's vault. This list doesn't include the secret's values.
 
+When resuming a list operation with `by_page(continuation_token=...)`, use only a token returned by
+the same operation for the same vault. Store it where callers can't modify it, or verify its integrity
+before passing it to the SDK. Both synchronous and asynchronous clients reject continuation links
+that point outside the configured HTTPS vault origin.
+
 ```python
 from azure.identity import DefaultAzureCredential
 from azure.keyvault.secrets import SecretClient
@@ -375,5 +380,4 @@ contact opencode@microsoft.com with any additional questions or comments.
 [secret_client_docs]: https://aka.ms/azsdk/python/keyvault-secrets/docs#azure.keyvault.secrets.SecretClient
 [secret_samples]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/keyvault/azure-keyvault-secrets/samples
 [soft_delete]: https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview
-
 
