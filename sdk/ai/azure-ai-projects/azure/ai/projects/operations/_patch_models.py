@@ -38,11 +38,16 @@ def _with_derived_model_information(model_version: Any) -> Any:
 
     The service stores a registered model's base model from derivedModelInformation.baseModel.
     Keep the existing top-level baseModel for compatibility.
+
+    :param model_version: The model version request body.
+    :type model_version: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
+    :return: The request body to send.
+    :rtype: ~azure.ai.projects.models.ModelVersion or dict or IO[bytes]
     """
     if not isinstance(model_version, (ModelVersion, dict)):
         return model_version
     base_model = model_version.get("baseModel")
-    if not base_model or model_version.get("derivedModelInformation") is not None:
+    if not base_model or "derivedModelInformation" in model_version:
         return model_version
     # Use the same serialization as the generated operation so read-only properties remain excluded.
     body = json.loads(json.dumps(model_version, cls=SdkJSONEncoder, exclude_readonly=True))  # type: ignore[call-arg]

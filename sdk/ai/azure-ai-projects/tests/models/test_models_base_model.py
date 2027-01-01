@@ -17,7 +17,7 @@ from azure.ai.projects import AIProjectClient
 from azure.ai.projects.aio import AIProjectClient as AsyncAIProjectClient
 from azure.ai.projects.models import ModelVersion
 
-BASE_MODEL = "azureml://registries/azure-huggingface/models/qwen--qwen3.5-0.8b/versions/5"
+BASE_MODEL = "azureml://registries/azure-huggingface/models/example-base-model/versions/5"
 ENDPOINT = "https://example.services.ai.azure.com/api/projects/project"
 
 
@@ -181,11 +181,12 @@ def test_pending_create_version_sends_base_model(use_async, as_dict):
 
 
 @pytest.mark.parametrize("use_async", [False, True])
-def test_pending_create_version_preserves_explicit_derived_information(use_async):
+@pytest.mark.parametrize("derived", [{"baseModel": BASE_MODEL}, None])
+def test_pending_create_version_preserves_explicit_derived_information(use_async, derived):
     payload = {
         "blobUri": "https://acct.blob.core.windows.net/c/path",
         "baseModel": "other",
-        "derivedModelInformation": {"baseModel": BASE_MODEL},
+        "derivedModelInformation": derived,
     }
     if use_async:
         transport: Any = CapturingAsyncTransport()
