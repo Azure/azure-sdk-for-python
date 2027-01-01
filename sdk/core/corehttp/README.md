@@ -23,12 +23,12 @@ Each transport has its own dependencies, which you can install using the `coreht
 
 ```bash
 # Install individually.
-pip install corehttp[requests]
-pip install corehttp[aiohttp]
-pip install corehttp[httpx]
+pip install "corehttp[requests]"
+pip install "corehttp[aiohttp]"
+pip install "corehttp[httpx]"
 
 # Install multiple.
-pip install corehttp[requests,httpx]
+pip install "corehttp[requests,httpx]"
 ```
 
 If no transports are specified, `corehttp` will default to using `RequestsTransport` for synchronous pipeline requests and `AioHttpTransport` for asynchronous pipeline requests.
