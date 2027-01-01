@@ -12,7 +12,7 @@
 .PARAMETER Version
     Version string to set.
 .PARAMETER ReleaseDate
-    Release date in YYYY-MM-DD format.
+    Release date in YYYY-MM-DD format or 'Current'.
 .PARAMETER SdkRepoPath
     Absolute path string where SDK code is. Optional.
 #>
@@ -30,8 +30,8 @@ param(
     [string]
     $Version,
 
-    [Parameter(Mandatory = $false, HelpMessage = "Release date in YYYY-MM-DD format")]
-    [ValidatePattern('^\d{4}-\d{2}-\d{2}$')]
+    [Parameter(Mandatory = $false, HelpMessage = "Release date in YYYY-MM-DD format or 'Current'")]
+    [ValidatePattern('^(?:\d{4}-\d{2}-\d{2}|(?-i:Current))$')]
     [string]
     $ReleaseDate,
 

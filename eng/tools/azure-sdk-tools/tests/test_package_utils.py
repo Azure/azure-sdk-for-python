@@ -3,6 +3,7 @@ import os
 import json
 from unittest.mock import patch, MagicMock
 from packaging.version import Version
+import pytest
 
 try:
     import tomllib as toml
@@ -60,9 +61,29 @@ def test_check_file_supports_relative_package_path(tmp_path, monkeypatch):
     assert Path.cwd() == tmp_path.parent
 
 
-def test_check_file_populates_pyproject_stable(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "changelog_content, expected_version",
+    [
+        ("# Release History\n\n## 1.2.3 (Current)\n", "1.2.3"),
+        ("# Release History\n\n## 1.2.3b1 (Current)\n", "1.2.3b1"),
+        ("# Release History\n\n## 1.2.3 (2024-01-01)\n", "1.2.3"),
+        ("# Release History\n\n## 1.2.3b1 (2025-01-01)\n", "1.2.3b1"),
+        ("# Release History\n\n## 1.2.0 (Current)\n\n## 1.1.0 (2026-11-25)\n", "1.2.0"),
+        ("# Release History\n\n## 1.2.0 (Unreleased)\n\n## 1.1.0 (2026-11-25)\n", "1.1.0"),
+        ("# Release History\n\n## 1.2.0 (Unreleased)\n", ""),
+    ],
+)
+def test_version_from_changelog(tmp_path, changelog_content, expected_version):
+    package_dir = _create_basic_package(tmp_path, "azure-mgmt-foo", "")
+    (package_dir / "CHANGELOG.md").write_text(changelog_content)
+
+    assert pu.CheckFile(package_dir).version_from_changelog() == expected_version
+
+
+@pytest.mark.parametrize("version_line", ["## 1.2.3 (Current)", "## 1.2.3 (2025-01-01)"])
+def test_check_file_populates_pyproject_stable(tmp_path, monkeypatch, version_line):
     package_name = "azure-ai-foo"
-    package_dir = _create_basic_package(tmp_path, package_name, "## 1.2.3 (2025-01-01)")
+    package_dir = _create_basic_package(tmp_path, package_name, version_line)
 
     # stub out build_packaging to avoid external side effects
     monkeypatch.setattr(pu, "build_packaging", lambda **kwargs: None)
@@ -85,9 +106,10 @@ def test_check_file_populates_pyproject_stable(tmp_path, monkeypatch):
     assert "Foo" in readme_content and "MyService" not in readme_content
 
 
-def test_check_file_sets_is_stable_false_for_beta(tmp_path, monkeypatch):
+@pytest.mark.parametrize("version_line", ["## 2.0.0b1 (Current)", "## 2.0.0b1 (2025-01-01)"])
+def test_check_file_sets_is_stable_false_for_beta(tmp_path, monkeypatch, version_line):
     package_name = "azure-ai-bar"
-    package_dir = _create_basic_package(tmp_path, package_name, "## 2.0.0b1 (2025-01-01)")
+    package_dir = _create_basic_package(tmp_path, package_name, version_line)
 
     monkeypatch.setattr(pu, "build_packaging", lambda **kwargs: None)
 
@@ -101,12 +123,13 @@ def test_check_file_sets_is_stable_false_for_beta(tmp_path, monkeypatch):
     assert data["packaging"]["title"] == "FooClient"
 
 
-def test_preview_api_with_stable_sdk_version_adds_changelog_warning(tmp_path):
+@pytest.mark.parametrize("header", ["## 1.0.0 (Current)", "## 1.0.0 (2026-07-27)"])
+def test_preview_api_with_stable_sdk_version_adds_changelog_warning(tmp_path, header):
     package_name = "azure-mgmt-foo"
     package_dir = _create_basic_package(
         tmp_path,
         package_name,
-        "## 1.0.0 (2026-07-27)\n\n### Features Added\n\n  - Initial version",
+        f"{header}\n\n### Features Added\n\n  - Initial version",
     )
     (package_dir / "_metadata.json").write_text(json.dumps({"apiVersion": "2026-01-01-preview"}))
     _write_mgmt_version_file(package_dir, "1.0.0")
@@ -121,7 +144,7 @@ def test_preview_api_with_stable_sdk_version_adds_changelog_warning(tmp_path):
         api_version="2026-01-01-preview",
     )
     assert changelog_content.count(expected_warning) == 1
-    assert ("## 1.0.0 (2026-07-27)\n\n" f"{expected_warning}\n\n" "### Features Added") in changelog_content
+    assert (f"{header}\n\n" f"{expected_warning}\n\n" "### Features Added") in changelog_content
 
 
 def test_stable_api_with_stable_sdk_version_does_not_add_changelog_warning(tmp_path):

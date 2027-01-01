@@ -24,6 +24,8 @@ from .change_log import main as change_log_main
 
 _LOGGER = logging.getLogger(__name__)
 
+CURRENT_RELEASE_STATUS = "Current"
+
 PREVIEW_API_STABLE_VERSION_WARNING = (
     "WARNING: Stable SDK version {sdk_version} is used with preview API version {api_version}. "
     "If this is expected, delete this line; otherwise, check this PR."
@@ -212,9 +214,12 @@ class CheckFile:
         try:
             with open(changelog_file, "r") as f:
                 for line in f:
-                    # use regex to extract version "1.2.3" from lines like "## 1.2.3 (2024-01-01)" or
-                    # "1.2.3b1" from "## 1.2.3b1 (2025-01-01)"
-                    match = re.match(r"## (\d+\.\d+\.\d+(?:b\d+)?)\s+\((\d{4}-\d{2}-\d{2})\)", line)
+                    # use regex to extract version "1.2.3" from lines like "## 1.2.3 (Current)" or
+                    # "## 1.2.3 (2024-01-01)", or "1.2.3b1" from "## 1.2.3b1 (Current)" or "## 1.2.3b1 (2025-01-01)"
+                    match = re.match(
+                        rf"## (\d+\.\d+\.\d+(?:b\d+)?)\s+\((?:\d{{4}}-\d{{2}}-\d{{2}}|{CURRENT_RELEASE_STATUS})\)",
+                        line,
+                    )
                     if match:
                         return match.group(1)
         except Exception as e:

@@ -26,7 +26,7 @@ def test_api_versions_are_first_feature_and_preserve_history(tmp_path, api_versi
     (tmp_path / "_metadata.json").write_text(json.dumps({"apiVersions": api_versions, "apiVersion": "ignored"}))
     changelog = tmp_path / "CHANGELOG.md"
     changelog.write_text(
-        "# Release History\n\n## 1.0.1 (Unreleased)\n\n"
+        "# Release History\n\n## 1.0.1 (Current)\n\n"
         "> Existing warning.\n\n### Bugs Fixed\n\n- Fixed a bug.\n\n"
         f"### Features Added\n\n{indent}- Existing feature.\n\n"
         f"{indent}  - Nested feature.\n\n"
@@ -59,7 +59,7 @@ def test_api_versions_are_first_feature_and_preserve_history(tmp_path, api_versi
 def test_api_versions_create_features_section(tmp_path, release, indent):
     (tmp_path / "_metadata.json").write_text(json.dumps({"apiVersions": {"Test": "v1"}}))
     changelog = tmp_path / "CHANGELOG.md"
-    changelog.write_text("# Release History\n\n## 1.0.0b1 (Unreleased)\n" + release)
+    changelog.write_text("# Release History\n\n## 1.0.0b1 (Current)\n" + release)
 
     update_api_versions_in_changelog(tmp_path, "1.0.0b1")
 
@@ -96,7 +96,7 @@ def test_invalid_api_versions_leave_changelog_unchanged(tmp_path, metadata, capl
     if metadata is not None:
         (tmp_path / "_metadata.json").write_text(metadata)
     changelog = tmp_path / "CHANGELOG.md"
-    original = "# Release History\n\n## 1.0.0 (Unreleased)\n\n### Features Added\n\n- Existing feature.\n"
+    original = "# Release History\n\n## 1.0.0 (Current)\n\n### Features Added\n\n- Existing feature.\n"
     changelog.write_text(original)
 
     update_api_versions_in_changelog(tmp_path, "1.0.0")
@@ -110,7 +110,7 @@ def test_invalid_api_versions_leave_changelog_unchanged(tmp_path, metadata, capl
     [
         None,
         "# Release History\n",
-        "## 2.0.0 (Unreleased)\n\n## 1.0.0 (2026-01-01)\n",
+        "## 2.0.0 (Current)\n\n## 1.0.0 (2026-01-01)\n",
     ],
 )
 def test_api_versions_do_not_update_missing_or_historical_release(tmp_path, content, caplog):
@@ -162,7 +162,7 @@ def test_update_changelog_new_version(mock_get_changelog_content, temp_package):
     with open(changelog_path, "r") as f:
         content = f.read()
 
-    assert "## 0.0.0 (UnReleased)" in content
+    assert "## 0.0.0 (Current)" in content
     assert "### Features\n\n- New feature" in content
 
 
@@ -176,7 +176,7 @@ def test_update_changelog_initial_version(mock_get_changelog_content, temp_packa
     with open(changelog_path, "r") as f:
         content = f.read()
 
-    assert "## 0.0.0 (UnReleased)" in content
+    assert "## 0.0.0 (Current)" in content
     assert "- Initial version" in content
 
 
@@ -624,17 +624,17 @@ def test_trim_changelog_preserves_note_when_single_entry(temp_arm_package):
     assert note in content
 
 
-def test_trim_changelog_note_ignores_unreleased_placeholder(temp_arm_package):
+def test_trim_changelog_note_ignores_current_placeholder(temp_arm_package):
     package_path, changelog_path = temp_arm_package
     changelog = _make_changelog(5, body_per_version="  - " + "x" * 200 + "\n")
-    placeholder = "## 0.0.0 (UnReleased)\n" "\n" "### Features Added\n" "\n" f"  - {'x' * 2000}\n" "\n"
+    placeholder = "## 0.0.0 (Current)\n" "\n" "### Features Added\n" "\n" f"  - {'x' * 2000}\n" "\n"
     changelog_path.write_text(changelog.replace("\n\n", f"\n\n{placeholder}", 1), encoding="utf-8")
 
     trimmed = trim_changelog_if_needed(package_path, size_limit=2300, trim_target=1024)
 
     assert trimmed is True
     content = changelog_path.read_text(encoding="utf-8")
-    assert "## 0.0.0 (UnReleased)" in content
+    assert "## 0.0.0 (Current)" in content
     assert "> Changelog entries prior to 0.0.0 were removed" not in content
     assert "> Changelog entries prior to 5.0.0 were removed" in content
 

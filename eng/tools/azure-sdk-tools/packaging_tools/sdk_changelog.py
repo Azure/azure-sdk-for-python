@@ -12,6 +12,7 @@ import time
 from packaging.version import Version
 from typing import Any, Optional
 from .package_utils import (
+    CURRENT_RELEASE_STATUS,
     change_log_generate,
     extract_breaking_change,
     get_version_info,
@@ -381,7 +382,7 @@ def main(
             return
 
         # edit CHANGELOG.md with generated content
-        version_line = "## 0.0.0 (UnReleased)\n\n"
+        version_line = f"## 0.0.0 ({CURRENT_RELEASE_STATUS})\n\n"
 
         def edit_changelog_proc(content: list[str]):
             if last_version:
