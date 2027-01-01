@@ -9,6 +9,7 @@
 ### Bugs Fixed
 
 - Record the exception class name instead of the class itself in statsbeat exception counts after a retryable export failure.
+  ([#50596](https://github.com/Azure/azure-sdk-for-python/pull/50596))
 - Export logs without attributes instead of failing the entire batch.
 - Preserve the sum, count, minimum, and maximum when exporting OpenTelemetry exponential histograms.
 - Convert stable OpenTelemetry HTTP request and dependency durations from seconds to milliseconds
