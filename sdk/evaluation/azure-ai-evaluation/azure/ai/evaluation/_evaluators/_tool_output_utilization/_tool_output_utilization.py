@@ -257,9 +257,9 @@ class _ToolOutputUtilizationEvaluator(PromptyEvaluatorBase[Union[str, float]]):
                 return self._return_not_applicable_result(reason, self._threshold)
 
             score = parse_judge_score(
-                llm_output.get("score", 0), prompty_output_dict, missing="score" not in llm_output
+                llm_output.get("score", math.nan), prompty_output_dict, missing="score" not in llm_output
             )
-            score_result = "pass" if score >= 1.0 else "fail"
+            score_result = "unknown" if math.isnan(score) else "pass" if score >= 1.0 else "fail"
             reason = llm_output.get("reason", "")
             llm_properties = llm_output.get("properties", {}) or {}
             llm_properties.update(self._get_token_metadata(prompty_output_dict))

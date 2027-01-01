@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- `_TaskCompletionEvaluator`, `TaskAdherenceEvaluator` and `_ToolOutputUtilizationEvaluator` report `unknown` with a NaN score when the judge reply has no top-level `score`, for example when the judge wraps its reply in one more object. They recorded a score of 0 and a `fail` result, so a passing judge verdict could be reported as a failure with an empty reason.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes

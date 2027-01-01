@@ -98,7 +98,7 @@ class TestTaskCompletionEvaluator:
         assert f"{prefix}_reason" in result
         assert f"{prefix}_properties" in result
 
-    def test_missing_score_logs_diagnostic_and_preserves_default_fail(self, mock_model_config, caplog):
+    def test_missing_score_logs_diagnostic_and_reports_unknown(self, mock_model_config, caplog):
         evaluator = _TaskCompletionEvaluator(model_config=mock_model_config)
 
         async def missing_score_flow(timeout, **kwargs):
@@ -107,8 +107,8 @@ class TestTaskCompletionEvaluator:
         evaluator._flow = MagicMock(side_effect=missing_score_flow)
         result = evaluator(query="Complete this task", response="Done")
 
-        assert result["task_completion"] == 0
-        assert result["task_completion_result"] == "fail"
+        assert result["task_completion"] != result["task_completion"]  # NaN, not a default 0
+        assert result["task_completion_result"] == "unknown"
         assert "no valid score" in caplog.text
 
     def test_task_partially_completed(self, mock_model_config):
@@ -279,7 +279,7 @@ class TestTaskCompletionEvaluator:
         assert "not a dictionary" not in message
 
     def test_default_success_value(self, mock_model_config):
-        """Test that default success value is 0 when not provided"""
+        """Test that a missing score is unknown, not a default 0"""
         evaluator = _TaskCompletionEvaluator(model_config=mock_model_config)
 
         async def no_success_flow(timeout, **kwargs):
@@ -298,7 +298,8 @@ class TestTaskCompletionEvaluator:
 
         key = _TaskCompletionEvaluator._RESULT_KEY
         prefix = _TaskCompletionEvaluator._RESULT_KEY
-        assert result[key] == 0
+        assert result[key] != result[key]  # NaN, not a default 0
+        assert result[f"{prefix}_result"] == "unknown"
         assert result[f"{prefix}_passed"] is False
 
     def test_complex_response_with_tool_calls(self, mock_model_config):
