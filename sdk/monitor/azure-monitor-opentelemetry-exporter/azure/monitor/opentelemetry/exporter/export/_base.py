@@ -911,6 +911,8 @@ class BaseExporter:
                     exc_type = request_error.exc_type
                     if exc_type is None or exc_type is type(None):  # pylint: disable=unidiomatic-typecheck
                         exc_type = request_error.__class__.__name__  # type: ignore
+                    else:
+                        exc_type = exc_type.__name__  # type: ignore
                     _update_requests_map(_REQ_EXCEPTION_NAME[1], value=exc_type)
                 result = ExportResult.FAILED_RETRYABLE
             except ServiceResponseError as response_error:
@@ -932,6 +934,8 @@ class BaseExporter:
                     exc_type = response_error.exc_type
                     if exc_type is None or exc_type is type(None):  # pylint: disable=unidiomatic-typecheck
                         exc_type = response_error.__class__.__name__  # type: ignore
+                    else:
+                        exc_type = exc_type.__name__  # type: ignore
                     _update_requests_map(_REQ_EXCEPTION_NAME[1], value=exc_type)
                 result = ExportResult.FAILED_RETRYABLE
             except Exception as ex:

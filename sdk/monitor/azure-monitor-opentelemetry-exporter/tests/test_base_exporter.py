@@ -1479,6 +1479,20 @@ class TestBaseExporter(unittest.TestCase):
             result = self._base._transmit(self._envelopes_to_export)
         self.assertEqual(result, ExportResult.FAILED_RETRYABLE)
 
+    def test_transmit_retryable_error_records_exception_type_name(self):
+        for error_type in (ServiceRequestError, ServiceResponseError):
+            with self.subTest(error_type=error_type.__name__):
+                try:
+                    raise ValueError("inner failure")
+                except ValueError as inner:
+                    error = error_type("retryable failure", error=inner)
+                with mock.patch.object(self._base, "_should_collect_stats", return_value=True), mock.patch(
+                    "azure.monitor.opentelemetry.exporter.export._base._update_requests_map"
+                ) as update_map, mock.patch.object(AzureMonitorClient, "track", side_effect=error):
+                    result = self._base._transmit(self._envelopes_to_export)
+                self.assertEqual(result, ExportResult.FAILED_RETRYABLE)
+                self.assertIn(mock.call(_REQ_EXCEPTION_NAME[1], value="ValueError"), update_map.call_args_list)
+
     def test_transmission_200(self):
         with mock.patch.object(AzureMonitorClient, "track") as post:
             post.return_value = TrackResponse(
