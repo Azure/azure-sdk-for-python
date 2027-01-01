@@ -57,6 +57,7 @@ from ._utils import (
     _log_metrics_and_instance_results_onedp,
 )
 from ._batch_run.batch_clients import BatchClient, BatchClientRun
+from ._input_selection import _filtered_async_evaluator, _make_input_filter
 
 from ._evaluate_aoai import (
     _begin_aoai_evaluation,
@@ -1035,7 +1036,9 @@ def _evaluate(  # pylint: disable=too-many-locals,too-many-statements
     if need_local_run:
         try:
             eval_result_df, eval_metrics, per_evaluator_results = _run_callable_evaluators(
-                validated_data=validated_data, fail_on_evaluator_errors=fail_on_evaluator_errors
+                validated_data=validated_data,
+                fail_on_evaluator_errors=fail_on_evaluator_errors,
+                evaluator_config=evaluator_config,
             )
             results_df = eval_result_df
             metrics = eval_metrics
@@ -1874,6 +1877,7 @@ def _flatten_object_columns_for_default_mapping(
 def _run_callable_evaluators(
     validated_data: __ValidatedData,
     fail_on_evaluator_errors: bool = False,
+    evaluator_config: Optional[Dict[str, EvaluatorConfig]] = None,
     **kwargs,
 ) -> Tuple[pd.DataFrame, Dict[str, Any], Dict[str, __EvaluatorInfo]]:
 
@@ -1897,9 +1901,18 @@ def _run_callable_evaluators(
 
     try:
         with EvalRunContext(batch_run_client):
+            run_evaluators = dict(evaluators)
+            if evaluator_config and isinstance(batch_run_client, RunSubmitterClient):
+                for evaluator_name, evaluator in evaluators.items():
+                    config_name = evaluator_name if evaluator_name in column_mapping else "default"
+                    explicit_mapping = (evaluator_config.get(config_name) or {}).get("column_mapping")
+                    input_filter = _make_input_filter(evaluator, explicit_mapping)
+                    if input_filter is not None:
+                        run_evaluators[evaluator_name] = _filtered_async_evaluator(evaluator, input_filter)
+
             runs = {
                 evaluator_name: batch_run_client.run(
-                    flow=evaluator,
+                    flow=run_evaluators[evaluator_name],
                     data=batch_run_data,
                     # Don't pass target_run when using complete dataframe
                     run=target_run,

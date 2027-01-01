@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- Fixed `evaluate()` to respect an explicit `column_mapping` that selects either `conversation` or individual inputs when a row contains both.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
