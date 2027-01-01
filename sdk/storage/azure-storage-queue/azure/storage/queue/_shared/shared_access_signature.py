@@ -185,6 +185,12 @@ class SharedAccessSignature(object):
         return sas.get_token()
 
 
+def _reject_newlines(*values):
+    # A newline separates the fields of the string-to-sign, so signing a field that contains one would be ambiguous.
+    if any("\n" in str(value) for value in values):
+        raise ValueError("SAS fields cannot contain newline characters.")
+
+
 class _SharedAccessHelper(object):
     def __init__(self):
         self.query_dict = {}
@@ -196,6 +202,7 @@ class _SharedAccessHelper(object):
 
     def _add_query(self, name, val):
         if val:
+            _reject_newlines(val)
             self.query_dict[name] = str(val) if val is not None else None
 
     def add_base(self, permission, expiry, start, ip, protocol, x_ms_version):
@@ -243,6 +250,8 @@ class _SharedAccessHelper(object):
         if not request_headers:
             return
 
+        _reject_newlines(*request_headers.keys(), *request_headers.values())
+
         # String-to-Sign (not encoded): "k1:v1\nk2:v2\n...kn:vn\n"
         self._sts_srh = "\n".join([f"{k}:{v}" for k, v in request_headers.items()]) + "\n"
 
@@ -253,6 +262,8 @@ class _SharedAccessHelper(object):
     def add_request_query_params(self, request_query_params):
         if not request_query_params:
             return
+
+        _reject_newlines(*request_query_params.keys(), *request_query_params.values())
 
         # String-to-Sign (not encoded): "k1:v1\nk2:v2\n...kn:vn\n"
         self._sts_srq = "\n" + "\n".join([f"{k}:{v}" for k, v in request_query_params.items()])
@@ -266,6 +277,7 @@ class _SharedAccessHelper(object):
             return_value = self.query_dict.get(query) or ""
             return return_value + "\n"
 
+        _reject_newlines(account_name)
         string_to_sign = (
             account_name
             + "\n"

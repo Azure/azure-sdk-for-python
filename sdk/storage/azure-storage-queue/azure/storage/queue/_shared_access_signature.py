@@ -14,6 +14,7 @@ from azure.storage.queue._shared.models import Services, UserDelegationKey
 from azure.storage.queue._shared.shared_access_signature import (
     QueryStringConstants,
     SharedAccessSignature,
+    _reject_newlines,
     _SharedAccessHelper,
 )
 
@@ -139,6 +140,7 @@ class _QueueSharedAccessHelper(_SharedAccessHelper):
             return_value = self.query_dict.get(query) or ""
             return return_value + "\n"
 
+        _reject_newlines(account_name, path)
         if path[0] != "/":
             path = "/" + path
 

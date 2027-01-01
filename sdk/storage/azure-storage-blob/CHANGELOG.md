@@ -15,6 +15,7 @@
 ### Bugs Fixed
 - Fixed an issue where `BlobClient.commit_block_list` sent every block in the `Latest` list of the request, ignoring `BlobBlock.state`. Blocks with `BlockState.COMMITTED` or `BlockState.UNCOMMITTED` are now sent as `Committed` or `Uncommitted`.
 - Fixed an issue where `generate_blob_sas` and `generate_container_sas` silently ignored `request_headers` and `request_query_params` when signing with an account key. Doing so now results in a `ValueError` as these keywords are only supported with a `user_delegation_key`.
+- Fixed an issue where `generate_account_sas`, `generate_container_sas`, and `generate_blob_sas` accepted fields containing newline characters (`\n`), which are used to separate the signed fields. Doing so now results in a `ValueError`.
 
 ## 12.32.0b1 (2026-11-05)
 

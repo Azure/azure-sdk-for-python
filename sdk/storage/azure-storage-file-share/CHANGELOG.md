@@ -4,6 +4,9 @@
 
 ### Features Added
 
+### Bugs Fixed
+- Fixed an issue where `generate_account_sas`, `generate_share_sas`, and `generate_file_sas` accepted fields containing newline characters (`\n`), which are used to separate the signed fields. Doing so now results in a `ValueError`.
+
 ## 12.28.0b1 (2026-11-05)
 
 ### Breaking Changes

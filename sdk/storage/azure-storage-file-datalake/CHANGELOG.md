@@ -16,6 +16,7 @@
 - Fixed an issue where `generate_file_system_sas`, `generate_directory_sas`, and `generate_file_sas` silently
 ignored `request_headers` and `request_query_params` when signing with an account key, producing a SAS without
 the requested restrictions. A `ValueError` is now raised; these keywords are only supported with a `user_delegation_key`.
+- Fixed an issue where `generate_account_sas`, `generate_file_system_sas`, `generate_directory_sas`, and `generate_file_sas` accepted fields containing newline characters (`\n`), which are used to separate the signed fields. Doing so now results in a `ValueError`.
 
 ## 12.27.0b1 (2026-11-05)
 
