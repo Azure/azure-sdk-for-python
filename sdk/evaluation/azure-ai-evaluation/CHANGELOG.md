@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- For a multi-turn conversation, an evaluator's `<metric>_result` (pass/fail) follows the aggregated `<metric>_score` and its threshold, instead of being copied from the last turn. A conversation scored 5, 5, 5, 1 against a threshold of 3 has a mean score of 4.0 and now reports `pass`; it used to report `fail` next to that score. Results are recomputed only when every turn's result follows from its own score and the same numeric threshold; other results keep the last turn's value.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
