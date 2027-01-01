@@ -2161,7 +2161,8 @@
         "encounterid",
         "authorid",
         "USTHY",
-        "assesment"
+        "assesment",
+        "telehealth"
       ]
     },
     {

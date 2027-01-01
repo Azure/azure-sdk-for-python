@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class RadiologyInsightsClientConfiguration:  # pylint: disable=too-many-instance-attributes
+class RadiologyInsightsClientConfiguration:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
     """Configuration for RadiologyInsightsClient.
 
     Note that all parameters used to create this instance are saved as instance
@@ -31,7 +32,8 @@ class RadiologyInsightsClientConfiguration:  # pylint: disable=too-many-instance
      credential type or a token credential type. Required.
     :type credential: ~azure.core.credentials.AzureKeyCredential or
      ~azure.core.credentials_async.AsyncTokenCredential
-    :keyword api_version: The API version to use for this operation. Default value is "2024-10-01".
+    :keyword api_version: The API version to use for this operation. Known values are "2024-10-01"
+     and None. Default value is None. If not set, the operation's default API version will be used.
      Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """

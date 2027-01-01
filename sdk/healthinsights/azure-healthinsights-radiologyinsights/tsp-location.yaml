@@ -1,6 +1,5 @@
-directory: specification/ai/HealthInsights/HealthInsights.RadiologyInsights
+directory: specification/ai/data-plane/HealthInsights/RadiologyInsights
 additionalDirectories:
-- specification/ai/HealthInsights/HealthInsights.Common/
-- specification/ai/HealthInsights/HealthInsights.OpenAPI/
+- specification/ai/data-plane/HealthInsights/Common/
 repo: Azure/azure-rest-api-specs
-commit: 69eadf978055e646bc6b0ef1fa92fdac394eaab2
+commit: 9ba187d9cf4a053ec55a3365087b9c533e7f6b7a
