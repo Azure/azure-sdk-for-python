@@ -9,7 +9,9 @@ import pytest
 from _split_test_utils import (
     assert_change_feed_ids,
     assert_no_stage_failures,
+    assert_split_checkpoint,
     create_item,
+    hpk_change_feed_items,
     snapshot_split_routing_map,
     split_stage,
     wait_for_split_ranges_async,
@@ -44,6 +46,31 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.key_client.close)
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
+
+    @pytest.mark.timeout(1500)
+    async def test_partial_hpk_change_feed_resume_after_split_async(self):
+        key = PartitionKey(path=["/tenant", "/user"], kind="MultiHash")
+        admin = await self.key_database.create_container(
+            "hpk_change_feed_async_" + str(uuid.uuid4()), key, offer_throughput=4000)
+        self.addAsyncCleanup(self.key_database.delete_container, admin.id)
+        container = self.database.get_container_client(admin.id)
+        items = hpk_change_feed_items()
+        for item in items:
+            await container.create_item(item)
+
+        parent, = [r async for r in admin.client_connection._ReadPartitionKeyRanges(admin.container_link)]
+        deadline = time.monotonic() + test_config.SPLIT_TIMEOUT
+        await test_config.TestConfig.trigger_split_async(admin, 11000)
+        children = await wait_for_split_ranges_async(admin, parent["id"], deadline)
+
+        pages = container.query_items_change_feed(
+            partition_key=["tenant-shared"], start_time="Beginning", max_item_count=10).by_page()
+        actual = [item["id"] async for item in await pages.__anext__()]
+        prefix = key._get_epk_range_for_partition_key(["tenant-shared"])
+        assert_split_checkpoint(pages.continuation_token, prefix, children)
+        resumed = container.query_items_change_feed(continuation=pages.continuation_token)
+        actual.extend([item["id"] async for item in resumed])
+        self.assertCountEqual(actual, [item["id"] for item in items if item["tenant"] == "tenant-shared"])
 
     @pytest.mark.timeout(1500)
     async def test_change_feed_session_token_and_read_items_after_split_async(self):

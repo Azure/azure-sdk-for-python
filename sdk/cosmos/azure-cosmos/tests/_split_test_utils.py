@@ -4,6 +4,7 @@
 """Shared data and diagnostics for grouped live split tests."""
 
 import asyncio
+import base64
 import json
 import os
 import random
@@ -15,6 +16,7 @@ from collections import Counter
 from contextlib import contextmanager
 
 from azure.cosmos import _base
+from azure.cosmos._routing.routing_range import Range
 from azure.cosmos.http_constants import HttpHeaders
 
 
@@ -47,6 +49,27 @@ def assert_change_feed_ids(actual_ids, expected_ids, diagnostics):
     )
     if actual != expected:
         raise AssertionError("Change feed IDs differ from the expected multiset")
+
+
+def hpk_change_feed_items():
+    # Concentrate the data in one prefix so the physical split falls inside it.
+    return [
+        {"id": f"{tenant}-{i}", "tenant": tenant, "user": str(i)}
+        for tenant, count in (("tenant-shared", 512), ("tenant-control", 32))
+        for i in range(count)
+    ]
+
+
+def assert_split_checkpoint(continuation, prefix, children):
+    boundary = max(child["minInclusive"] for child in children).upper()
+    if Range._compare_helper(prefix.min, boundary) >= 0 or Range._compare_helper(boundary, prefix.max) >= 0:
+        raise unittest.SkipTest("The service split outside the tenant prefix")
+    state = json.loads(base64.b64decode(continuation))
+    ranges = sorted((entry["range"] for entry in state["continuation"]["continuation"]), key=lambda r: r["min"])
+    assert len(ranges) == 2
+    assert ranges[0]["min"] == prefix.min
+    assert ranges[0]["max"] == ranges[1]["min"] == boundary
+    assert ranges[1]["max"] == prefix.max
 
 
 def create_item(hpk):
@@ -208,7 +231,7 @@ def wait_for_split_ranges(container, parent_id, deadline, poll_interval=5):
                 parent_id=parent_id,
                 child_ids=[r["id"] for r in ranges],
             )
-            return
+            return ranges
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise _timeout(parent_id, ranges)
@@ -231,7 +254,7 @@ async def wait_for_split_ranges_async(container, parent_id, deadline, poll_inter
                 parent_id=parent_id,
                 child_ids=[r["id"] for r in ranges],
             )
-            return
+            return ranges
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise _timeout(parent_id, ranges)

@@ -57,9 +57,10 @@ class CompositeContinuationToken:
 
     @classmethod
     def from_json(cls, data) -> 'CompositeContinuationToken':
-        token = data.get(cls.token_property_name)
-        if token is None:
+        # A child not yet read after a split has an explicit null checkpoint.
+        if cls.token_property_name not in data:
             raise ValueError(f"Invalid composite token [Missing {cls.token_property_name}]")
+        token = data[cls.token_property_name]
 
         feed_range_data = data.get(cls.feed_range_property_name)
         if feed_range_data is None:
