@@ -72,7 +72,7 @@ what changes for apps migrating to vNext.
 
 ## Summary for reviewers
 
-Alpha Bank stores orders in an `orders` container partitioned by `/customerId`.
+The customer stores orders in an `orders` container partitioned by `/customerId`.
 The customer app lists one customer's orders, saves changes at checkout and
 reads the change feed to update its shipping system.
 
@@ -665,7 +665,7 @@ the sum of the other charges is only a partial cost.
 
 **Check existing alerts before upgrading**
 
-Suppose Alpha Bank alerts on failed reads that take more than a second. A
+Suppose the customer sets alerts for failed reads that take more than a second. A
 read takes 1,200 ms and fails with **503 - Service Unavailable**. A v4 filter
 that checks `hasattr(record, "duration")` drops the vNext summary without
 an error. The alert never fires. Reading `record.duration` directly can
@@ -2269,7 +2269,7 @@ def read_items(
 
 ### `ContainerProxy.query_items`
 
-Alpha Bank wants to show `customer-17` their open orders. The `orders`
+The customer app needs to show `customer-17` their open orders. The `orders`
 container groups orders by `/customerId`. What happens if the app loses
 the customer ID and passes `partition_key=None`?
 
@@ -2336,7 +2336,7 @@ such as `x-ms-documentdb-partitionkeyrangeid` with `TypeError`.
 
 **Which limit should the app change?**
 
-Suppose Alpha Bank now wants a report across all customers. Cosmos DB can
+Suppose the customer app now needs a report across all customers. Cosmos DB can
 divide the container into sections called **physical partitions**. The number
 of partitions the query reads, the number of results the client keeps in
 memory, and the number of results the app gets per page are different limits.
@@ -2463,7 +2463,7 @@ def query_items(
 
 ### `ContainerProxy.query_items_change_feed`
 
-Alpha Bank's checkout app saves orders in the `orders` container. Its
+The customer's checkout app saves orders in the `orders` container. The
 fulfillment app needs to know when an order is created or updated. Instead of
 searching through every order repeatedly, fulfillment can read the **change
 feed**, which tells it what has changed since its previous read.
@@ -2887,7 +2887,7 @@ def delete_all_items_by_partition_key(
 
 ### `ContainerProxy.patch_item`
 
-Alpha Bank's `order-42` contains two units of a product. `customer-17` adds
+The customer's `order-42` contains two units of a product. `customer-17` adds
 one more. The app wants to change the quantity from **2 to 3** without
 having to supply the whole order.
 
