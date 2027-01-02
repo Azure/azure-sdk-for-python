@@ -2269,82 +2269,166 @@ def read_items(
 
 ### `ContainerProxy.query_items`
 
-`query_items` returns an iterable. Loop over it to get results one at a time,
-or call `.by_page()` to get them in pages. To query one customer's orders in
-a container partitioned by customer ID, pass the full key as `partition_key`.
-Filtering on the key only in SQL can still leave the query subject to
-cross-partition limits.
+Alpha Bank wants to show `customer-17` their open orders. The `orders`
+container groups orders by `/customerId`. What happens if the app loses
+the customer ID and passes `partition_key=None`?
 
-**New in vNext:** `query_plan_mode` controls where the client prepares a
-cross-partition query. A query plan tells the client how to run the query
-across partitions and combine the results. `LocalPreferred` (the default)
-tries to build the plan locally. If it can't, it requests the plan from the
-Azure Cosmos DB gateway, the service endpoint that receives client requests.
-`GatewayOnly` always requests the plan from the gateway.
+**The query can return every customer's open orders.** Passing `None` is
+like omitting the key. The SQL below filters by status, not customer.
+In contrast, a [new change feed](#containerproxyquery_items_change_feed)
+uses `partition_key=None` to select only the JSON `null` key.
 
-**Choosing which items to query**
+```python
+if customer_id is None:
+    raise ValueError("customer_id is required")
 
-| What changed from v4 | What to do |
+results = orders.query_items(
+    "SELECT * FROM c WHERE c.status = @status",
+    parameters=[{"name": "@status", "value": "open"}],
+    partition_key=customer_id,
+)
+
+for order in results:
+    print(order["id"])
+```
+
+`query_items()` checks the arguments and returns an object you can loop
+over. The client starts fetching results when you start the loop. On the
+async client, call `query_items()` without `await` and use `async for` to
+read the results.
+
+**Which customers can the query include?**
+
+Suppose the app runs the same SQL without supplying a customer ID and
+the query needs to read across partitions.
+
+| Client | What happens without `enable_cross_partition_query`? |
 |---|---|
-| **`enable_cross_partition_query` was removed.** In v4 sync, a query that needed to cross partitions failed with HTTP 400 unless the customer app passed `True`. The flag allowed or refused the query; it didn't choose a customer. Both vNext clients run these queries without it. Passing the flag by name or as the fourth [positional argument](#keyword-only-options) raises `TypeError`. | Remove the flag. If the customer app passed `False`, a previously rejected query can now return orders for multiple customers. To read only `customer-17`'s orders in a container partitioned by `/customerId`, pass `partition_key="customer-17"`. |
-| **`partition_key_range_id` and headers that choose a partition are rejected.** v4 accepted the option and ignored headers such as `x-ms-documentdb-partitionkeyrangeid`. vNext raises `TypeError` for both. | To query one customer's orders, pass `partition_key`. To query a range of keys, pass a `feed_range` returned by [`read_feed_ranges()`](#containerproxyread_feed_ranges). Don't save physical partition IDs: an ID can become invalid after the partition splits. |
+| v4 sync | Reading the results fails with HTTP 400. The app had to pass `enable_cross_partition_query=True` to allow the query. |
+| v4 async | The query already returns matching orders across customers. |
+| vNext sync and async | Both return matching orders across customers. Passing `enable_cross_partition_query`, even as `False`, raises `TypeError`. |
 
-`partition_key=None` leaves the query unrestricted by partition key. The SQL
-filter and any `feed_range` still apply. To query only the JSON `null` key,
-pass `NullPartitionKeyValue`. Supplying both a non-`None` partition key and
-a `feed_range` raises `ValueError`.
+Check sync queries **even if the app never passed the flag**. If the app
+used `False` to prevent a query from crossing partitions, don't just remove
+it. Check that the customer ID is present and pass the full partition key.
 
-**Passing the query**
-
-Pass a SQL string and supply `parameters` separately, or pass a dictionary
-with a `query` string and optional `parameters`. If you pass a dictionary,
-put the parameters inside it. Passing a separate `parameters` list as well,
-even an empty one, raises `ValueError`.
-
-| What changed from v4 | What to do |
+| What the app needs | What to pass |
 |---|---|
-| **A missing query no longer reads the whole container.** v4 returned every item when the query was omitted or `None`, so a mistake could read, and charge for, the whole container. vNext raises `TypeError` at the call. | To read every item, use `container.query_items("SELECT * FROM c")`. |
-| **Invalid parameters and options fail at the call.** v4 could return no matches for a parameter missing its `value` or ignore an extra key. vNext raises `ValueError` for either. It also rejects values such as `max_item_count="2"` or `enable_scan_in_query="yes"` with `TypeError`. | Pass [query parameters](#database-query-parameters) as a list or tuple of dictionaries with `name` and `value` keys. |
+| Only `customer-17`'s orders | `partition_key="customer-17"` |
+| Only orders whose `customerId` is JSON `null` | `partition_key=NullPartitionKeyValue` from `azure.cosmos.partition_key` |
+| All of `customer-17`'s regions if the container uses a hierarchical key of `/customerId` followed by `/region` | Pass `partition_key=["customer-17"]`. For just the west region, pass the complete key `partition_key=["customer-17", "west"]`. |
+| One section of the container for a report | Pass a `feed_range` from [`read_feed_ranges()`](#containerproxyread_feed_ranges). Combining it with a non-`None` partition key raises `ValueError`. |
+
+Don't save a physical partition ID. It can become invalid when Cosmos DB
+splits the partition. vNext rejects `partition_key_range_id` and headers
+such as `x-ms-documentdb-partitionkeyrangeid` with `TypeError`.
+
+**What fails when the app calls `query_items()`?**
+
+| Input | vNext behavior |
+|---|---|
+| Omitted query or `query=None` | Raises `TypeError`. In v4, either could read the whole container. To do that deliberately, use `query_items("SELECT * FROM c")`. An empty or whitespace-only SQL string raises `ValueError`. |
+| A parameter missing `value` or containing an extra field | Raises `ValueError`. Pass [query parameters](#database-query-parameters) as a list or tuple of dictionaries, each with exactly `name` and `value`. |
+| `max_item_count=0` | v4 accepted zero. vNext raises `ValueError`. Omit the option or request a positive page size. |
+| `max_item_count="2"` or `enable_scan_in_query="yes"` | Raises `TypeError`. Use `2` or `True`. |
 
 <a id="query-limits"></a>
 
-**Limits**
+**Which limit should the app change?**
 
-| What changed from v4 | What to do |
+Suppose Alpha Bank now wants a report across all customers. Cosmos DB can
+divide the container into sections called **physical partitions**. The number
+of partitions the query reads, the number of results the client keeps in
+memory, and the number of results the app gets per page are different limits.
+
+| Setting | What it controls |
 |---|---|
-| **A new query can read up to 100 physical partitions by default.** This stops the customer app from accidentally starting a very wide, expensive read. A wider query fails with HTTP 400 (substatus `20118`) before reading any items. The same limit applies to `read_items` and to a new change feed. | For a query or change feed that needs only one key, pass `partition_key`. If the wide read is intended, raise `max_fan_out`, for example `max_fan_out=150`. It can cost more, and it doesn't change how many requests run at once. `None` and `0` both use 100. |
-| **`max_buffered_query_window` defaults to 1,000.** Some cross-partition queries hold results in memory while combining partitions. For vector, hybrid and unordered `DISTINCT` queries, the limit applies to the number of results requested, including skipped ones. For `GROUP BY`, it applies to the number of groups found. Exceeding the limit raises `ValueError`. In v4, vector search allowed 50,000. The hybrid search default hasn't changed. | For cross-partition vector, hybrid and unordered `DISTINCT` queries, use `TOP` or `LIMIT` even if you raise `max_buffered_query_window`. A vector query with `TOP 1001` or `OFFSET 1000 LIMIT 1` needs a window of at least 1,001, even if only three items match. `GROUP BY` doesn't require `TOP` or `LIMIT`. To change the page size, use `max_item_count`. |
-| **The two search limit environment variables are no longer supported.** Setting either `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` or `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS` raises `ValueError` even for `SELECT * FROM c`. | Unset both variables. Pass `max_buffered_query_window` only on queries that need a different limit. |
-| **Unordered `DISTINCT` across partitions needs a limit.** The client must remember every distinct value it has seen, so a large result can be slow and use a lot of memory. v4 ran the query anyway. vNext raises `ValueError` so it can't happen by accident. | To get every status, use `SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status`. Ordering by a different field doesn't help. Use `TOP` only if a partial answer is acceptable, because it can leave statuses out without warning. |
+| `max_fan_out` | How many physical partitions a new query can read. The default is 100. `None` and `0` also mean 100. If the query needs 150, reading the results fails with `CosmosHttpResponseError` (HTTP 400, substatus `20118`) before the first item. Pass `max_fan_out=150` if that cost is intentional. This doesn't set how many requests run at once. |
+| `max_buffered_query_window` | How many results certain cross-partition queries can hold while combining results. The default is 1,000. `None` uses the default; `0` sets the limit to zero. Exceeding it raises `ValueError` during iteration. |
+| `max_item_count` | How many results to request per page. A page can contain fewer. Setting it to `10` doesn't stop the query after ten orders. |
 
-**Saving and resuming progress**
+`max_fan_out` counts the partitions the query needs, not every partition
+in the container. For example, `WHERE c.customerId = 'customer-17'` can
+narrow the query enough for `max_fan_out=1` to succeed. That doesn't remove
+the `DISTINCT` limit below.
 
-| What changed from v4 | What to do |
+For cross-partition vector search, hybrid search and unordered `DISTINCT`,
+use `TOP` or `OFFSET ... LIMIT`. Count both skipped and requested rows.
+`OFFSET 1000 LIMIT 1` needs a window of at least 1,001 even if only three
+orders match. Raising the window doesn't remove the need for a limit.
+For `GROUP BY`, the window counts groups, not orders, and `TOP` isn't required.
+
+In v4, the default vector search limit was 50,000. The hybrid search limit
+still defaults to 1,000, but v4 counted only the rows requested. vNext
+also counts the rows skipped by `OFFSET`.
+
+Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
+`AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`. Either variable makes `query_items()`
+raise `ValueError` even for `SELECT * FROM c`. Set `max_buffered_query_window`
+on the individual query instead.
+
+**What if the report needs every order status?**
+
+In v4, `SELECT DISTINCT VALUE c.status FROM c` could return every status
+across partitions. In vNext, reading that query raises `ValueError` unless
+you supply a complete `partition_key` or change the SQL. A SQL filter or
+just the first part of a hierarchical key isn't enough.
+
+To get **all** statuses, choose the query that returns the shape the app needs:
+
+| Example result | Query |
 |---|---|
-| **A v4 continuation token can't resume a cross-partition `ORDER BY` query.** vNext raises `ValueError`. | Start every query again after upgrading. Don't pass a saved v4 token to vNext. |
-| **A blank continuation token raises `ValueError`.** In v4, `by_page("")` could restart the query and return items the customer app had already processed. | To start over, omit the token or pass `None` when you create the query. |
+| `"open"` | `SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status` |
+| `{"status": "open"}` | `SELECT c.status FROM c GROUP BY c.status` |
+| `{"status": "open", "customerId": "customer-17"}` | `SELECT c.status, c.customerId FROM c GROUP BY c.status, c.customerId` |
 
-See [resume a query](migration-guide.md#resume-a-query) for how to save progress and
-which queries can't be resumed.
+The `ORDER BY` approach works with `SELECT DISTINCT VALUE` on one field
+sorted by that same field. Without `VALUE`, sorting by `c.status` alone
+doesn't remove the limit. Adding `TOP` can leave statuses out.
 
-**Request charge.** A query can consume request units (RUs) even when it
-returns no results. Adding the charges from visible pages can miss part of
-the cost. To track the reported cost, pass a `diagnostics_handler` to
-`CosmosClient` and add `request_charge` from the reports for that query,
-including fetches that returned no page. If several queries share the client,
-`operation_name` alone can't distinguish them. A missing charge means the
-cost is unknown, not zero.
+`GROUP BY` doesn't guarantee sorted results. More than 1,000 groups raises
+`ValueError` by default, rather than returning just the first 1,000. Raise
+`max_buffered_query_window` if you expect more groups.
 
-**Sync signature.** On the async client, only `query` can be passed by position.
-`parameters` and `partition_key` are keyword-only. The method returns
-`CosmosAsyncItemPaged`.
+**Where does the client prepare the query?**
+
+A query plan tells the client how to combine results from different
+partitions. Keep `query_plan_mode="LocalPreferred"` (the default) unless
+you need the Cosmos DB gateway to prepare the plan. Then use `"GatewayOnly"`.
+
+**Can the app stop after one page and resume later?**
+
+Use `pages = results.by_page()`. After processing a whole page, save
+`pages.continuation_token` **before requesting the next page**. This token
+marks where to resume. Pass it unchanged to `by_page(continuation_token=token)`
+with the same SQL, parameters and partition key or feed range.
+
+- **After upgrading:** Start cross-partition queries again, with or without
+  `ORDER BY`. Don't reuse a v4 continuation token in vNext.
+- **To start over:** Create a new query without `continuation`. A blank
+  token raises `ValueError`. Calling `by_page(None)` on a query created
+  with a saved token resumes from that token.
+- **For queries that can't resume:** Some cross-partition queries, such
+  as `GROUP BY`, can return rows but raise `ValueError` when the app asks
+  for a token while more rows remain. Keep reading from the same iterator.
+  See [Resume a query](migration-guide.md#resume-a-query).
+- **If the app limits token size:** `continuation_token_limit=1` asks the
+  service for a 1,024-byte limit. It doesn't cap the size of a token the
+  client creates to track progress across partitions.
+
+To include charges for requests that returned no orders, see
+[Measure the whole query, not just the last page](#request-charge).
+
+**Sync and async signatures.** The sync client returns `CosmosItemPaged`;
+the async client returns `CosmosAsyncItemPaged`. See
+[Options are passed by name](#keyword-only-options).
 
 ```python
 def query_items(
     self,
     query: Union[str, dict[str, Any]],
     parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
-    partition_key: Optional[PartitionKeyType] = None,
+    partition_key: PartitionKeyType = None,
     *,
     max_item_count: Optional[int] = None,
     enable_scan_in_query: Optional[bool] = None,
@@ -2379,42 +2463,141 @@ def query_items(
 
 ### `ContainerProxy.query_items_change_feed`
 
-`query_items_change_feed()` reads changes from the container. A new feed
-defaults to `mode="LatestVersion"` and `start_time="Now"`.
+Alpha Bank's checkout app saves orders in the `orders` container. Its
+fulfillment app needs to know when an order is created or updated. Instead of
+searching through every order repeatedly, fulfillment can read the **change
+feed**, which tells it what has changed since its previous read.
 
-**To start at a specific time, include the time zone.** Pass a
-`datetime` with a time zone, such as `datetime.now(timezone.utc)`.
-Without one, the client uses the local time zone of the machine running your
-app. This can skip or repeat hours of changes. Don't use `datetime.utcnow()`,
-because its result has no time zone.
+#### What changed from v4?
 
-To resume, pass a saved continuation token to the same container and omit
-`start_time`. The token determines where reading resumes and restores the
-original mode and partition key or feed range (a portion of the container).
-If you also pass a different partition key, feed range or mode, vNext raises
-`ValueError`. v4 ignored the conflicting setting. To read another customer's
-changes, start a new feed.
-See
-[save new continuation tokens](migration-guide.md#5-restart-the-change-feed-and-save-new-continuation-tokens).
-
-`is_start_from_beginning` and `partition_key_range_id` are still deprecated.
-For `LatestVersion`, replace `is_start_from_beginning=True` with
-`start_time="Beginning"`. Replace `partition_key_range_id` with `feed_range`.
-
-A new feed can cover up to 100 physical partitions by default. See
-[query limits](#query-limits) to change this. Resuming from a continuation token
-skips this check.
-
-| What changed from v4 | What to do |
+| What the app did in v4 | What to do in vNext |
 |---|---|
-| **A v4 continuation token cannot resume a vNext change feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the client does not silently restart, which could repeat or skip changes. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
-| **`partition_key=None` no longer reads every key.** On a new feed, v4 returned changes from the whole container. In vNext, `None` and `NullPartitionKeyValue` select only the JSON `null` key, so existing code can miss changes without an error. `""`, `0` and `False` now each select their own key. | To read the whole container, omit `partition_key`, `feed_range` and `partition_key_range_id`. Omit `partition_key` when resuming a whole-container feed too; passing `None` raises `ValueError`. This differs from `query_items`, where `None` means no key was given. |
-| **`by_page()` keeps polling.** v4 ended the loop when it found no more changes. New changes can arrive at any time, so the customer app now decides when to stop. | An empty page doesn't mean the feed is caught up. Save the continuation token after processing each page successfully, even an empty one. To stop once all selected ranges have caught up, loop over the feed directly with `for change in feed`, or `async for` on the async client. |
-| **`LatestVersion` returns a change record instead of the item.** Both modes now use the same record structure, which keeps the item separate from details about the change. | Read the item from `change["current"]`. If the app used `item["_lsn"]`, use `change.get("metadata", {}).get("lsn")`. In `AllVersionsAndDeletes`, a delete can have a missing or empty `current`. |
-| **A blank continuation token is rejected.** v4 treated an empty string (`continuation=""`) as a new feed. A lost token could skip changes with `"Now"` or repeat them with `"Beginning"`. vNext raises `ValueError` for an empty string or a token containing only whitespace. | Find out why the token is blank before restarting. To start a new feed, omit `continuation` and choose a `start_time`. |
-| **`max_item_count` no longer accepts `0` or `"2"`.** v4 accepted both. vNext raises `ValueError` for `0` and `TypeError` for `"2"` at the call. | Pass `2` for up to two items per page, or `-1` to let the service choose. |
-| **All arguments are keyword-only.** v4 sync accepted `partition_key_range_id`, `is_start_from_beginning`, `continuation` and `max_item_count` by position. v4 async already required keywords. | Use named arguments on both clients. |
-| **`availability_strategy` and `content_type` are rejected.** v4 accepted both; vNext raises `TypeError`. | Remove them. Change-feed reads aren't [hedged](#hedging-uses-one-threshold-not-progressive-threshold-steps), and the client sets the content type. |
+| Passed `partition_key=None` to read all customers. | Omit the partition key. `None` now selects only JSON `null`, unlike `query_items()`. `NullPartitionKeyValue`, `""`, `0` and `False` could also read the whole container in v4. Each now selects its own key. |
+| Read `order["id"]` in `LatestVersion` mode. | Read `change["current"]["id"]`. For `order["_lsn"]`, use `change.get("metadata", {}).get("lsn")` when available. `AllVersionsAndDeletes` already returned change records in v4. |
+| Looped over `by_page()` until there were no more changes, then slept. | Loop over the feed directly to catch up, then sleep. `by_page()` keeps polling, so the app might never reach the sleep and can keep spending request units on an idle container. |
+| Saved `orders.client_connection.last_response_headers["etag"]` to resume later. | `last_response_headers` is gone. After a direct loop finishes, save `feed.get_response_headers()["x-ms-continuation"]`. After processing a whole page, save `pages.continuation_token`. Don't use the vNext `etag` header as a continuation token. |
+
+#### How does fulfillment check for new orders?
+
+A **continuation token** records where to resume. If fulfillment normally
+catches up between reads, process the available changes, save the token and
+wait ten seconds before checking again:
+
+```python
+import time
+
+token = load_token()  # None on the first run
+while True:
+    options = {"start_time": "Beginning"} if token is None else {"continuation": token}
+    feed = orders.query_items_change_feed(**options)
+    for change in feed:
+        process_order(change["current"])
+    token = feed.get_response_headers()["x-ms-continuation"]
+    save_token(token)
+    time.sleep(10)
+```
+
+The app supplies `process_order`, `load_token` and `save_token`. Store the
+token somewhere that survives a restart. On the async client, use `async for`
+and `await asyncio.sleep(10)`.
+
+Direct iteration skips empty pages and stops once all selected ranges report
+no more changes. **Don't save the header token after an early `break`.** It
+can point past orders the app hasn't processed yet.
+
+If fulfillment fails before saving, it repeats everything since the last
+save. If orders arrive faster than it can process them, it might never reach
+`save_token()` or `sleep()`. For a large backlog or a busy feed, save after
+each page instead.
+
+#### How does fulfillment save progress one page at a time?
+
+```python
+feed = orders.query_items_change_feed(
+    start_time="Beginning",
+    partition_key="customer-17",
+    max_item_count=100,
+)
+pages = feed.by_page()
+page = next(pages)
+
+for change in page:
+    process_order(change["current"])
+
+save_token(pages.continuation_token)
+```
+
+Save the token **after the entire page succeeds**, even for an empty page.
+One partition can be empty while another has ten orders waiting. The app
+decides when to request the next page and how long to wait between idle reads.
+Make sure processing the same order twice doesn't ship it twice.
+
+Resume on the same container with `orders.query_items_change_feed(continuation=load_token())`.
+The token restores the mode and partition key or feed range. Omit `start_time`.
+Supplying a different mode, key or range raises `ValueError`; v4 could ignore
+the conflicting setting.
+
+`max_item_count` and `timeout` apply to each page, not the entire feed. After
+a timeout, restart from the last token the app saved. For the latest page's
+cost, check `feed.get_response_headers().get("x-ms-request-charge")`.
+
+If the same range returns three empty HTTP 200 pages without advancing,
+direct iteration raises `DecodeError`. Start a new feed with
+`continuation=error.continuation_token`. Normal idle responses don't count.
+
+#### Which changes does fulfillment need?
+
+Suppose checkout creates `order-42` for `customer-17` with status `Created`,
+then changes its status to `Paid` before fulfillment reads the feed.
+
+| Mode | What fulfillment receives |
+|---|---|
+| `LatestVersion` (default) | One order with status `Paid`. Intermediate updates aren't guaranteed, and deletes aren't reported. |
+| `AllVersionsAndDeletes` | The creation, the update and, if checkout later deletes the order, the deletion. This mode requires continuous backup and only covers the backup retention period. |
+
+For a delete (`change["metadata"]["operationType"] == "delete"`), `current`
+can be empty or missing. Look for the order ID in `change["metadata"]["id"]`
+or, if absent, `change["previous"]["id"]`.
+
+Creating the feed doesn't send a request. A new feed defaults to
+`start_time="Now"`, which skips existing history. `AllVersionsAndDeletes`
+must start at `"Now"`. For `LatestVersion`, use `"Beginning"` to include
+existing orders or pass a [datetime with a time zone](migration-guide.md#5-restart-the-change-feed-and-save-new-continuation-tokens)
+to start at a specific time.
+
+#### Which customers should fulfillment read?
+
+Changes are ordered within a partition key, not across customers. For a new
+feed on a container partitioned by `/customerId`, choose one of these options:
+
+| Argument | Orders included |
+|---|---|
+| Omit `partition_key`, `feed_range` and `partition_key_range_id` | All customers. |
+| `partition_key="customer-17"` | Only orders for `customer-17`. |
+| `partition_key=None` or `partition_key=NullPartitionKeyValue` | Orders where `customerId` is JSON `null`. |
+| `partition_key=NonePartitionKeyValue` | Orders where `customerId` is missing. |
+| `feed_range=...` | Orders in the specified portion of the container. |
+| `partition_key=["customer-17"]` on a container partitioned by `/customerId` then `/region` | Orders for `customer-17` across all regions. |
+
+If a new feed covers more than 100 physical partitions, the first read fails
+by default with HTTP 400 (substatus `20118`). Set [`max_fan_out=150`](#query-limits)
+to allow up to 150 partitions. This limits the partitions covered, not
+simultaneous requests. `None` and `0` use the default. Resuming from a token
+skips this check. v4 didn't expose this setting.
+
+#### What else changes when migrating from v4?
+
+| v4 | vNext |
+|---|---|
+| The app saved a v4 continuation token. | A v4 token or raw service ETag raises `ValueError`. [Restart the feed and save new tokens](migration-guide.md#5-restart-the-change-feed-and-save-new-continuation-tokens). |
+| Resuming after the container was deleted and recreated raised `ValueError`. | Handle `CosmosHttpResponseError`. HTTP 400 with a container mismatch means the old token can't resume the new container. Don't discard a token just because a read returned HTTP 503. |
+| `continuation=""` could start a new feed. | Empty or whitespace-only tokens raise `ValueError`. Omit `continuation` to start a new feed deliberately. |
+| `max_item_count=0` or `max_item_count="2"` was accepted. | `0` raises `ValueError`; `"2"` raises `TypeError`. Pass a positive integer or `-1` to let the service choose. |
+| The sync client accepted positional arguments. | Both clients require named arguments. |
+| `availability_strategy` and `content_type` were accepted. | Both raise `TypeError`. Remove them. |
+
+`is_start_from_beginning` and `partition_key_range_id` remain deprecated. Use
+`start_time="Beginning"` and `feed_range` respectively.
 
 **Sync signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
 
@@ -2704,71 +2887,153 @@ def delete_all_items_by_partition_key(
 
 ### `ContainerProxy.patch_item`
 
-In both v4 and vNext, `patch_item` applies the listed changes to an existing
-item and returns the updated item by default. A missing item raises
-`CosmosResourceNotFoundError` (404). To patch only a paid order, pass
-`filter_predicate="FROM c WHERE c.status = 'paid'"`. In both versions, if the
-order doesn't match the filter, the call raises
-`CosmosAccessConditionFailedError` (412) and changes nothing.
+Alpha Bank's `order-42` contains two units of a product. `customer-17` adds
+one more. The app wants to change the quantity from **2 to 3** without
+having to supply the whole order.
 
-If the response is lost, the patch may already have succeeded. vNext can resend an
-unfiltered `set` or `replace`. Without an ETag condition, that retry can change an
-order from Shipped back to Paid. When the outcome is unknown, vNext doesn't resend a
-server-side patch that has a filter or includes an operation such as `incr`. The call
-can raise an error even though the patch succeeded. Repeating an increment can then
-add twice. See [lost write responses](#lost-write-response).
+```python
+result = orders.patch_item(
+    item="order-42",
+    partition_key="customer-17",
+    patch_operations=[{"op": "incr", "path": "/quantity", "value": 1}],
+)
+print(result["quantity"])  # 3
+```
 
-| What changed from v4 | What to do |
+`incr` adds to the stored value. If Cosmos DB saves the change but the reply
+is lost, calling the same code again can take the quantity from **3 to 4**.
+The client can't tell whether a new call means "retry the first change" or
+"add another unit" unless the app identifies the change.
+
+**What changed from v4?**
+
+In v4, Cosmos DB applied the increment directly. In vNext, an unfiltered
+`incr`, `add`, `remove` or `move` runs **client-side** by default. The
+client reads and replaces the whole order, even if only one field changes.
+
+**To have Cosmos DB apply the patch directly, as in v4, pass
+`patch_strategy="ServerSide"`.** Prefer it when many workers update the
+same counter or when apps in different write regions update different
+fields of the same order. The service accepts at most 10 operations and
+doesn't use tracking IDs. If the reply is lost, don't repeat an increment
+unless you know it wasn't applied.
+
+For example, East US adds a unit while West US marks `order-42` as shipped.
+Cosmos DB can [merge server-side patches to different fields](https://learn.microsoft.com/azure/cosmos-db/partial-document-update#document-level-vs-path-level-conflict-resolution).
+A whole-order replacement doesn't offer that guarantee. East US might not
+yet see the West US change when it checks the order's version. With the
+default conflict policy, one change can be lost. Two patches to the
+**same** field can still conflict.
+
+**Why can a busy counter return HTTP 412?**
+
+Here's what happens when the client applies the increment:
+
+| Step | What happens to `order-42` |
 |---|---|
-| **An increment can fail with HTTP 412 even if the customer app didn't supply an ETag.** In v4, Cosmos DB applied the increment directly. By default, for an unfiltered increment, vNext reads the order, changes the quantity and replaces the order only if it hasn't changed since the read. If other writes keep getting in first, vNext stops retrying and raises 412. | After a 412, read the order and retry only if the change is still needed. If many apps update the same order, consider `patch_strategy="ServerSide"`. It doesn't use tracking IDs, so don't repeat the increment if its result is unknown. |
-| **A client-side patch can cost more request units and add `_azsdkPatchTracking` to the stored item.** The client reads the item before saving it. If repeating the patch could change the result, or if you supply `patch_tracking_id`, it also stores the ID in this field to recognize a retry. v4 did neither. | Keep this field unchanged when replacing the item with `replace_item` or `upsert_item`. |
-| **`patch_item` raises `TypeError` if you pass `content_type` (even `None`) or set `Content-Type` in `initial_headers`.** v4 sent a nonempty `content_type` value but ignored the header in `initial_headers`. | Remove the option or header. Keep `patch_operations` unchanged. The client builds the request body and sets the header. |
-| **`patch_operations` must be a nonempty list of dictionaries.** v4 treated an empty list as a successful call that changed nothing, and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a tuple. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
-| vNext checks `If-Match` in `initial_headers` and rejects `If-None-Match` with `TypeError`. | To patch only the version the customer app read, use the saved ETag with [`MatchConditions.IfNotModified`](#conditional-requests). |
-| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary has no `_self`, vNext uses its `id` and the separate `partition_key`. A wrong key can change another customer's order with the same ID. | Pass the correct `partition_key`. To patch only the version the customer app read, pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
+| 1. Read | The client reads quantity `2` and the order's ETag, a value that identifies the version it read. |
+| 2. Change | The client changes the quantity to `3` and adds a tracking ID to the order's `_azsdkPatchTracking` field. |
+| 3. Save | The client replaces the order only if its ETag still matches. If another write got there first, the client reads the order again and tries the change against the newer version. |
 
-**Choosing where the patch runs**
+Larger orders and repeated reads and replacements can cost more request
+units. If other workers keep changing the order, the client can exhaust
+its retries and raise `CosmosAccessConditionFailedError` (HTTP 412)
+**even if the app didn't supply an ETag**.
 
-A server-side patch is applied by Cosmos DB, as in v4. For a client-side patch,
-the client reads the item, applies the changes, and replaces the item only if it
-hasn't changed.
-
-| `patch_strategy` | Without a filter | With a filter |
-|---|---|---|
-| Omitted | Same as `"Auto"` | Server-side |
-| `"Auto"` | Server-side if there are at most 10 operations and all are safe to repeat. Otherwise, client-side. | Server-side under the same conditions. Otherwise, the call fails with HTTP 400, because a client-side patch can't check a filter. |
-| `"ServerSide"` | Server-side, with at most 10 operations | Server-side, with at most 10 operations |
-| `"ClientSide"` | Client-side | Raises `ValueError` before a request is sent. |
-
-For example, a filtered increment works if you omit `patch_strategy`, but fails
-with explicit `"Auto"`. An empty filter, `filter_predicate=""`, counts as no filter.
-Don't remove a filter just to use more than 10 operations: that also removes the
-condition protecting the update.
-
-vNext treats `set` and `replace` as safe to repeat, because applying the same value
-twice gives the same result if nothing else changes in between. That doesn't protect
-another app's update. vNext treats `add`, `remove`, `move` and `incr` as unsafe to
-repeat. The same applies to a `set` whose path ends in `/-` (an array append), and to
-a patch that changes both a parent and a child path, such as `/address` and
-`/address/city`.
+For this unfiltered increment without an app-supplied ETag, wait briefly
+before retrying with the same saved tracking ID while the entry is retained.
+If the app supplied a filter or an ETag, check why the condition failed
+before deciding whether to try again.
 
 <a id="patch-tracking-id"></a>
 
-**Using a tracking ID**
+**How does the app retry without adding another unit?**
 
-If the customer app may repeat a client-side patch, create and save a UUID before the
-first call. Pass it as `patch_tracking_id`, and reuse it only for the same change. It
-works only while the item still has the tracking entry. Supplying an ID doesn't force
-a client-side patch, and server-side patches ignore it. See
-[retry a write without applying the same change twice](migration-guide.md#retry-a-write-without-applying-the-same-change-twice).
+If the app may need to retry, create and save a UUID before the first call.
+A UUID is a unique ID for **one change**, not for the order. Instead of
+the first example, suppose the app saved this ID with the customer's request:
 
-`result.patch_tracking_id` holds the ID used for the change, or `None` if there
-wasn't one. It's a property of the result, not a field in the item, and is
-available even with `no_response=True`.
+```python
+tracking_id = "c8f7b650-e885-4ca8-9154-c8c8f751adab"
 
-If you exclude the write region, even the first attempt with your own ID can
-fail with `ServiceResponseError`. A read from another region might not show a
-recent write, so a missing ID there doesn't prove the change wasn't saved.
+result = orders.patch_item(
+    item="order-42",
+    partition_key="customer-17",
+    patch_operations=[{"op": "incr", "path": "/quantity", "value": 1}],
+    patch_tracking_id=tracking_id,
+)
+```
+
+| What happens next | What the app should do |
+|---|---|
+| The reply is lost and the app retries the same increment. | Pass the same ID. While the order still contains that ID, the client skips the increment. If nothing else changed, the quantity stays at `3`. |
+| The customer asks for another unit. | Create and save a new ID. Reusing the first one can silently skip the new change, even if the patch operations differ. |
+| Another app changes the order before the retry. | Expect the order as the client just read it, not a copy of the first response. The client checks the tracking ID before the ETag, so a stale ETag doesn't turn an already applied change into a 412. |
+
+The client generates an ID for a client-side increment if the app doesn't
+supply one. A separate call without that ID is a new increment. For timeouts
+and async cancellation, see
+[Retry a write without applying the same change twice](migration-guide.md#retry-a-write-without-applying-the-same-change-twice).
+
+`_azsdkPatchTracking` is stored **on the item**. It can appear in reads,
+queries that return the whole order and change feed records. Apps that
+reject unknown fields may need to allow it. Preserve it when replacing or
+upserting the order. For how long the client keeps each ID, see
+[Write retries](../README.md#write-retries).
+
+If the app excludes the write region, even the first call with an app-supplied
+ID can raise `ServiceResponseError` because another region's copy may be behind.
+
+**Where does the patch run?**
+
+Passing a tracking ID doesn't force client-side execution.
+
+| `patch_strategy` | Without a SQL filter | With a SQL filter |
+|---|---|---|
+| Omitted | Same as `"Auto"`. | Server-side. |
+| `"Auto"` | Server-side for up to 10 `set` or `replace` operations, unless a `set` appends to an array with `/-` or the patch changes both a parent and a child path, such as `/address` and `/address/city`. Otherwise, client-side. | Uses the same rule. If it would choose client-side, the call fails with HTTP 400. |
+| `"ServerSide"` | Cosmos DB applies up to 10 operations. | Same limit. Cosmos DB checks the filter. |
+| `"ClientSide"` | The client reads, changes and replaces the item. | Raises `ValueError` before sending a request. |
+
+**Omitting the strategy isn't the same as passing `"Auto"` when there's
+a filter.** To add one unit only while the order is open, add
+`filter_predicate="FROM c WHERE c.status = 'open'"` and omit `patch_strategy`
+or choose `"ServerSide"`. Explicit `"Auto"` fails for this increment.
+If the order is no longer open, Cosmos DB rejects the filtered patch with
+`CosmosAccessConditionFailedError` (HTTP 412) and changes nothing.
+
+Don't remove a condition just to fit more than 10 changes into one call.
+In v4, more than 10 operations failed. In vNext, an unfiltered patch with
+more than 10 operations runs client-side by default.
+
+**What if the reply is lost?**
+
+The client can resend an unfiltered `set` or `replace` that's safe to
+repeat. Setting `/status` to `"paid"` twice gives the same result only
+if nothing else changes in between. If another app changes `"paid"` to
+`"shipped"`, retrying an unconditional `set` can change
+it back to `"paid"`. To update only the version the app read, pass
+`etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`.
+
+When the outcome is unknown, the client won't automatically resend a
+server-side patch that has a filter or contains an operation that's unsafe
+to repeat. See [Lost write responses](#lost-write-response).
+
+**What else changes for existing apps?**
+
+| Input | vNext behavior |
+|---|---|
+| `patch_operations=[]` or a tuple | v4 accepted both. vNext raises `ValueError` for an empty list and `TypeError` for a tuple. Skip the call if there's nothing to change. Otherwise, pass a nonempty list of dictionaries. |
+| `item={"id": "order-42"}` | v4 raised `KeyError`. vNext uses `id` if the dictionary has no `_self` link. Pass the correct partition key: another customer can have an order with the same ID. |
+| `content_type`, even `None`, or `Content-Type` in `initial_headers` | Raises `TypeError`. Remove the option or header. The client sets the content type. |
+| `filter_predicate=" "` | v4 accepted whitespace. vNext returns HTTP 400. Omit the filter or pass `""` for no condition. |
+| `If-Match` or `If-None-Match` in `initial_headers` | vNext enforces `If-Match` and rejects `If-None-Match` with `TypeError`. It also rejects `MatchConditions.IfModified` with an ETag (`TypeError`), which v4 ignored. Without an ETag, both versions raise `ValueError`. See [Conditional requests](#conditional-requests). |
+
+**Return value.** Unlike `create_item()`, `upsert_item()` and `replace_item()`,
+`patch_item()` still returns the updated item by default. A missing order
+raises `CosmosResourceNotFoundError` (HTTP 404). With `no_response=True`,
+the result is an empty `CosmosDict`. `result.patch_tracking_id` is available
+either way and returns the ID as a string, or `None` if the patch didn't use one.
 
 **Sync signature** (on the async client, await the call with the same arguments)
 

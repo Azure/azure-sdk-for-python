@@ -1467,9 +1467,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             The SDK stores the ID in the item's ``_azsdkPatchTracking`` field and skips the change if the ID
             is already there. The field stays in the item and is returned when you read it. When a client-side
             patch contains operations that are not safe to repeat, the SDK creates an ID if you do not pass one.
-            If the call fails, ``getattr(error, "patch_tracking_id", None)`` can return ``None``, for example
-            if the call times out before the client returns the ID it generated. If you may need to retry,
-            create and save a UUID before the first call and pass it as ``patch_tracking_id``.
+            If you may need to retry, create and save a UUID before the first call and pass it as
+            ``patch_tracking_id``.
             If you exclude the write region, even the first attempt with your own ID can raise
             ``ServiceResponseError`` because the client can't confirm from another region whether an earlier
             attempt was already saved.
