@@ -242,10 +242,6 @@ To read only one logical partition, pass its `partition_key`.
 A new query can cover up to 100 physical partitions by default. If your container
 has 150 physical partitions and you need to read all of them, pass `max_fan_out=150`.
 
-## Note on using queries by id
-
-When using queries that try to find items based on an **id** value, always make sure you are passing in a string type variable. Azure Cosmos DB only allows string id values and if you use any other datatype, this SDK will return no results and no error messages.
-
 ## Read consistency strategies
 
 Clients use the account's consistency level by default. Pass
@@ -358,10 +354,6 @@ Cosmos DB SQL language allows you to [get subitems by using the FROM clause](htt
   `WHERE c.tenantId = 'tenant-a'` can target just that tenant's partition. You can also pass `feed_range`
   to restrict the query to a specific range.
 * If you are getting subitems and specifying the `partition_key`, please make sure that your partition key is included in the subitems, which is not true for most of the cases.
-
-## Max Item Count
-
-This is a parameter of the query_items method, an integer indicating the maximum number of items to be returned per page. The `None` value can be specified to let the service determine the optimal item count. This is the recommended configuration value, and the default behavior of this SDK when it is not set.
 
 ## Examples
 
@@ -546,7 +538,8 @@ for item in container.query_items(
 
 A Cosmos DB SQL API database supports querying the items in a container with [ContainerProxy.query_items][ref_container_query_items] using SQL-like syntax.
 
-This example queries a container for items with a specific `id`:
+Use a string when filtering by `id`. For example, the number `42` won't
+match the string `"42"`. This example looks for `"item3"`:
 
 ```python
 from azure.cosmos import CosmosClient
@@ -563,13 +556,18 @@ container = database.get_container_client(CONTAINER_NAME)
 # Enumerate the returned items
 import json
 for item in container.query_items(
-        query='SELECT * FROM mycontainer r WHERE r.id="item3"'):
+        query='SELECT * FROM products r WHERE r.id="item3"'):
     print(json.dumps(item, indent=True))
 ```
 
 > NOTE: Although you can specify any value for the container name in the `FROM` clause, we recommend you use the container name for consistency.
 
-Perform parameterized queries by passing a dictionary containing the parameters and their values to [ContainerProxy.query_items][ref_container_query_items]:
+To set the page size, pass `max_item_count` to `query_items()`. For example,
+`max_item_count=10` requests up to ten items per page, not ten items in total.
+Omit the option or pass `None` to let the service choose the page size.
+
+For a parameterized query, pass a list or tuple of dictionaries to
+`query_items()`. Each dictionary must contain a `name` and a `value`:
 
 ```python
 discontinued_items = container.query_items(
@@ -807,9 +805,7 @@ calls. `patch_item` returns the updated item by default. On all four calls,
 `no_response=True` skips the body but keeps the headers. An
 [environment variable](#defaults-set-by-environment-variables) can change these defaults.
 
-`execute_item_batch` also honors the client setting or a per-call `no_response`.
-It still returns each operation's status. Pass `no_response=False` if your
-application needs item bodies from the batch, even if the batch contains only reads.
+For batch reads and writes, see [Using Transactional Batch](#using-transactional-batch).
 
 ### Using the asynchronous client
 
@@ -955,10 +951,10 @@ For more information on Transactional Batch, see [Azure Cosmos DB Transactional 
 
 ### Write retries
 
-Both v5 Python clients can retry a write automatically. Remove `retry_write`
+Both vNext clients can retry a write automatically. Remove `retry_write`
 from your calls. Passing it raises `TypeError`.
 
-If the service confirms a write, v5 Python returns the result even if the
+If the service confirms a write, vNext returns the result even if the
 timeout expires while Python processes the response. If the connection drops
 before confirmation arrives, the write may still have succeeded.
 
@@ -1412,8 +1408,6 @@ container.read_item(
 3. Monitor usage:
    - Track hedging patterns
    - Adjust thresholds based on observed performance
-
-4. Enable multiple write regions when write availability is critical
 
 ## Troubleshooting
 

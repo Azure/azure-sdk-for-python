@@ -104,7 +104,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `availability_strategy` on `database.read()` | Remove it. v4 accepted it but never used it for this call. |
 | `threshold_steps_ms` | Remove it. vNext raises `TypeError` if you pass it. vNext sends at most one hedged request per eligible request, not additional hedges to third or later regions. |
 | `threshold_ms` | To set the delay before trying a second region, use a positive integer such as `100` in `availability_strategy={"threshold_ms": 100}`. vNext raises `TypeError` for floats such as `100.0` or `100.5` and for unknown keys in the dictionary. Zero and negative integers raise `ValueError`. |
-| Write hedging | vNext doesn’t hedge writes, even on accounts with multiple writable regions. The client can retry a write after a failure. Remove `retry_write` from your app. |
+| Write hedging | vNext doesn't hedge writes, even on accounts with multiple writable regions. It can still [retry a write after a failure](#retry-a-write-without-applying-the-same-change-twice). |
 | `AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER` | vNext ignores this setting, and the circuit breaker is on by default. To keep it off, set `AZURE_COSMOS_PPCB_ENABLED=false` before starting the app. This setting doesn't turn it off on accounts with per-partition automatic failover. |
 | `availability_strategy_executor` or `availability_strategy_max_concurrency` | Remove them. vNext manages requests to other regions itself and raises `TypeError` for both. |
 | A custom `User-Agent` in the client's `headers`, or `user_agent_overwrite` | Remove both. vNext ignores the custom header without an error and raises `TypeError` for `user_agent_overwrite`. To add your app's name, set `user_agent_suffix`. |
@@ -183,12 +183,13 @@ Each page fetch gets its own `timeout`. If the client skips empty
 responses to find the next page of results, those requests share that page's
 time limit. `read_items` returns one list, so its timeout covers the entire call.
 
-Remove `content_type` from `list_databases`, `query_databases`,
-`list_containers` and `query_containers`. List requests
-have no body, and vNext sets the content type for queries.
+Remove `content_type` from database and container listings, all queries,
+`read_items()`, `query_items_change_feed()`, `patch_item()` and
+`delete_all_items_by_partition_key()`. vNext raises `TypeError` even for
+`content_type=None`. The client sets the content type when needed.
 
-v4 treated `max_item_count=0` as not set when listing databases or containers.
-vNext raises `ValueError`. Omit it, or pass `-1` or a positive number.
+If your app passes `max_item_count=0` on any of these paged reads, omit the
+option or pass `-1` or a positive integer. In vNext, `0` raises `ValueError`.
 
 See how to [share connection settings between clients](../samples/runtime_configuration.py),
 configure throttling retries ([sync](../samples/client_user_configs.py) | [async](../samples/client_user_configs_async.py)),
@@ -493,11 +494,6 @@ Remove `max_concurrency` and the sync client's `executor`, even if you pass
 `max_fan_out`: `max_fan_out` limits how many physical partitions the read can
 reach, not how many requests run at once.
 
-If you set `consistency_level` on `read_items()`, use `read_consistency_strategy`
-instead. The values don't map one-to-one. For example, use
-`read_consistency_strategy="Session"` to read your own recent writes within
-a session.
-
 If your app expects at most one order per pair, pass the complete partition
 key. v4 required the complete key. vNext also accepts a *prefix*, so
 accidentally leaving out the last value of a hierarchical key can return
@@ -509,8 +505,7 @@ For example, if the key is `/customerId` followed by `/region`,
 across all regions. If you pass both pairs, the East order appears only once.
 
 Missing items are omitted, and results may arrive in a different order. Match each
-result by its ID and complete partition key, not by its position in the list. One
-`timeout` covers the entire `read_items` call, including all pages.
+result by its ID and complete partition key, not by its position in the list.
 
 Unlike `read_items`, `read_item` requires the complete partition key. Pass one
 value for each path in the order defined by the container.
@@ -549,7 +544,7 @@ It works in v4 and vNext.
 | Value passed to `read_item` | v4 sync | v4 async | vNext sync and async |
 |---|---|---|---|
 | `[]` or `float("inf")` | `CosmosHttpResponseError` (400) | `CosmosHttpResponseError` (400) | `ValueError` |
-| Two values for a single-path key, such as `["customer-17", "west"]` for `/customerId` | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `20101`) |
+| Two values for a single-path key, such as `["customer-17", "West"]` for `/customerId` | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `20101`) |
 | Three values for a two-level key | `ValueError` when the client uses Session consistency and automatically looks up a cached token for the container; otherwise `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `20101`) |
 
 For a single-path key, the same substatus change applies to `patch_item` and
@@ -561,8 +556,9 @@ See how to read multiple items by ID and partition key:
 
 ### Retry a write without applying the same change twice
 
-Remove `retry_write`. There's no per-call replacement. For `patch_item`,
-use `patch_strategy` to choose where the change is applied.
+Remove `retry_write`. There's no per-call replacement. vNext can retry a
+write even if you didn't enable retries in v4. For `patch_item()`, use
+`patch_strategy` to choose where the change is applied.
 
 Suppose `order-42` contains two units of a product. The customer adds one more.
 
@@ -624,11 +620,9 @@ See how to [retry an increment and read the updated order in a batch](../samples
 Skip `patch_item` if there are no changes. An empty list now raises `ValueError`;
 v4 treated it as a successful call that changed nothing.
 
-Remove the `content_type` argument from `patch_item` and the `Content-Type`
-header from `initial_headers`. v4 sent a nonempty `content_type` value
-but ignored the header in `initial_headers`. vNext raises `TypeError` for
-either one, even for `content_type=None`. Keep `patch_operations` unchanged.
-The client builds the request body and sets the header.
+On `patch_item()`, also remove the `Content-Type` header from `initial_headers`.
+v4 ignored this header. vNext raises `TypeError` because the client builds
+the request body and sets the header.
 
 v4 rejected a patch with more than 10 operations. Without a filter, the default
 strategy now applies it client-side. Keep filtered and `"ServerSide"` patches
@@ -737,8 +731,6 @@ header, so the service rejects the delete and the client raises
 
 Concurrent increments can also return 412 even if you didn't supply an ETag.
 
-vNext can retry a write even if you didn't enable `retry_write` in v4.
-
 **A create can succeed even if your app receives `CosmosResourceExistsError`
 (HTTP 409).** Suppose the service saves `order-42`, but the response is lost.
 If vNext retries the create, the service returns 409 because the
@@ -811,9 +803,8 @@ for order in orders.query_items("SELECT * FROM c", max_item_count=10):
     print(order["id"])
 ```
 
-`max_item_count` sets the page size, not the total number of results. If you
-passed `0` in v4, omit the option or request a positive page size. vNext
-raises `ValueError` for `0`. Start the query from the beginning. A saved
+`max_item_count` sets the page size, not the total number of results.
+Start the query from the beginning. A saved
 `read_all_items` continuation token can't resume it.
 
 vNext honors `x-ms-max-item-count` in `initial_headers`, so an app that reads
@@ -841,7 +832,7 @@ statuses across partitions. In vNext, iterating over this query raises
 `ValueError` before you get any rows unless you pass a **complete partition
 key**. A SQL filter alone isn't enough. For a hierarchical key of `/customerId`
 and `/region`, `partition_key=["customer-17"]` includes all that customer's
-regions. The limit still applies. `partition_key=["customer-17", "west"]`
+regions. The limit still applies. `partition_key=["customer-17", "West"]`
 is a complete key and selects only that region.
 
 To get every status across customers, keep the result shape your app expects:
@@ -863,8 +854,8 @@ of rows skipped plus the number requested must fit within
 
 ### Resume a query
 
-Start cross-partition queries again after upgrading, with or without
-`ORDER BY`. Don't pass a v4 continuation token to vNext.
+After upgrading, restart all saved queries, including single-partition
+queries. Don't rely on v4 continuation tokens to resume them in vNext.
 
 In v4, `by_page("")` could restart the query and return items your app had
 already processed. In vNext, `by_page()` and `query_items()` raise `ValueError`
@@ -1042,7 +1033,7 @@ empty list (`[]`), vNext raises `ValueError` before sending the request.
 v4 sent the request and raised `CosmosHttpResponseError` (400). Update any
 error handling that expects only the service error.
 
-Remove `no_response`, `content_type`, `utf8_decoding_mode`, and headers that
+Remove `no_response`, `utf8_decoding_mode`, and headers that
 specify a partition key or partition-key range.
 
 An item's ETag can't protect a partition-wide delete. v4 accepted `etag` with
