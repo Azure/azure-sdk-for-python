@@ -7,7 +7,6 @@ import base64
 from typing import Union
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
-from azure.cosmos._routing import routing_range
 from azure.cosmos import exceptions
 from .._constants import _Constants as Constants
 
@@ -279,6 +278,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                             global_statistics_query,
                             target_all_ranges=use_all_ranges
                         )
+                        break
                     else:
                         raise
                 except StopIteration:
@@ -327,6 +327,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                     for rewritten_query in rewritten_query_infos:
                         component_query_results.extend(self._repair_document_producer(
                             rewritten_query['rewrittenQuery']))
+                    break  # All components were rebuilt; discard the remaining stale producers.
                 else:
                     raise
             except StopIteration:
@@ -461,9 +462,6 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                 feed_options[Constants.ContainerRID] = self._options[Constants.ContainerRID]
             return list(self._client._ReadPartitionKeyRanges(
                 collection_link=self._resource_link, feed_options=feed_options))
-        query_ranges = self._partitioned_query_ex_info.get_query_ranges()
-        return self._routing_provider.get_overlapping_ranges(
-            self._resource_link,
-            [routing_range.Range.ParseFromDict(range_as_dict) for range_as_dict in query_ranges],
-            self._options
+        return self._partitioned_query_ex_info.get_target_ranges(
+            self._routing_provider, self._resource_link, self._options
         )

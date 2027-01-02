@@ -27,6 +27,7 @@ from collections import deque
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
 from azure.cosmos._routing import routing_range
+from azure.cosmos._execution_context.query_execution_info import _clip_partition_ranges
 from azure.cosmos._routing._routing_map_provider_common import _deterministic_backoff_for_attempt, _jittered_backoff
 from azure.cosmos import exceptions
 
@@ -188,15 +189,8 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         # a merge, or a later split at a different boundary, must not widen it.
         continuation = failed_query_ex_context.get_continuation()
         return [
-            self._createTargetPartitionQueryExecutionContext(
-                dict(
-                    partitionTargetRange.items(),
-                    minInclusive=max(failed_range.min, partitionTargetRange["minInclusive"]),
-                    maxExclusive=min(failed_range.max, partitionTargetRange["maxExclusive"]),
-                ),
-                continuation=continuation,
-            )
-            for partitionTargetRange in repaired_ranges
+            self._createTargetPartitionQueryExecutionContext(target, continuation=continuation)
+            for target in _clip_partition_ranges(repaired_ranges, [failed_range])
         ]
 
     def _rebuild_priority_queue(self, query_contexts, split_retry_count=0):
@@ -265,11 +259,8 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         )
 
     def _get_target_partition_key_range(self):
-        query_ranges = self._partitioned_query_ex_info.get_query_ranges()
-        return self._routing_provider.get_overlapping_ranges(
-            self._resource_link,
-            [routing_range.Range.ParseFromDict(range_as_dict) for range_as_dict in query_ranges],
-            self._options
+        return self._partitioned_query_ex_info.get_target_ranges(
+            self._routing_provider, self._resource_link, self._options
         )
 
     next = __next__  # Python 2 compatibility.

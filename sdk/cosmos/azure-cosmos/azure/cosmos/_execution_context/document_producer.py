@@ -60,7 +60,10 @@ class _DocumentProducer(object):
         collection_id = _base.GetResourceIdOrFullNameFromLink(collection_link)
 
         def fetch_fn(options):
-            if query_range is not None:
+            if "_query_scope" in options:
+                options.pop("partitionKey", None)
+                options["_query_range"] = partition_key_target_range
+            elif query_range is not None:
                 options["_query_range"] = query_range
             return self._client.QueryFeed(path, collection_id, query, options, partition_key_target_range["id"],
                                           response_hook=response_hook, raw_response_hook=raw_response_hook)

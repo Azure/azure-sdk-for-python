@@ -23,6 +23,32 @@
 """
 
 from azure.cosmos.documents import _DistinctType
+from azure.cosmos._routing.routing_range import Range
+from azure.cosmos.partition_key import _MinimumEffectivePartitionKeySuccessorString
+
+
+def _next_epk(current, value):
+    # The minimum EPK has no bytes to increment.
+    return current.add_to_effective_partition_key(value, 1) if value else _MinimumEffectivePartitionKeySuccessorString
+
+
+def _clip_partition_ranges(partitions, ranges):
+    """Intersect sorted physical partitions and disjoint half-open logical ranges."""
+    targets = []
+    index = 0
+    for partition in partitions:
+        while index < len(ranges):
+            logical = ranges[index]
+            if logical.min >= partition["maxExclusive"]:
+                break
+            lower = max(logical.min, partition["minInclusive"])
+            upper = min(logical.max, partition["maxExclusive"])
+            if lower < upper:
+                targets.append(dict(partition.items(), minInclusive=lower, maxExclusive=upper))
+            if logical.max > partition["maxExclusive"]:
+                break
+            index += 1
+    return targets
 
 
 class _PartitionedQueryExecutionInfo(object):
@@ -97,6 +123,42 @@ class _PartitionedQueryExecutionInfo(object):
         :rtype: list
         """
         return self._extract(_PartitionedQueryExecutionInfo.QueryRangesPath)
+
+    def _get_routing_ranges(self, scope):
+        ranges = [Range.ParseFromDict(value) for value in self.get_query_ranges()]
+        if scope is None:
+            return ranges
+
+        # Producers send inclusive start/exclusive end EPKs, even for point plans.
+        scoped = []
+        for current in ranges:
+            if not Range.overlaps(current, scope):
+                continue
+            lower = max(scope.min, current.min)
+            upper = min(scope.max, current.max)
+            if not current.isMinInclusive and lower == current.min:
+                lower = _next_epk(current, lower)
+            if current.isMaxInclusive and upper < scope.max:
+                upper = min(scope.max, _next_epk(current, upper))
+            if lower < upper:
+                scoped.append(Range(lower, upper, True, False))
+        return scoped
+
+    def get_target_ranges(self, provider, resource_link, options):
+        scope = options.get("_query_scope")
+        ranges = self._get_routing_ranges(scope)
+        if not ranges:
+            return []
+        partitions = provider.get_overlapping_ranges(resource_link, ranges, options)
+        return partitions if scope is None else _clip_partition_ranges(partitions, ranges)
+
+    async def get_target_ranges_async(self, provider, resource_link, options):
+        scope = options.get("_query_scope")
+        ranges = self._get_routing_ranges(scope)
+        if not ranges:
+            return []
+        partitions = await provider.get_overlapping_ranges(resource_link, ranges, options)
+        return partitions if scope is None else _clip_partition_ranges(partitions, ranges)
 
     def get_rewritten_query(self):
         """Returns rewritten query or None (if any).

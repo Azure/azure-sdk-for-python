@@ -8,7 +8,6 @@ from azure.cosmos._execution_context.aio import document_producer
 from azure.cosmos._execution_context.hybrid_search_aggregator import _rewrite_query_infos, \
     _rank_results, _coalesce_duplicate_rids, _attach_parameters, \
     _FULL_TEXT_SCORE_SCOPE_KEY, _FULL_TEXT_SCORE_SCOPE_LOCAL, _FULL_TEXT_SCORE_SCOPE_DEFAULT
-from azure.cosmos._routing import routing_range
 from azure.cosmos import exceptions
 from ..._constants import _Constants as Constants
 
@@ -108,6 +107,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                             global_statistics_query,
                             target_all_ranges=use_all_ranges
                         )
+                        break
                     else:
                         raise
                 except StopAsyncIteration:
@@ -157,6 +157,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                     for rewritten_query in rewritten_query_infos:
                         component_query_results.extend(await self._repair_document_producer(
                             rewritten_query['rewrittenQuery']))
+                    break  # All components were rebuilt; discard the remaining stale producers.
                 else:
                     raise
             except StopAsyncIteration:
@@ -271,9 +272,6 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                 feed_options[Constants.ContainerRID] = self._options[Constants.ContainerRID]
             return [item async for item in self._client._ReadPartitionKeyRanges(
                 collection_link=self._resource_link, feed_options=feed_options)]
-        query_ranges = self._partitioned_query_ex_info.get_query_ranges()
-        return await self._routing_provider.get_overlapping_ranges(
-            self._resource_link,
-            [routing_range.Range.ParseFromDict(range_as_dict) for range_as_dict in query_ranges],
-            self._options
+        return await self._partitioned_query_ex_info.get_target_ranges_async(
+            self._routing_provider, self._resource_link, self._options
         )
