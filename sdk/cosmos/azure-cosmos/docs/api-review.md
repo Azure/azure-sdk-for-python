@@ -1403,20 +1403,59 @@ particular substatus code.
 
 ### `ContainerProxy.create_item`
 
-`create_item` adds a new item. In both versions, if an item with the same ID
-and partition key already exists, the call raises `CosmosResourceExistsError`
-(409) and leaves the stored item unchanged.
+A customer starts a draft order. The customer app needs to save it for the
+first time. If the app receives the same request twice, it must not overwrite
+an order the customer may already have edited.
 
-In a container partitioned by `/customerId` and `/region`, a missing `region`
-field and `"region": null` produce different partition keys. That's why
-`create_item` can save both orders even when they have the same `id` and
-`customerId`.
+Use `create_item()` to save a **new item only**. Unlike `upsert_item()`, it
+never replaces an existing item.
 
-| What changed from v4 | What to do |
-|---|---|
-| **Only `body` can be passed by position.** v4 sync accepted `create_item(order, None, None, None, directive)`. v4 async already required `indexing_directive` by name. | Use `create_item(order, indexing_directive=directive)` on either vNext client. |
-| **`enable_automatic_id_generation` is removed.** vNext requires the customer app to choose the item ID. If the same checkout event arrives twice, generating a new ID each time can create two orders. Passing the option raises `TypeError`, even as `False`. | Choose an `id` once for each item, before calling `create_item`. If the reply is lost, repeat the call with the same ID and partition key. If the first create succeeded and the item still exists, the retry returns 409. Otherwise, the retry can create the item. A 409 alone doesn't prove which request created it. |
-| **`partition_key` is now accepted.** v4 raised `TypeError`. If the supplied partition key doesn't match the item body, the call fails with HTTP 400. | Omit it to use the key from the body, or pass a matching key. |
+In this example, the `orders` container is partitioned by `/customerId`. The
+app assigns the order an `id` and passes the complete order as `body`:
+
+```python
+order = {
+    "id": "order-42",
+    "customerId": "customer-17",
+    "status": "draft",
+    "quantity": 2,
+}
+
+saved = orders.create_item(body=order, no_response=False)
+print(saved["id"], saved["_etag"])
+```
+
+Cosmos DB uses `customerId` and `id` together to identify the order. Another
+customer can have an order named `order-42`. But if `customer-17` already has
+an `order-42`, the call raises `CosmosResourceExistsError` (**409 — Conflict**)
+and leaves the existing order unchanged.
+
+`no_response=False` asks Cosmos DB to return the saved order, including its
+`_etag`. An ETag identifies a particular version of the order. The app can use
+it later to avoid replacing or deleting an order that someone else has changed.
+
+**Why choose the order ID before calling `create_item()`?** In legacy Python
+v4, if you passed `enable_automatic_id_generation=True` and omitted `id`, v4
+generated an ID on a copy of the order. Your app's original dictionary still
+had no `id`.
+
+Suppose Cosmos DB saved the order, but the response never reached your app.
+If the app called `create_item()` again with the same dictionary, v4 generated
+a different ID. Cosmos DB treated it as a new order, so the customer could end
+up with two orders.
+
+In vNext, your app supplies the `id`. Choose it once and reuse it whenever you
+retry the same order. In this example, if `order-42` already exists for
+`customer-17`, the second call raises **409 — Conflict** instead of creating a
+second order. Read the existing order to check that it belongs to the same request.
+
+| If your app… | Legacy Python v4 | vNext (v5 preview) | What to do |
+|---|---|---|---|
+| Reads the saved order from the result | Returned the saved order by default. | Returns an empty `CosmosDict` by default. Response headers are still available. | Pass `no_response=False` as shown above. To return saved items by default for item writes that support it, set `no_response_on_write=False` on `CosmosClient`. |
+| Relies on automatic ID generation | Could generate an ID when `enable_automatic_id_generation=True`. | Raises `TypeError` if you pass the option, even as `False`. A missing or empty `id` raises `ValueError`. | Remove the option. Set `body["id"]` to a nonempty string before the first call and reuse it on retries. |
+| Passes `partition_key` separately | Raised `TypeError`. The partition key came from `body`. | Accepts `partition_key`. If it doesn't match the value in `body`, the write fails with HTTP 400. | Omit `partition_key` as shown above. Both versions take it from `body["customerId"]` for this container. |
+| Sets `If-Match` or `If-None-Match` in `initial_headers` | Accepted these headers on `create_item()`. | Raises `TypeError` before sending the request. | Remove both headers. `create_item()` already prevents an existing order from being overwritten. |
+| Passes `indexing_directive` by position | The sync client accepted `create_item(order, None, None, None, directive)`. The async client already required a keyword. | Only `body` can be passed by position on either client. | Use `create_item(order, indexing_directive=directive)`. |
 
 **Sync signature** (on the async client, await the call with the same arguments)
 
@@ -1447,42 +1486,86 @@ def create_item(
 
 ### `ContainerProxy.read_item`
 
-`read_item` reads one item by ID and partition key. Both arguments are required.
+A customer opens draft order `order-42`. The customer app knows which order
+to display and which customer it belongs to, so it can read the order directly
+without running a query. This is called a **point read**.
 
-For a hierarchical partition key, pass one value for each path in the order
-defined by the container. Suppose the paths are `/customerId` followed by
-`/region`. Three orders can have the same `id` (`"order-42"`) and `customerId`
-(`"customer-17"`) because a missing `region` field, JSON `null` and `"East"`
-produce different partition keys.
+The `orders` container is partitioned by `/customerId`. Two customers can each
+have an order named `order-42`, so the app needs both the order ID and the
+customer ID. Pass the value `"customer-17"` as `partition_key`, not the field
+name `"/customerId"`.
 
-| What's in the saved order | `partition_key` to pass to `read_item` in vNext |
+```python
+order = orders.read_item(item="order-42", partition_key="customer-17")
+print(order["status"])
+```
+
+If Cosmos DB finds the order, `read_item()` returns the full order. If it
+can't find `order-42` for `customer-17`, it raises `CosmosResourceNotFoundError`
+(**404 — Not Found**). It doesn't look for the order under another customer.
+
+**Read the order again only if it changed**
+
+Suppose the customer refreshes the page. The app still has the order from the
+first read. Each saved version of the order has an identifier called an ETag,
+available as `order["_etag"]`. The app can send that ETag to ask Cosmos DB to
+return the order only if it has changed.
+
+```python
+from azure.core import MatchConditions
+
+result = orders.read_item(
+    item="order-42",
+    partition_key="customer-17",
+    etag=order["_etag"],
+    match_condition=MatchConditions.IfModified,
+)
+if result:
+    order = result
+```
+
+- **200 — OK:** The order changed. `result` contains the current order, so the
+  app replaces its saved copy.
+- **304 — Not Modified:** The order hasn't changed. `result` is an empty
+  `CosmosDict` with response headers. Keep the saved copy. That's why the
+  example checks `if result` before assigning it to `order`.
+- **404 — Not Found:** The order no longer exists at that ID and partition key.
+  The call raises `CosmosResourceNotFoundError`. Don't keep displaying the
+  saved copy as if it were current.
+
+If the app only needs to know whether the order exists, pass
+`match_condition=MatchConditions.IfMissing` without an `etag`. Despite the
+name, an **existing** order returns an empty `CosmosDict` (304), and a
+**missing** order raises 404. To get the order itself, omit both arguments.
+
+**When the partition key has more than one field**
+
+Suppose the `orders` container uses `/customerId` followed by `/region`. This
+is a *hierarchical partition key*. The same customer can now have an `order-42`
+in more than one region. Pass both values in the order the container defines them.
+
+| What's in the saved order | `partition_key` to pass in vNext |
 |---|---|
-| No `region` field | `["customer-17", NonePartitionKeyValue]` |
-| `"region": null` | `["customer-17", None]` or `["customer-17", NullPartitionKeyValue]` |
 | `"region": "East"` | `["customer-17", "East"]` |
+| `"region": null` | `["customer-17", None]` or `["customer-17", NullPartitionKeyValue]` |
+| No `region` field | `["customer-17", NonePartitionKeyValue]` |
 
-`NonePartitionKeyValue` means the field is missing, not that any region
-matches. If only the East order exists, reading `order-42` with
-`["customer-17", NonePartitionKeyValue]` raises `CosmosResourceNotFoundError`
-(404). Passing only `["customer-17"]` raises `CosmosHttpResponseError` (400)
-because the partition key is incomplete.
+Import `NonePartitionKeyValue` and `NullPartitionKeyValue` from
+`azure.cosmos.partition_key` and pass them without parentheses.
 
-`read_item` supports two conditions. Omit `match_condition` and `etag` for an
-ordinary read.
+`NonePartitionKeyValue` means the field is missing. It doesn't mean "any
+region." If only the East order exists, asking for the order with no `region`
+field raises **404**. Passing just `["customer-17"]` raises **400 — Bad Request**
+because the key is incomplete.
 
-| `match_condition` | `etag` | Result when the item exists |
-|---|---|---|
-| `MatchConditions.IfModified` | Required. Pass the saved item's `_etag`. | Returns the current item if the ETag differs. Otherwise, returns an empty `CosmosDict` (304 Not Modified). |
-| `MatchConditions.IfMissing` | Omit it. | Returns an empty `CosmosDict` (304 Not Modified), regardless of the item's version. |
-
-An empty `CosmosDict` retains the response headers. If the item doesn't exist,
-either condition raises `CosmosResourceNotFoundError` (404).
-
-| What changed from v4 | What to do |
-|---|---|
-| **`read_item` rejects `If-Match` conditions.** v4 could return the item even when the ETag was out of date, so the customer app might believe a check had happened. vNext raises `TypeError` instead. This applies to `MatchConditions.IfNotModified`, `MatchConditions.IfPresent` and an `If-Match` header. | To avoid overwriting a newer version, put `IfNotModified` on the write. To fetch an item only if it changed, use `IfModified` on the read. |
-| **`max_integrated_cache_staleness_in_ms` accepts `None` or an integer from `0` through `2**63 - 1`.** Larger integers raise `OverflowError` in vNext. v4 accepted `5.0` and `True`. vNext raises `TypeError` for both before sending the request. | Pass a whole number of milliseconds, such as `5`. `0` or `None` sends no cache-age limit. |
-| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | Pass the correct `partition_key` separately. The client doesn't take it from the dictionary. |
+| If your app… | Legacy Python v4 | vNext (v5 preview) | What to do |
+|---|---|---|---|
+| Passes `item={"id": "order-42"}` | Raised `KeyError` because the dictionary lacked `_self`, the item's address in Cosmos DB. | Uses `id` when `_self` is absent. It still takes the partition key from the separate argument, not the dictionary. | For a container partitioned by `/customerId`, pass `item=order["id"]` and `partition_key=order["customerId"]` in both versions. Take both values from the same order. |
+| Sets `If-None-Match` in `initial_headers` | Ignored the header and returned the order even when the ETag matched. | Checks the header. A matching ETag returns an empty `CosmosDict` (304). | Keep the saved order when the result is empty. Use `etag` with `MatchConditions.IfModified` as shown above for consistent behavior in both versions. |
+| Uses `MatchConditions.IfNotModified`, `MatchConditions.IfPresent` or an `If-Match` header | Could return the order even when the supplied ETag was stale. | Raises `TypeError`. | To read an existing order, omit the condition. To prevent overwriting a newer version, put `IfNotModified` and the saved ETag on the **write**. Another app can change the order between your read and your write. |
+| Passes `NonePartitionKeyValue` or `NullPartitionKeyValue` inside a hierarchical key | Raised `TypeError` for either value. | Accepts both, so the app can distinguish a missing field from JSON `null`. | Use the values in the table above. If you already pass `None` for JSON `null`, keep it. It works in both versions. |
+| Catches errors for `partition_key=[]` | The service rejected the request with `CosmosHttpResponseError` (400). | Raises `ValueError` before sending the request. | Pass the complete key. If the app handles an empty list, update its error handling to catch `ValueError`. |
+| Sets `max_integrated_cache_staleness_in_ms` to limit how old a cached order can be | Accepted values such as `5.0` and `True`. | Requires `None` or a whole number from `0` through `2**63 - 1`. Floats and booleans raise `TypeError`. Larger integers raise `OverflowError`. | Pass `5` for five milliseconds. `0` and `None` send no age limit; `0` doesn't force a fresh read. |
 
 <a id="partitionless-containers"></a>
 

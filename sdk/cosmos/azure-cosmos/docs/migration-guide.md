@@ -354,9 +354,19 @@ Pass a mapping such as a `dict` to `create_item`, `upsert_item` and `replace_ite
 including their batch equivalents. If you have JSON text, use `json.loads` to
 convert it to a mapping first.
 
-Supply a nonempty string `id` when creating an item. Remove
-`enable_automatic_id_generation`. If your app generates an ID, reuse it when
-retrying the same create.
+Remove `enable_automatic_id_generation` from `create_item()` calls, even if
+you set it to `False`. vNext raises `TypeError` if you pass it. Set `id` to
+a nonempty string before the first call. A missing ID now raises `ValueError`
+instead of `CosmosHttpResponseError` (400).
+
+When automatic ID generation was enabled, v4 generated an ID on a copy of the
+order. If the response was lost and your app submitted the original dictionary
+again, v4 could generate a different ID and create a second order. Choose the
+ID once and reuse it with the same partition key on retries.
+
+If your sync code passed `indexing_directive` by position, use
+`orders.create_item(order, indexing_directive=directive)`. Only `body` can
+now be passed by position.
 
 If the container is partitioned by `/customerId` and the order has
 `customerId="customer-17"`, omit `partition_key` on `create_item`,
@@ -377,7 +387,7 @@ instead. This works in both versions.
 ```python
 order = {"id": "order-42", "customerId": "customer-17", "status": "new", "quantity": 2}
 orders.create_item(order)
-saved = orders.read_item(partition_key=order["customerId"], item=order["id"])
+order = orders.read_item(item=order["id"], partition_key=order["customerId"])
 ```
 
 If you need the saved item immediately, use
@@ -391,6 +401,11 @@ but you pass `customer-18`, you'll read customer-18's order if it has the same I
 If you pass a saved item with `_self`, both versions use that link instead
 of `id`. If you delete the order and create another with the same ID and
 partition key, the old link returns 404. Pass the ID to read the new order.
+
+If you use `max_integrated_cache_staleness_in_ms` on `read_item()`, pass a
+whole number of milliseconds, such as `5`. v4 accepted `5.0` and `True`;
+vNext raises `TypeError` for both. `0` and `None` send no age limit. Setting
+`0` doesn't force a fresh read.
 
 To request bodies by default, pass `no_response_on_write=False` when creating
 the client. `patch_item` returns the updated item by default.
@@ -413,18 +428,38 @@ Remove `no_response` from `delete_item()` calls. v4 accepted it but never
 returned the deleted item. vNext raises `TypeError` even if you pass
 `no_response=False` or `no_response=None`.
 
-For `read_items`, pass a list or tuple of `(item ID, partition key)` pairs.
-Remove `max_concurrency` and `executor`.
+Pass a list or tuple of `(item ID, partition key)` pairs to `read_items()`.
+If your app passes a generator, convert it first with `orders.read_items(list(pairs))`.
+v4 accepted a generator; vNext raises `TypeError`.
 
 ```python
 items = orders.read_items([("order-42", "customer-17")])
 ```
 
-For a hierarchical partition key, supply the complete key or a nonempty prefix.
-A prefix contains the first one or more values in the order defined by the container.
-For example, if the key is `/customerId` followed by `/region`, `("42", ["A"])`
-returns every order with ID `42` for customer A across regions. `("42", ["A", "East"])`
-selects only the East order. If several selections match the same item, it appears only once.
+Check that every ID is a nonempty string. In v4, a numeric or empty ID could
+look like a missing order because the call still returned the other orders.
+vNext rejects the entire call before reading any orders. A non-string ID
+raises `TypeError`; an empty string raises `ValueError`.
+
+Remove `max_concurrency` and the sync client's `executor`, even if you pass
+`None`. vNext manages parallel requests. Don't replace `max_concurrency` with
+`max_fan_out`: `max_fan_out` limits how many physical partitions the read can
+reach, not how many requests run at once.
+
+If you set `consistency_level` on `read_items()`, use `read_consistency_strategy`
+instead. The values don't map one-to-one. For example, use
+`read_consistency_strategy="Session"` to read your own recent writes within
+a session.
+
+If your app expects at most one order per pair, pass the complete partition
+key. v4 required the complete key. vNext also accepts a *prefix*, so
+accidentally leaving out the last value of a hierarchical key can return
+more orders than you intended.
+
+For example, if the key is `/customerId` followed by `/region`,
+`("order-42", ["customer-17", "East"])` selects only the East order.
+`("order-42", ["customer-17"])` selects every `order-42` for that customer
+across all regions. If you pass both pairs, the East order appears only once.
 
 Missing items are omitted, and results may arrive in a different order. Match each
 result by its ID and complete partition key, not by its position in the list. One
@@ -591,6 +626,11 @@ newer order, pass the saved ETag with `MatchConditions.IfNotModified` on the
 write itself.
 
 ### Check conditional writes
+
+Remove `If-Match` and `If-None-Match` from `initial_headers` on `create_item()`.
+vNext rejects both with `TypeError`. You don't need a condition to prevent an
+overwrite: `create_item()` already fails with 409 if the same ID exists in
+that partition.
 
 vNext rejects `If-None-Match` on `upsert_item`, `replace_item`, `patch_item` and
 `delete_item`, including `MatchConditions.IfMissing` and `MatchConditions.IfModified`.
