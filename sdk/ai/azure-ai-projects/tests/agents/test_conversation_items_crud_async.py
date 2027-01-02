@@ -5,14 +5,14 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 
 
 class TestConversationItemsCrudAsync(TestBase):
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_conversation_items_crud_async(self, **kwargs):
 

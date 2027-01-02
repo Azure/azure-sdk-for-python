@@ -1,11 +1,11 @@
 {
-  "apiVersion": "2026-08-01-preview",
+  "apiVersion": "2026-11-01-preview",
   "apiVersions": {
-    "Microsoft.Sql": "2026-08-01-preview"
+    "Microsoft.Sql": "2026-11-01-preview"
   },
-  "commit": "9162bb30e7dead5e941decd6fa2ee6879bf1a111",
+  "commit": "0bf834b10fbd0116366cdaf9a98f6a1c0a13a05d",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/sql/resource-manager/Microsoft.Sql/SQL",
-  "emitterVersion": "0.63.8",
-  "httpClientPythonVersion": "0.38.0"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

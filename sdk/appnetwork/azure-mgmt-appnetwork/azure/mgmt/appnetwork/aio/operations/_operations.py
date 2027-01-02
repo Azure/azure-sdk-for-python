@@ -506,7 +506,7 @@ class AppLinksOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-08-01-preview"],
+        api_versions_list=["2026-08-01-preview", "2026-11-01"],
     )
     async def _update_initial(
         self,
@@ -683,7 +683,7 @@ class AppLinksOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-08-01-preview"],
+        api_versions_list=["2026-08-01-preview", "2026-11-01"],
     )
     async def begin_update(
         self,
@@ -1426,7 +1426,7 @@ class AppLinkMembersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-08-01-preview"],
+        api_versions_list=["2026-08-01-preview", "2026-11-01"],
     )
     async def _update_initial(
         self,
@@ -1615,7 +1615,7 @@ class AppLinkMembersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-08-01-preview"],
+        api_versions_list=["2026-08-01-preview", "2026-11-01"],
     )
     async def begin_update(
         self,

@@ -47,6 +47,7 @@ class TestSqlManagementServerAzureADAdministratorsOperationsAsync(AzureMgmtRecor
                         "sid": "str",
                         "administratorType": "str",
                         "azureADOnlyAuthentication": bool,
+                        "status": "str",
                         "tenantId": "str",
                     },
                     "systemData": {
@@ -87,5 +88,33 @@ class TestSqlManagementServerAzureADAdministratorsOperationsAsync(AzureMgmtRecor
             server_name="str",
         )
         result = [r async for r in response]
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_server_azure_ad_administrators_begin_enable(self, resource_group):
+        response = await (
+            await self.client.server_azure_ad_administrators.begin_enable(
+                resource_group_name=resource_group.name,
+                server_name="str",
+                administrator_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_server_azure_ad_administrators_begin_disable(self, resource_group):
+        response = await (
+            await self.client.server_azure_ad_administrators.begin_disable(
+                resource_group_name=resource_group.name,
+                server_name="str",
+                administrator_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
         # please add some check logic here by yourself
         # ...

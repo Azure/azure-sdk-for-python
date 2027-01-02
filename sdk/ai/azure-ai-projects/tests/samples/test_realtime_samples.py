@@ -601,9 +601,7 @@ async def test_function_tool_entrypoint_error_paths_release_its_version_and_cont
         tool_sample.events.append(ConnectionResetError("offline transport failed"))
         expected_exception = ConnectionResetError
     else:
-        tool_sample.events.extend(
-            [_function_arguments(arguments="{invalid-json"), _response_done("tool-response")]
-        )
+        tool_sample.events.extend([_function_arguments(arguments="{invalid-json"), _response_done("tool-response")])
         expected_exception = json.JSONDecodeError
 
     if expected_exception is None:

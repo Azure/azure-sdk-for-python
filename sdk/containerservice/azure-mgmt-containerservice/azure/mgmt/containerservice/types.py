@@ -278,7 +278,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -295,7 +295,7 @@ class ProxyResource(Resource):
     """
 
 
-class AgentFabricMembership(ProxyResource):
+class AgentFabricMembership(ProxyResource, total=False):
     """The AgentFabric membership of a managed cluster. A cluster may belong to at most one
     AgentFabric, so this resource always has the name 'default'. See
     `https://aka.ms/aks/agentfabric-membership <https://aka.ms/aks/agentfabric-membership>`_.
@@ -361,7 +361,7 @@ class AgentFabricMembershipSku(TypedDict, total=False):
      Required. Known values are: \"Standard\" and \"Premium\"."""
 
 
-class AgentPool(ProxyResource):
+class AgentPool(ProxyResource, total=False):
     """Concrete proxy resource types can be created by aliasing this type using a specific property
     type.
 
@@ -457,6 +457,17 @@ class AgentPoolDeleteMachinesParameter(TypedDict, total=False):
 
     machineNames: Required[list[str]]
     """The agent pool machine names. Required."""
+
+
+class AgentPoolFlexNodesProfile(TypedDict, total=False):
+    """Settings that apply only to FlexNodes agent pools.
+
+    :ivar disconnectTolerance: Disconnect-tolerance settings.
+    :vartype disconnectTolerance: "DisconnectToleranceProfile"
+    """
+
+    disconnectTolerance: "DisconnectToleranceProfile"
+    """Disconnect-tolerance settings."""
 
 
 class AgentPoolGatewayProfile(TypedDict, total=False):
@@ -729,6 +740,8 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     :ivar preparedImageSpecificationProfile: Settings to determine the prepared image specification
      used to provision nodes in a pool.
     :vartype preparedImageSpecificationProfile: "PreparedImageSpecificationProfile"
+    :ivar flexNodesProfile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flexNodesProfile: "AgentPoolFlexNodesProfile"
     """
 
     eTag: str
@@ -947,6 +960,8 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
      aka.ms/aks/localdns."""
     preparedImageSpecificationProfile: "PreparedImageSpecificationProfile"
     """Settings to determine the prepared image specification used to provision nodes in a pool."""
+    flexNodesProfile: "AgentPoolFlexNodesProfile"
+    """FlexNode-only settings. Only valid when the pool type is FlexNodes."""
 
 
 class AgentPoolNetworkInterface(TypedDict, total=False):
@@ -964,13 +979,14 @@ class AgentPoolNetworkInterface(TypedDict, total=False):
      NIC. If omitted, this defaults to true only when the agent pool VM SKU supports accelerated
      networking. Validation will fail if it is enabled on an unsupported SKU or NIC configuration.
     :vartype enableAcceleratedNetworking: bool
-    :ivar publicIPAddressConfiguration: Public IP configuration for this secondary NIC. Only valid
-     when ``type`` is ``Standard``. Set ``publicIPAddressVersion`` to provision a per-VM
-     instance-level public IP for the NIC, then optionally shape it with ``ipTags`` or
-     ``publicIPPrefixID``. If omitted, no public IP is provisioned. Idle timeout is not
-     configurable. For more information, see `https://aka.ms/aks/multi-nic
+    :ivar publicIPAddressConfigurations: Public IP configurations for a Standard secondary NIC on a
+     VirtualMachineScaleSets pool. Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6
+     requires a dual-stack cluster and secondary subnet. AKS Automatic and node auto-provisioning
+     are unsupported. Configurations are immutable after creation. If omitted on creation, no public
+     IP is provisioned. Older APIs expose IPv4 only; unchanged GET/PUT round trips preserve the full
+     stored configuration. For more information, see `https://aka.ms/aks/multi-nic
      <https://aka.ms/aks/multi-nic>`_.
-    :vartype publicIPAddressConfiguration: "AgentPoolNICPublicIPAddressConfiguration"
+    :vartype publicIPAddressConfigurations: list["AgentPoolNICPublicIPAddressConfiguration"]
     """
 
     type: Union[str, "AgentPoolNetworkInterfaceType"]
@@ -983,12 +999,13 @@ class AgentPoolNetworkInterface(TypedDict, total=False):
     """Whether accelerated networking is enabled on this secondary NIC. If omitted, this defaults to
      true only when the agent pool VM SKU supports accelerated networking. Validation will fail if
      it is enabled on an unsupported SKU or NIC configuration."""
-    publicIPAddressConfiguration: "AgentPoolNICPublicIPAddressConfiguration"
-    """Public IP configuration for this secondary NIC. Only valid when ``type`` is ``Standard``. Set
-     ``publicIPAddressVersion`` to provision a per-VM instance-level public IP for the NIC, then
-     optionally shape it with ``ipTags`` or ``publicIPPrefixID``. If omitted, no public IP is
-     provisioned. Idle timeout is not configurable. For more information, see
-     `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_."""
+    publicIPAddressConfigurations: list["AgentPoolNICPublicIPAddressConfiguration"]
+    """Public IP configurations for a Standard secondary NIC on a VirtualMachineScaleSets pool.
+     Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6 requires a dual-stack cluster and
+     secondary subnet. AKS Automatic and node auto-provisioning are unsupported. Configurations are
+     immutable after creation. If omitted on creation, no public IP is provisioned. Older APIs
+     expose IPv4 only; unchanged GET/PUT round trips preserve the full stored configuration. For
+     more information, see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_."""
 
 
 class AgentPoolNetworkProfile(TypedDict, total=False):
@@ -1049,34 +1066,39 @@ class AgentPoolNetworkProfile(TypedDict, total=False):
 
 
 class AgentPoolNICPublicIPAddressConfiguration(TypedDict, total=False):
-    """Public IP configuration applied to a secondary NIC on an agent pool. ``ipTags`` and
-    ``publicIPPrefixID`` are mutually exclusive, matching the primary NIC's behavior. For more
-    information, see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_.
+    """Public IP configuration for one address family on a Standard secondary NIC. Each NIC requires
+    IPv4 and may also configure IPv6 on a dual-stack cluster and secondary subnet. IP tags cannot
+    be combined with a public IP prefix on any configuration of the same NIC. For more information,
+    see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_.
 
-    :ivar publicIPAddressVersion: IP version of the public IP provisioned for this NIC. Required:
-     its presence is what enables public IP provisioning, so an empty configuration allocates
-     nothing. ``IPv4`` is the only accepted value. Required. "IPv4"
+    :ivar publicIPAddressVersion: Address family of this public IP configuration. IPv4 is required
+     on the NIC; an additional IPv6 configuration requires a dual-stack cluster and secondary
+     subnet. Each family may appear at most once. Required. Known values are: "IPv4" and "IPv6".
     :vartype publicIPAddressVersion: Union[str, "AgentPoolNICPublicIPAddressVersion"]
-    :ivar ipTags: IP tags to attach to the public IP allocated for this NIC. Each tag's
-     ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
-     Mutually exclusive with ``publicIPPrefixID``.
+    :ivar ipTags: IP tags supported for the address family of this public IP configuration. Each
+     tag's ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
+     RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use
+     a public IP prefix when tags are specified.
     :vartype ipTags: list["IPTag"]
-    :ivar publicIPPrefixID: The resource ID of a public IP prefix to draw this NIC's public IP
-     from. Mutually exclusive with ``ipTags``.
+    :ivar publicIPPrefixID: The resource ID of a public IP prefix with the same address family as
+     this configuration. An IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration on
+     that NIC may use IP tags when a prefix is specified.
     :vartype publicIPPrefixID: str
     """
 
     publicIPAddressVersion: Required[Union[str, "AgentPoolNICPublicIPAddressVersion"]]
-    """IP version of the public IP provisioned for this NIC. Required: its presence is what enables
-     public IP provisioning, so an empty configuration allocates nothing. ``IPv4`` is the only
-     accepted value. Required. \"IPv4\""""
+    """Address family of this public IP configuration. IPv4 is required on the NIC; an additional IPv6
+     configuration requires a dual-stack cluster and secondary subnet. Each family may appear at
+     most once. Required. Known values are: \"IPv4\" and \"IPv6\"."""
     ipTags: list["IPTag"]
-    """IP tags to attach to the public IP allocated for this NIC. Each tag's ``ipTagType`` must be
-     ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``. Mutually exclusive with
-     ``publicIPPrefixID``."""
+    """IP tags supported for the address family of this public IP configuration. Each tag's
+     ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
+     RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use
+     a public IP prefix when tags are specified."""
     publicIPPrefixID: str
-    """The resource ID of a public IP prefix to draw this NIC's public IP from. Mutually exclusive
-     with ``ipTags``."""
+    """The resource ID of a public IP prefix with the same address family as this configuration. An
+     IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration on that NIC may use IP
+     tags when a prefix is specified."""
 
 
 class AgentPoolSecurityProfile(TypedDict, total=False):
@@ -1299,7 +1321,7 @@ class AgentPoolWindowsProfile(TypedDict, total=False):
      have node public IP enabled."""
 
 
-class AlertConfiguration(ProxyResource):
+class AlertConfiguration(ProxyResource, total=False):
     """Alert configuration for a managed cluster. Allows configuring AKS-managed alerts that notify
     users of important cluster events and conditions.
 
@@ -2061,6 +2083,21 @@ class DelegatedResource(TypedDict, total=False):
     """The source resource location - internal use only."""
 
 
+class DisconnectToleranceProfile(TypedDict, total=False):
+    """Disconnect-tolerance settings for FlexNode nodes.
+
+    :ivar enabled: Whether nodes keep running their local workloads when disconnected from the API
+     server. The default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes
+     behavior, where pods on an unreachable node are evicted and rescheduled on other nodes.
+    :vartype enabled: bool
+    """
+
+    enabled: bool
+    """Whether nodes keep running their local workloads when disconnected from the API server. The
+     default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes behavior,
+     where pods on an unreachable node are evicted and rescheduled on other nodes."""
+
+
 class DRANETProfile(TypedDict, total=False):
     """DRANET settings of an agent pool.
 
@@ -2191,7 +2228,7 @@ class HardEvictionThreshold(TypedDict, total=False):
      Percentage values must be greater than or equal to the system default of 5%."""
 
 
-class IdentityBinding(ProxyResource):
+class IdentityBinding(ProxyResource, total=False):
     """The IdentityBinding resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2449,7 +2486,7 @@ class IstioServiceMesh(TypedDict, total=False):
      <https://learn.microsoft.com/en-us/azure/aks/istio-upgrade>`_."""
 
 
-class JWTAuthenticator(ProxyResource):
+class JWTAuthenticator(ProxyResource, total=False):
     """Configuration for JWT authenticator in the managed cluster.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2905,7 +2942,7 @@ class LinuxOSConfig(TypedDict, total=False):
     """The size in MB of a swap file that will be created on each node."""
 
 
-class LoadBalancer(ProxyResource):
+class LoadBalancer(ProxyResource, total=False):
     """The configurations regarding multiple standard load balancers. If not supplied, single load
     balancer mode will be used. Multiple standard load balancers mode will be used if at lease one
     configuration is supplied. There has to be a configuration named ``kubernetes``. The name field
@@ -3064,7 +3101,7 @@ class LocalDNSProfile(TypedDict, total=False):
      KubeDNS traffic)."""
 
 
-class Machine(ProxyResource):
+class Machine(ProxyResource, total=False):
     """A machine. Contains details about the underlying virtual machine. A machine may be visible here
     but not in kubectl get nodes; if so it may be because the machine has not been registered with
     the Kubernetes API Server yet.
@@ -3107,6 +3144,17 @@ class MachineBillingProfile(TypedDict, total=False):
      any decimal value greater than zero or -1 which indicates default price to be up-to on-demand.
      For more details on spot pricing, see `spot VMs pricing
      <https://docs.microsoft.com/azure/virtual-machines/spot-vms#pricing>`_."""
+
+
+class MachineFlexNodesProfile(TypedDict, total=False):
+    """Effective FlexNode-only settings for a machine, set by AKS from its agent pool.
+
+    :ivar disconnectTolerance: Disconnect-tolerance settings.
+    :vartype disconnectTolerance: "DisconnectToleranceProfile"
+    """
+
+    disconnectTolerance: "DisconnectToleranceProfile"
+    """Disconnect-tolerance settings."""
 
 
 class MachineHardwareProfile(TypedDict, total=False):
@@ -3416,6 +3464,9 @@ class MachineProperties(TypedDict, total=False):
     :ivar capacityReservation: The Capacity Reservation Group to provide virtual machines from a
      reserved group of Machines.
     :vartype capacityReservation: "CapacityReservation"
+    :ivar flexNodesProfile: The effective FlexNode-only settings for this machine. Returned only
+     for FlexNode machines.
+    :vartype flexNodesProfile: "MachineFlexNodesProfile"
     """
 
     network: "MachineNetworkProperties"
@@ -3459,6 +3510,8 @@ class MachineProperties(TypedDict, total=False):
      aka.ms/aks/localdns."""
     capacityReservation: "CapacityReservation"
     """The Capacity Reservation Group to provide virtual machines from a reserved group of Machines."""
+    flexNodesProfile: "MachineFlexNodesProfile"
+    """The effective FlexNode-only settings for this machine. Returned only for FlexNode machines."""
 
 
 class MachineSecurityProfile(TypedDict, total=False):
@@ -3537,7 +3590,7 @@ class MachineStatus(TypedDict, total=False):
      values are: \"Running\" and \"Deleted\"."""
 
 
-class MaintenanceConfiguration(ProxyResource):
+class MaintenanceConfiguration(ProxyResource, total=False):
     """Planned maintenance configuration, used to configure when updates can be deployed to a Managed
     Cluster. See `planned maintenance <https://docs.microsoft.com/azure/aks/planned-maintenance>`_
     for more information about planned maintenance.
@@ -3641,7 +3694,7 @@ class MaintenanceWindow(TypedDict, total=False):
      blocked from '2022-12-22 22:00' to '2023-01-03 22:00' in UTC time."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3667,7 +3720,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class MaintenanceWindowResource(TrackedResource):
+class MaintenanceWindowResource(TrackedResource, total=False):
     """A maintenance window is a resource-group-scoped resource that defines a reusable maintenance
     schedule which can be linked to maintenance configurations on one or more managed clusters. For
     more information, see `https://aka.ms/aks/maintenance-windows
@@ -3758,7 +3811,7 @@ class MaintenanceWindowResourceProperties(TypedDict, total=False):
      will be blocked from '2026-12-22 22:00' to '2027-01-03 22:00' in UTC time."""
 
 
-class ManagedCluster(TrackedResource):
+class ManagedCluster(TrackedResource, total=False):
     """Managed cluster.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3894,7 +3947,7 @@ class UserAssignedIdentity(TypedDict, total=False):
     """The object ID of the user assigned identity."""
 
 
-class ManagedClusterAddonProfileIdentity(UserAssignedIdentity):
+class ManagedClusterAddonProfileIdentity(UserAssignedIdentity, total=False):
     """Information of user assigned identity used by this add-on.
 
     :ivar resourceId: The resource ID of the user assigned identity.
@@ -4136,6 +4189,8 @@ class ManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
     :ivar preparedImageSpecificationProfile: Settings to determine the prepared image specification
      used to provision nodes in a pool.
     :vartype preparedImageSpecificationProfile: "PreparedImageSpecificationProfile"
+    :ivar flexNodesProfile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flexNodesProfile: "AgentPoolFlexNodesProfile"
     """
 
     eTag: str
@@ -4354,9 +4409,11 @@ class ManagedClusterAgentPoolProfileProperties(TypedDict, total=False):
      aka.ms/aks/localdns."""
     preparedImageSpecificationProfile: "PreparedImageSpecificationProfile"
     """Settings to determine the prepared image specification used to provision nodes in a pool."""
+    flexNodesProfile: "AgentPoolFlexNodesProfile"
+    """FlexNode-only settings. Only valid when the pool type is FlexNodes."""
 
 
-class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties):
+class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties, total=False):
     """Profile for the container service agent pool.
 
     :ivar eTag: Unique read-only string used to implement optimistic concurrency. The eTag value
@@ -4586,6 +4643,8 @@ class ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties):
     :ivar preparedImageSpecificationProfile: Settings to determine the prepared image specification
      used to provision nodes in a pool.
     :vartype preparedImageSpecificationProfile: "PreparedImageSpecificationProfile"
+    :ivar flexNodesProfile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flexNodesProfile: "AgentPoolFlexNodesProfile"
     :ivar name: Unique name of the agent pool profile in the context of the subscription and
      resource group. Windows agent pool names must be 6 characters or less. Required.
     :vartype name: str
@@ -5021,7 +5080,7 @@ class ManagedClusterControlPlaneScalingProfile(TypedDict, total=False):
      capacity and predictable Kubernetes performance beyond standard tier defaults. Higher H sizes
      provide increased performance guarantees. See `https://aka.ms/aks/hyperscale
      <https://aka.ms/aks/hyperscale>`_ for performance metrics details for each size. Required.
-     Known values are: "H2", "H4", and "H8".
+     Known values are: "H2", "H4", "H8", and "Disabled".
     :vartype scalingSize: Union[str, "ControlPlaneScalingSize"]
     """
 
@@ -5029,8 +5088,8 @@ class ManagedClusterControlPlaneScalingProfile(TypedDict, total=False):
     """The scaling size of the control plane. Scaling sizes offer guaranteed capacity and predictable
      Kubernetes performance beyond standard tier defaults. Higher H sizes provide increased
      performance guarantees. See `https://aka.ms/aks/hyperscale <https://aka.ms/aks/hyperscale>`_
-     for performance metrics details for each size. Required. Known values are: \"H2\", \"H4\", and
-     \"H8\"."""
+     for performance metrics details for each size. Required. Known values are: \"H2\", \"H4\",
+     \"H8\", and \"Disabled\"."""
 
 
 class ManagedClusterCostAnalysis(TypedDict, total=False):
@@ -6448,7 +6507,7 @@ class ManagedClusterSKU(TypedDict, total=False):
      Known values are: \"Premium\", \"Standard\", and \"Free\"."""
 
 
-class ManagedClusterSnapshot(TrackedResource):
+class ManagedClusterSnapshot(TrackedResource, total=False):
     """A managed cluster snapshot resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6746,7 +6805,7 @@ class ManagedClusterWorkloadAutoScalerProfileVerticalPodAutoscaler(
      \"Enabled\" and \"Disabled\"."""
 
 
-class ManagedNamespace(TrackedResource):
+class ManagedNamespace(TrackedResource, total=False):
     """Namespace managed by ARM.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6814,7 +6873,7 @@ class ManualScaleProfile(TypedDict, total=False):
     """Number of nodes."""
 
 
-class MeshMembership(ProxyResource):
+class MeshMembership(ProxyResource, total=False):
     """Mesh membership of a managed cluster.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -7182,7 +7241,7 @@ class PrivateEndpoint(TypedDict, total=False):
     """The resource ID of the private endpoint."""
 
 
-class PrivateEndpointConnection(ProxyResource):
+class PrivateEndpointConnection(ProxyResource, total=False):
     """A private endpoint connection.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -7511,7 +7570,7 @@ class ServiceMeshProfile(TypedDict, total=False):
     """Istio service mesh configuration."""
 
 
-class Snapshot(TrackedResource):
+class Snapshot(TrackedResource, total=False):
     """A node pool snapshot resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -7866,7 +7925,7 @@ class TimeSpan(TypedDict, total=False):
     """The end of a time span."""
 
 
-class TrustedAccessRoleBinding(ProxyResource):
+class TrustedAccessRoleBinding(ProxyResource, total=False):
     """Defines binding between a resource and role.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

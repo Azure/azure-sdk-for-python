@@ -42,19 +42,23 @@ def main():
                     "secondaryNetworkInterfaces": [
                         {
                             "enableAcceleratedNetworking": True,
-                            "publicIPAddressConfiguration": {
-                                "ipTags": [{"ipTagType": "FirstPartyUsage", "tag": "teams"}],
-                                "publicIPAddressVersion": "IPv4",
-                            },
+                            "publicIPAddressConfigurations": [
+                                {
+                                    "ipTags": [{"ipTagType": "FirstPartyUsage", "tag": "teams"}],
+                                    "publicIPAddressVersion": "IPv4",
+                                }
+                            ],
                             "type": "Standard",
                             "vnetSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Network/virtualNetworks/myVNet/subnets/secondary-subnet-1",
                         },
                         {
                             "enableAcceleratedNetworking": True,
-                            "publicIPAddressConfiguration": {
-                                "publicIPAddressVersion": "IPv4",
-                                "publicIPPrefixID": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Network/publicIPPrefixes/myPrefix",
-                            },
+                            "publicIPAddressConfigurations": [
+                                {
+                                    "publicIPAddressVersion": "IPv4",
+                                    "publicIPPrefixID": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Network/publicIPPrefixes/myPrefix",
+                                }
+                            ],
                             "type": "Standard",
                             "vnetSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Network/virtualNetworks/myVNet/subnets/secondary-subnet-2",
                         },
@@ -69,6 +73,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-09-02-preview/AgentPoolsCreate_PerNICPublicIP.json
+# x-ms-original-file: 2026-10-02-preview/AgentPoolsCreate_PerNICPublicIP.json
 if __name__ == "__main__":
     main()

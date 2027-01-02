@@ -439,7 +439,7 @@ Describe 'Aggregate four-queue capacity admission' {
         $script:batchCapacityFixture = @{
             subscriptionId = '11111111-1111-1111-1111-111111111111'
             account = @{ name = @{ value = 'AccountCount' }; currentValue = 0; limit = 4; unit = 'Count' }
-            search = @{ name = @{ value = 'standard' }; currentValue = 0; limit = 4; unit = 'Count' }
+            search = @{ name = @{ value = 'basic' }; currentValue = 0; limit = 4; unit = 'Count' }
             model = @{ name = @{ value = 'OpenAI.GlobalStandard.gpt5v' }; currentValue = 0; limit = 40 }
             leftovers = @()
             catalog = @(@{ model = @{
@@ -524,7 +524,7 @@ Describe 'Aggregate four-queue capacity admission' {
 
     It 'rejects insufficient aggregate <Quota> before any create' -TestCases @(
         @{ Quota = 'account'; Limit = 3; Description = 'batch Foundry account quota'; Calls = 2 },
-        @{ Quota = 'search'; Limit = 3; Description = 'batch Search S1 quota'; Calls = 3 },
+        @{ Quota = 'search'; Limit = 3; Description = 'batch Search Basic quota'; Calls = 3 },
         @{ Quota = 'model'; Limit = 39; Description = 'batch sample-model quota'; Calls = 4 }
     ) {
         param($Quota, $Limit, $Description, $Calls)

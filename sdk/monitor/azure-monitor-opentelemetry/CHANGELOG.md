@@ -1,10 +1,21 @@
 # Release History
 
-## 1.8.13 (Unreleased)
+## 1.8.14 (Unreleased)
 
 ### Features Added
 
 ### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
+- Add instrumentation integration tests
+  ([#50511](https://github.com/Azure/azure-sdk-for-python/pull/50511))
+- Declare support for Python 3.15 to align with [upstream OpenTelemetry](https://github.com/open-telemetry/opentelemetry-python-contrib/pull/5238).
+  ([#50475](https://github.com/Azure/azure-sdk-for-python/pull/50475))
+
+## 1.8.13 (2026-12-14)
 
 ### Bugs Fixed
 
@@ -18,8 +29,6 @@
   Without a usable rate from a matching span, each log still counts as one, regardless of the configured trace
   sampling ratio. This fix does not change which logs are exported.
   ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
-
-### Other Changes
 
 ## 1.8.12 (2026-11-05)
 

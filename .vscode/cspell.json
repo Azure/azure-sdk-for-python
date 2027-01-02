@@ -437,10 +437,12 @@
     "RSNULL",
     "rtsp",
     "rtype",
+    "rustc",
     "rwdlacu",
     "sansiohttppolicy",
     "scbedd",
     "sdist",
+    "sdists",
     "sdpath",
     "secbak",
     "SECG",
@@ -617,6 +619,16 @@
         "pytrace",
         "retagged",
         "unconfigured"
+      ]
+    },
+    {
+      "filename": [
+        "sdk/ai/azure-ai-projects/api.md",
+        "sdk/ai/azure-ai-projects/azure/ai/projects/models/_models.py"
+      ],
+      "words": [
+        "destello",
+        "luciernaga"
       ]
     },
     {

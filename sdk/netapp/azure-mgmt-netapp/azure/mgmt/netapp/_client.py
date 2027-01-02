@@ -165,7 +165,7 @@ class NetAppManagementClient:  # pylint: disable=too-many-instance-attributes,do
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-09-15-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-10-15-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str

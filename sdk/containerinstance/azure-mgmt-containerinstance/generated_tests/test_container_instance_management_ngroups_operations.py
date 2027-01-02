@@ -67,7 +67,7 @@ class TestContainerInstanceManagementNGroupsOperations(AzureMgmtRecordedTestCase
                                             "readOnly": bool,
                                             "storageAccountKey": "str",
                                             "storageAccountKeyReference": "str",
-                                            "userAssignedIdentityClientId": "str",
+                                            "userManagedIdentityClientId": "str",
                                         },
                                     }
                                 ],
@@ -159,7 +159,7 @@ class TestContainerInstanceManagementNGroupsOperations(AzureMgmtRecordedTestCase
                                             "readOnly": bool,
                                             "storageAccountKey": "str",
                                             "storageAccountKeyReference": "str",
-                                            "userAssignedIdentityClientId": "str",
+                                            "userManagedIdentityClientId": "str",
                                         },
                                     }
                                 ],

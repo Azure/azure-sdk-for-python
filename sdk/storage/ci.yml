@@ -41,10 +41,13 @@ extends:
     TestTimeoutInMinutes: 120
     # Allow two serial SBOM scans plus build time while investigating slow detection.
     SbomGenerationTimeoutInMinutes: 45
-    BuildTimeoutInMinutes: 150
+    BuildTimeoutInMinutes: 240
     # Enable Compiled CodeQL because azure-storage-extensions has C code that 
     # must be scanned
     EnableCompiledCodeql: true
+    UseRust: true
+    # cibuildwheel downloads Windows PyPy from downloads.python.org, which DefaultDeny blocks.
+    UsePermissiveNetworkIsolation: true
     Artifacts:
     - name: azure-storage-blob
       safeName: azurestorageblob
@@ -69,6 +72,9 @@ extends:
       # Pure C-based storage extension package, not generating docs at this moment.
       skipPublishDocGithubIo: true
       skipPublishDocMs: true
+    - name: azure-storage-extensionstransfer
+      safeName: azurestorageextensionstransfer
+      signBinaries: true
     - name: azure-mgmt-storage
       safeName: azuremgmtstorage
     - name: azure-mgmt-storagecache

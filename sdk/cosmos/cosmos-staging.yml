@@ -31,10 +31,10 @@ jobs:
       targetType: inline
       script: |
         python -m pip install ./eng/tools/azure-sdk-tools
-  - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+  - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
     parameters:
-      WorkingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
-      ToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
+      RustToolchain: ${{ iif(eq(variables['System.TeamProject'], 'internal'), 'ms', 'public') }}
+      ServiceDirectory: cosmos
   - task: Bash@3
     displayName: Bash Script
     inputs:
@@ -49,7 +49,10 @@ jobs:
         --pytest-args --ignore=target
     env:
       ACCOUNT_KEY: $(ACCOUNT_KEY) # Maps the secret variable $(token) from my-var-group
-      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      ${{ if eq(variables['System.TeamProject'], 'internal') }}:
+        MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+        MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+        MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
       CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
       CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
   - task: AzurePowerShell@5

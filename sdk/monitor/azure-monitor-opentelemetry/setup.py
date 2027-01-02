@@ -63,6 +63,7 @@ setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         "License :: OSI Approved :: MIT License",
     ],
     zip_safe=False,
@@ -83,7 +84,7 @@ setup(
     install_requires=[
         "azure-core<2.0.0,>=1.38.0",
         "azure-core-tracing-opentelemetry~=1.0.0b11",
-        "azure-monitor-opentelemetry-exporter~=1.0.0b59",
+        "azure-monitor-opentelemetry-exporter~=1.0.0b61",
         "opentelemetry-sdk~=1.45.2",
         "opentelemetry-instrumentation-django>=0.66b2,<0.67b0",
         "opentelemetry-instrumentation-fastapi>=0.66b2,<0.67b0",

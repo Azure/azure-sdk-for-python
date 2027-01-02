@@ -13,7 +13,7 @@ import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
-from test_base import servicePreparer
+from test_base import EnvVar, servicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -51,7 +51,7 @@ class TestResponsesInstrumentorCodeInterpreterAsync(TestAiAgentsInstrumentorBase
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_code_interpreter_non_streaming_with_content_recording(
         self, **kwargs
@@ -240,7 +240,7 @@ TRANSPORTATION,Contoso air,1100000
                 await project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_code_interpreter_non_streaming_without_content_recording(
         self, **kwargs
@@ -433,7 +433,7 @@ TRANSPORTATION,Contoso air,1100000
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_code_interpreter_streaming_with_content_recording(
         self, **kwargs
@@ -626,7 +626,7 @@ TRANSPORTATION,Contoso air,1100000
                 await project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_code_interpreter_streaming_without_content_recording(
         self, **kwargs

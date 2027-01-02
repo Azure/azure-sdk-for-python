@@ -510,6 +510,15 @@ store error (`FoundryBadRequestError`, `FoundryApiError`,
 class) is NOT a definitive absence and MUST NOT trigger a drop — recovery
 proceeds with `persisted_response = None`.
 
+**Recovery precondition — the response must not be terminal.** If the read
+succeeds and the persisted response is already terminal (`completed`,
+`failed`, `cancelled`, `incomplete`), the crash landed after terminal
+persistence (or the task is a stale/duplicate entry). The framework MUST
+drop the recovery without re-invoking the handler or writing to the store,
+settle any open replay stream with the stored terminal, and settle the task.
+Store providers return `ResponseObject` wire payloads (plain dicts), so the
+status is read from `persisted_response["status"]`.
+
 The handler reloads application watermarks from an explicit
 `FoundryStateStore`. Those writes are independent from task lifecycle
 transitions and lease renewal.

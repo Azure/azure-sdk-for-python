@@ -39,10 +39,9 @@ class WebPubSubChatServiceClient(
     :param hub: Target hub name, which should start with alphabetic characters and only contain
      alpha-numeric characters or underscore. Required.
     :type hub: str
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2026-08-01-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2026-11-01"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
 

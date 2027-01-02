@@ -1111,39 +1111,24 @@ def test_source_archive_without_license_file_fails(build_backend, monkeypatch, t
 
 
 def test_source_archive_from_official_build_selects_public_toolchain(build_backend, monkeypatch, tmp_path):
-    """Official builds copy ms-rust-toolchain.toml over rust-toolchain.toml before
-    packaging, so Maturin puts the Microsoft selection in the archive. Customers
-    cannot install it (public rustup rejects 'ms-prod-1.97'), so the builder must
-    replace it with public Rust of the same version and record the pipeline commit.
-    """
+    """The Microsoft compiler override must not change the public pin in the archive."""
+    monkeypatch.setenv("MSRUSTUP_TOOLCHAIN", "ms-prod-1.97")
     monkeypatch.delenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", raising=False)
     monkeypatch.setenv("BUILD_SOURCEVERSION", "a" * 40)
-    try:
-        import tomllib
-    except ImportError:
-        import tomli as tomllib
-
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
     monkeypatch.setattr(
         build_backend.maturin, "build_sdist",
         lambda directory, **_kwargs: (
-            _write_sdist(Path(directory) / sdist_name, toolchain=_MICROSOFT_TOOLCHAIN) or sdist_name
+            _write_sdist(Path(directory) / sdist_name) or sdist_name
         ),
     )
-    _write_sdist(tmp_path / "expected.tar.gz", toolchain=_MICROSOFT_TOOLCHAIN)
+    _write_sdist(tmp_path / "expected.tar.gz")
     expected = _read_sdist(tmp_path / "expected.tar.gz")
 
     assert build_backend.build_sdist(str(tmp_path)) == sdist_name
 
     actual = _read_sdist(tmp_path / sdist_name)
     assert actual.pop("azure_cosmos-4.17.2/PYTHON_COMMIT") == b"a" * 40
-    toolchain_name = "azure_cosmos-4.17.2/rust-toolchain.toml"
-    public_text = actual.pop(toolchain_name).decode("utf-8")
-    expected.pop(toolchain_name)
-    assert tomllib.loads(public_text)["toolchain"] == {
-        "channel": "1.97", "profile": "minimal", "components": ["clippy"]
-    }
-    assert "Microsoft Rust for official builds" not in public_text
     assert actual == expected
     assert not list(tmp_path.glob("*.tmp"))
 
@@ -1228,13 +1213,14 @@ def test_source_archive_with_public_toolchain_is_unchanged(build_backend, monkey
     ("toolchain", "message"),
     [
         (None, "must contain exactly one top-level rust-toolchain.toml"),
+        (_MICROSOFT_TOOLCHAIN, "selects 'ms-prod-1.97'"),
         ('[toolchain]\nprofile = "minimal"\n', "must have exactly one channel line"),
         ('[toolchain]\nchannel = "ms-dev-1.97"\n', "selects 'ms-dev-1.97'"),
     ],
 )
 def test_source_archive_without_usable_toolchain_fails(build_backend, monkeypatch, tmp_path, toolchain, message):
     """The build fails rather than publish an archive whose Rust version is missing,
-    unclear, or an unknown Microsoft channel the builder cannot map to public Rust."""
+    unclear, or a Microsoft channel."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
     monkeypatch.setattr(
         build_backend.maturin, "build_sdist",

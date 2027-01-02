@@ -565,19 +565,10 @@ def test_pipeline_wires_toxiproxy_through_existing_central_hook():
         {"template": "/sdk/cosmos/templates/native-tests.yml"},
         {"template": "/sdk/cosmos/templates/unit-tests.yml"},
         {"template": "/sdk/cosmos/templates/toxiproxy-tests.yml"},
-        {
-            "${{ if eq(parameters.RunPublicRustBuild, true) }}": [
-                {"template": "/sdk/cosmos/templates/public-rust-build.yml"},
-            ],
-        },
     ]
-    # The public toolchain build is off unless someone turns it on when queuing a run.
-    assert ci["parameters"] == [{
-        "name": "RunPublicRustBuild",
-        "displayName": "Build the source archive with public Rust and public packages",
-        "type": "boolean",
-        "default": False,
-    }]
+    assert parameters["UseRust"] is True
+    shared_build = (repository / "eng/pipelines/templates/steps/build-package-artifacts.yml").read_text()
+    assert "verify_public_rust_sdist.py" in shared_build
     archetype = (repository / "eng/pipelines/templates/stages/archetype-sdk-client.yml").read_text()
     assert "AfterTestSteps: ${{ parameters.AfterTestSteps }}" in archetype
     template = (repository / "sdk/cosmos/templates/toxiproxy-tests.yml").read_text()
@@ -678,8 +669,7 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage(
     template = yaml.safe_load(
         (repository / "sdk/cosmos/templates/prepare-test-probes.yml").read_text()
     )
-    install, build = template["steps"]
-    assert install["template"].endswith("/install-msrust-toolchain.yml")
+    (build,) = template["steps"]
     script = build["pwsh"]
     assert "$wheelDirectory = '$(Agent.TempDirectory)/cosmos-test-probes-wheels'" in script
     tool_path = '$env:PATH = "$(Split-Path -Parent $python)$([IO.Path]::PathSeparator)$env:PATH"'
@@ -723,9 +713,11 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage(
     assert '--checks="$checks"' in faults["pwsh"]
     assert '--mark_arg="cosmosEmulator and cosmosSdkFaultInjection and not cosmosToxiproxy"' in faults["pwsh"]
     live = yaml.safe_load((repository / "sdk/cosmos/tests.yml").read_text())["extends"]["parameters"]
-    # The existing live-job template actually invokes PreSteps, not BeforeTestSteps.
-    assert live["PreSteps"][-1]["template"].endswith("/prepare-test-probes.yml")
-    assert live["AdditionalTestArgs"] == '--wheel_dir="$(CosmosProbeWheelDirectory)"'
+    assert live["UseRust"] is True
+    assert "--wheel_dir" not in live.get("AdditionalTestArgs", "")
+    assert live["EnvVars"]["COSMOS_REQUIRE_TEST_PROBES"] == "1"
+    assert live["EnvVars"]["CIBW_CONFIG_SETTINGS"] == "maturin.build-args=--features=test-probes"
+    assert live["EnvVars"]["MATURIN_PEP517_ARGS"] == "--features test-probes"
 
 
 @pytest.mark.parametrize("missing", runner.PROBE_FUNCTIONS)

@@ -127,8 +127,6 @@ with (
             display_name="Endpoint Evaluator (Schema 0.0.1)",
             description="Custom scoring endpoint that uses endpoint contract schema 0.0.1",
         ),
-        # Endpoint evaluators are still in preview, so the service requires this opt-in header.
-        headers={"Foundry-Features": "Evaluations=V1Preview"},
     )
 
     print(f"  Created evaluator: name={evaluator.name}, version={evaluator.version}")

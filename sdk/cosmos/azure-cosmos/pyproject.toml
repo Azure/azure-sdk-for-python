@@ -80,7 +80,6 @@ python -I -c "\
 
 [tool.cibuildwheel.macos]
 archs = ["arm64"]
-environment = { PATH = "$HOME/.msrustup/multiplexers/bin:$PATH" }
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64", "ARM64"]
@@ -89,20 +88,8 @@ archs = ["AMD64", "ARM64"]
 archs = ["x86_64", "aarch64"]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
-# Credentials are supplied by the pipeline, never stored in this file.
-environment-pass = [
-    "BUILD_SOURCEVERSION",
-    "AZURE_COSMOS_BUILD_PYTHON_COMMIT",
-    "PIP_INDEX_URL",
-    "MSRUSTUP_ACCESS_TOKEN",
-    "MSRUSTUP_PAT",
-    "MSRUSTUP_FEED_URL",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
-]
-environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
+environment = { RUSTUP_HOME = "/rustup", CARGO_HOME = "/cargo", PATH = "/cargo/bin:$HOME/.msrustup/multiplexers/bin:$PATH", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
+before-all = 'sh "{package}/scripts/install-rust-toolchain.sh"'
 
 # Windows ARM64 is cross-compiled on x64 using the pipeline's ARM64 Python libs.
 [[tool.cibuildwheel.overrides]]
@@ -155,6 +142,7 @@ exclude = [
     "**/.idea/**",
     "**/__pycache__/**",
     "**/*.py[co]",
+    "ms-rust-toolchain.toml",
     "tests/workloads/**",
     # These tests check repository files, such as CI pipelines, that the source archive does not include.
     { path = "tests/common/test_build_configuration_unit.py", format = "sdist" },

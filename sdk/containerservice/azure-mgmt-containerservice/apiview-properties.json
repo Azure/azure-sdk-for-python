@@ -20,6 +20,7 @@
         "azure.mgmt.containerservice.models.AgentPoolAvailableVersionsPropertiesAgentPoolVersionsItem": "Microsoft.ContainerService.AgentPoolAvailableVersionsPropertiesAgentPoolVersionsItem",
         "azure.mgmt.containerservice.models.AgentPoolBlueGreenUpgradeSettings": "Microsoft.ContainerService.AgentPoolBlueGreenUpgradeSettings",
         "azure.mgmt.containerservice.models.AgentPoolDeleteMachinesParameter": "Microsoft.ContainerService.AgentPoolDeleteMachinesParameter",
+        "azure.mgmt.containerservice.models.AgentPoolFlexNodesProfile": "Microsoft.ContainerService.AgentPoolFlexNodesProfile",
         "azure.mgmt.containerservice.models.AgentPoolGatewayProfile": "Microsoft.ContainerService.AgentPoolGatewayProfile",
         "azure.mgmt.containerservice.models.GenerateUpgradeInsightsContent": "Microsoft.ContainerService.GenerateUpgradeInsightsContent",
         "azure.mgmt.containerservice.models.AgentPoolGenerateUpgradeInsightsContent": "Microsoft.ContainerService.AgentPoolGenerateUpgradeInsightsContent",
@@ -87,6 +88,7 @@
         "azure.mgmt.containerservice.models.DateSpan": "Microsoft.ContainerService.DateSpan",
         "azure.mgmt.containerservice.models.DelegatedResource": "Azure.ResourceManager.CommonTypes.DelegatedResource",
         "azure.mgmt.containerservice.models.DetectedUpgradeIssue": "Microsoft.ContainerService.DetectedUpgradeIssue",
+        "azure.mgmt.containerservice.models.DisconnectToleranceProfile": "Microsoft.ContainerService.DisconnectToleranceProfile",
         "azure.mgmt.containerservice.models.DRANETProfile": "Microsoft.ContainerService.DRANETProfile",
         "azure.mgmt.containerservice.models.EndpointDependency": "Microsoft.ContainerService.EndpointDependency",
         "azure.mgmt.containerservice.models.EndpointDetail": "Microsoft.ContainerService.EndpointDetail",
@@ -133,6 +135,7 @@
         "azure.mgmt.containerservice.models.LocalDNSProfile": "Microsoft.ContainerService.LocalDNSProfile",
         "azure.mgmt.containerservice.models.Machine": "Microsoft.ContainerService.Machine",
         "azure.mgmt.containerservice.models.MachineBillingProfile": "Microsoft.ContainerService.MachineBillingProfile",
+        "azure.mgmt.containerservice.models.MachineFlexNodesProfile": "Microsoft.ContainerService.MachineFlexNodesProfile",
         "azure.mgmt.containerservice.models.MachineHardwareProfile": "Microsoft.ContainerService.MachineHardwareProfile",
         "azure.mgmt.containerservice.models.MachineIpAddress": "Microsoft.ContainerService.MachineIpAddress",
         "azure.mgmt.containerservice.models.MachineKubernetesProfile": "Microsoft.ContainerService.MachineKubernetesProfile",
@@ -672,5 +675,5 @@
         "azure.mgmt.containerservice.operations.VmSkusOperations.list": "Microsoft.ContainerService.VmSkusOperationGroup.list",
         "azure.mgmt.containerservice.aio.operations.VmSkusOperations.list": "Microsoft.ContainerService.VmSkusOperationGroup.list"
     },
-    "CrossLanguageVersion": "c64a5310a61f"
+    "CrossLanguageVersion": "e1c689ad1012"
 }

@@ -60,6 +60,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-05-01/AzureFirewallPutWithTcpIdleTimeout.json
+# x-ms-original-file: 2026-07-01/AzureFirewallPutWithTcpIdleTimeout.json
 if __name__ == "__main__":
     main()

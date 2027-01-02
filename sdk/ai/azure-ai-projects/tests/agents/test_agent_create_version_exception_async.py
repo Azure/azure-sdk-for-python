@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 from azure.core.exceptions import HttpResponseError
@@ -28,7 +28,7 @@ trigger:
 # pytest tests\agents\test_agent_create_version_exception_async.py -s
 class TestAgentCreateVersionExceptionAsync(TestBase):
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE)
     async def test_create_version_raises_exception_when_allow_preview_not_set_async(self, **kwargs):
         """

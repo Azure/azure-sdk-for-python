@@ -40,11 +40,16 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperationsAsync(AzureMgmtRecorde
                 space_name="str",
                 capability_name="str",
                 resource={
-                    "location": "str",
-                    "id": "str",
                     "kind": "str",
+                    "properties": {
+                        "message": "str",
+                        "provisioningState": "str",
+                        "settings": [{"name": "str", "value": "str"}],
+                        "state": "str",
+                        "versionPolicy": "str",
+                    },
+                    "id": "str",
                     "name": "str",
-                    "properties": {"versionPolicy": "str", "effectiveVersion": "str", "provisioningState": "str"},
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",
                         "createdBy": "str",
@@ -53,7 +58,6 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperationsAsync(AzureMgmtRecorde
                         "lastModifiedBy": "str",
                         "lastModifiedByType": "str",
                     },
-                    "tags": {"str": "str"},
                     "type": "str",
                 },
             )
@@ -70,7 +74,7 @@ class TestComputeWorkloadManagerMgmtCapabilitiesOperationsAsync(AzureMgmtRecorde
                 resource_group_name=resource_group.name,
                 space_name="str",
                 capability_name="str",
-                properties={"properties": {"versionPolicy": "str"}, "tags": {"str": "str"}},
+                properties={"properties": {"settings": [{"name": "str", "value": "str"}], "versionPolicy": "str"}},
             )
         ).result()  # call '.result()' to poll until service return final result
 

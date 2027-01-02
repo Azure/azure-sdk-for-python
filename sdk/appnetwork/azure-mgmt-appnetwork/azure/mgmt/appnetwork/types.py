@@ -232,6 +232,9 @@ class ConnectivityProfile(TypedDict, total=False):
     :vartype privateConnect: "PrivateConnectProfile"
     :ivar network: The network name for an Azure Kubernetes Application Network member.
     :vartype network: str
+    :ivar controlPlaneFqdn: Fully qualified hostname of the member's managed control plane.
+     Available after its DNS record is assigned; doesn't include a scheme, port, or path.
+    :vartype controlPlaneFqdn: str
     """
 
     eastWestGateway: "EastWestGatewayProfile"
@@ -240,6 +243,9 @@ class ConnectivityProfile(TypedDict, total=False):
     """Private connect profile."""
     network: str
     """The network name for an Azure Kubernetes Application Network member."""
+    controlPlaneFqdn: str
+    """Fully qualified hostname of the member's managed control plane. Available after its DNS record
+     is assigned; doesn't include a scheme, port, or path."""
 
 
 class ConnectivityProfileUpdate(TypedDict, total=False):

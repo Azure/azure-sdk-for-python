@@ -80,7 +80,6 @@ class TestUtils(unittest.TestCase):
         self.assertEqual(mdp.role_name, self.base_mdp.role_name)
         self.assertEqual(mdp.machine_name, self.base_mdp.machine_name)
         self.assertEqual(mdp.stream_id, self.base_mdp.stream_id)
-        print(mdp.timestamp, date_now)
         self.assertEqual(mdp.timestamp, date_now)
         self.assertEqual(mdp.metrics, [metric_point])
         self.assertEqual(mdp.documents, documents)

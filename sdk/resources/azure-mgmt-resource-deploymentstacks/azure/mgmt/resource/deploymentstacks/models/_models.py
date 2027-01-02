@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class ActionOnUnmanage(_Model):
+class ActionOnUnmanage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines the behavior of resources that are no longer managed after the stack is updated or
     deleted.
 
@@ -81,7 +81,7 @@ class ActionOnUnmanage(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DenySettings(_Model):
+class DenySettings(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines how resources deployed by the Deployment stack are locked.
 
     :ivar mode: denySettings Mode that defines denied actions. Required. Known values are:
@@ -116,7 +116,7 @@ class DenySettings(_Model):
     )
     """List of role-based management operations that are excluded from the denySettings. Up to 200
      actions are permitted. If the denySetting mode is set to 'denyWriteAndDelete', then the
-     following actions are automatically appended to 'excludedActions': '*\/read' and
+     following actions are automatically appended to 'excludedActions': '*\\/read' and
      'Microsoft.Authorization/locks/delete'. If the denySetting mode is set to 'denyDelete', then
      the following actions are automatically appended to 'excludedActions':
      'Microsoft.Authorization/locks/delete'. Duplicate actions will be removed."""
@@ -147,7 +147,7 @@ class DenySettings(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentExtension(_Model):
+class DeploymentExtension(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Details about the usage of a deployment extension.
 
     :ivar name: The extension name. Required.
@@ -203,7 +203,7 @@ class DeploymentExtensionConfig(_Model):
     """
 
 
-class DeploymentExtensionConfigItem(_Model):
+class DeploymentExtensionConfigItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The value or how to get a value for an extension config property.
 
     :ivar type: The type of the value.
@@ -244,7 +244,7 @@ class DeploymentExtensionConfigItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentExternalInput(_Model):
+class DeploymentExternalInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment external input for parameterization.
 
     :ivar value: External input value. Required.
@@ -272,7 +272,7 @@ class DeploymentExternalInput(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentExternalInputDefinition(_Model):
+class DeploymentExternalInputDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment external input definition for parameterization.
 
     :ivar kind: The kind of external input. Required.
@@ -305,7 +305,7 @@ class DeploymentExternalInputDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentParameter(_Model):
+class DeploymentParameter(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment parameter for the template.
 
     :ivar value: Input value to the parameter.
@@ -395,7 +395,7 @@ class ProxyResource(Resource):
     """
 
 
-class DeploymentStack(ProxyResource):
+class DeploymentStack(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment stack object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -496,7 +496,7 @@ class DeploymentStack(ProxyResource):
             super().__setattr__(key, value)
 
 
-class DeploymentStackProperties(_Model):
+class DeploymentStackProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment stack properties.
 
     :ivar error: The error detail.
@@ -735,7 +735,7 @@ class DeploymentStackProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksChangeBase(_Model):
+class DeploymentStacksChangeBase(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Base model for properties with the before-and-after property values.
 
     :ivar before: The predicted value before the deployment is executed.
@@ -768,7 +768,7 @@ class DeploymentStacksChangeBase(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksChangeBaseDenyStatusMode(_Model):
+class DeploymentStacksChangeBaseDenyStatusMode(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Base model for properties with the before-and-after property values.
 
     :ivar before: The predicted value before the deployment is executed. Known values are:
@@ -813,7 +813,9 @@ class DeploymentStacksChangeBaseDenyStatusMode(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksChangeBaseDeploymentStacksManagementStatus(_Model):  # pylint: disable=name-too-long
+class DeploymentStacksChangeBaseDeploymentStacksManagementStatus(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """Base model for properties with the before-and-after property values.
 
     :ivar before: The predicted value before the deployment is executed. Known values are:
@@ -856,7 +858,7 @@ class DeploymentStacksChangeBaseDeploymentStacksManagementStatus(_Model):  # pyl
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksChangeDeltaDenySettings(_Model):
+class DeploymentStacksChangeDeltaDenySettings(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Model to show the before-and-after property values, along with the delta between them.
 
     :ivar before: The predicted value before the deployment is executed.
@@ -897,7 +899,7 @@ class DeploymentStacksChangeDeltaDenySettings(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksChangeDeltaRecord(_Model):
+class DeploymentStacksChangeDeltaRecord(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Model to show the before-and-after property values, along with the delta between them.
 
     :ivar before: The predicted value before the deployment is executed.
@@ -938,7 +940,7 @@ class DeploymentStacksChangeDeltaRecord(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksDebugSetting(_Model):
+class DeploymentStacksDebugSetting(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The debug setting.
 
     :ivar detail_level: Specifies the type of information to log for debugging. The permitted
@@ -978,7 +980,7 @@ class DeploymentStacksDebugSetting(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksDiagnostic(_Model):
+class DeploymentStacksDiagnostic(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The error additional info.
 
     :ivar level: Denotes the additional response level. Required. Known values are: "info",
@@ -1034,7 +1036,7 @@ class DeploymentStacksDiagnostic(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksParametersLink(_Model):
+class DeploymentStacksParametersLink(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Entity representing the reference to the deployment parameters.
 
     :ivar uri: The URI of the parameters file. Required.
@@ -1069,7 +1071,7 @@ class DeploymentStacksParametersLink(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksTemplateLink(_Model):
+class DeploymentStacksTemplateLink(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Entity representing the reference to the template.
 
     :ivar uri: The URI of the template to deploy. Use either the uri or id property, but not both.
@@ -1130,7 +1132,7 @@ class DeploymentStacksTemplateLink(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksWhatIfChange(_Model):
+class DeploymentStacksWhatIfChange(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Changes predicted to the deployment stack as a result of the what-if operation.
 
     :ivar resource_changes: List of resource changes predicted by What-If operation. Required.
@@ -1178,7 +1180,7 @@ class DeploymentStacksWhatIfChange(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksWhatIfPropertyChange(_Model):
+class DeploymentStacksWhatIfPropertyChange(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The predicted change to the resource property.
 
     :ivar before: The predicted value before the deployment is executed.
@@ -1235,7 +1237,7 @@ class DeploymentStacksWhatIfPropertyChange(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksWhatIfResourceChange(_Model):
+class DeploymentStacksWhatIfResourceChange(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Information about a single resource change predicted by What-If operation.
 
     :ivar id: The ARM Resource ID of a resource managed by the deployment stack.
@@ -1347,7 +1349,7 @@ class DeploymentStacksWhatIfResourceChange(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksWhatIfResult(ProxyResource):
+class DeploymentStacksWhatIfResult(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Deployment stack object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1403,7 +1405,7 @@ class DeploymentStacksWhatIfResult(ProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStacksWhatIfResultProperties(_Model):
+class DeploymentStacksWhatIfResultProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """DeploymentStack WhatIfResult Properties.
 
     :ivar error: The error detail.
@@ -1608,7 +1610,7 @@ class DeploymentStacksWhatIfResultProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStackTemplateDefinition(_Model):
+class DeploymentStackTemplateDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Export Template specific properties of the Deployment stack.
 
     :ivar template: The template content. Use this element to pass the template syntax directly in
@@ -1650,7 +1652,7 @@ class DeploymentStackTemplateDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStackValidateProperties(_Model):
+class DeploymentStackValidateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Deployment stack validation result details.
 
     :ivar action_on_unmanage: Defines the behavior of resources that are no longer managed after
@@ -1751,7 +1753,7 @@ class DeploymentStackValidateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeploymentStackValidateResult(_Model):
+class DeploymentStackValidateResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Deployment stack validation result.
 
     :ivar id: String Id used to locate any resource on Azure.
@@ -1848,7 +1850,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -1876,7 +1878,7 @@ class ErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyVaultParameterReference(_Model):
+class KeyVaultParameterReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Azure Key Vault parameter reference.
 
     :ivar key_vault: Azure Key Vault reference. Required.
@@ -1918,7 +1920,7 @@ class KeyVaultParameterReference(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyVaultReference(_Model):
+class KeyVaultReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Azure Key Vault reference.
 
     :ivar id: Azure Key Vault resourceId. Required.
@@ -1973,7 +1975,7 @@ class ResourceReference(_Model):
     """The API version the resource was deployed with."""
 
 
-class ManagedResourceReference(ResourceReference):
+class ManagedResourceReference(ResourceReference):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The managed resource model.
 
     :ivar id: The ARM Resource ID of a resource managed by the deployment stack.
@@ -2058,7 +2060,7 @@ class ResourceReferenceExtended(_Model):
     """The error detail."""
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.

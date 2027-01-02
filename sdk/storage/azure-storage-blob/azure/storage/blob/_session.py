@@ -47,19 +47,9 @@ _LOGGER = logging.getLogger(__name__)
 UTC = timezone.utc
 
 
-def _extract_container(request: "PipelineRequest") -> Optional[str]:
-    http_request = request.http_request
-    if http_request.method != "GET":
-        return None
-    parsed = urlparse(http_request.url)
-    segments = [seg for seg in parsed.path.split("/") if seg]
-    if len(segments) < 2:
-        return None
-    query = http_request.query
-    if "comp" in query or query.get("restype") == "container":
-        return None
-    container_name = segments[0]
-    return container_name
+def _container_from_url(url: str) -> Optional[str]:
+    segments = [seg for seg in urlparse(url).path.split("/") if seg]
+    return segments[0] if segments else None
 
 
 def _extract_session(response: "CreateSessionResponse") -> Tuple[str, str, datetime]:
@@ -137,7 +127,7 @@ def _configure_session(kwargs: Dict[str, Any]) -> None:
     :param Dict[str, Any] kwargs: The client constructor keyword arguments. Modified in place.
     """
     use_session = bool(kwargs.pop("use_session", False))
-    session_provider: Optional[SessionProvider] = kwargs.pop("session_provider", None)
+    session_cache: Optional[SessionCache] = kwargs.pop("session_cache", None)
     session_account_name: Optional[str] = kwargs.pop("session_account_name", None)
     if not use_session:
         return
@@ -149,8 +139,8 @@ def _configure_session(kwargs: Dict[str, Any]) -> None:
         audience: Optional[str],
         pipeline_kwargs: Dict[str, Any],
     ) -> StorageSessionPolicy:
-        provider = session_provider
-        if provider is None:
+        cache = session_cache
+        if cache is None:
             sub_kwargs = dict(pipeline_kwargs)
             sub_kwargs.pop("_configuration", None)
             sub_kwargs.pop("pipeline", None)
@@ -159,7 +149,7 @@ def _configure_session(kwargs: Dict[str, Any]) -> None:
             if sub_kwargs.get("retry_policy") is not None:
                 sub_kwargs["retry_policy"] = copy.copy(sub_kwargs["retry_policy"])
             sub_kwargs.pop("_additional_pipeline_policies", None)
-            provider = ContainerSessionProvider(
+            cache = TokenCredentialSessionCache(
                 f"{client.scheme}://{client.primary_hostname}",
                 cast("TokenCredential", credential),
                 audience=audience,
@@ -167,7 +157,7 @@ def _configure_session(kwargs: Dict[str, Any]) -> None:
             )
         return StorageSessionPolicy(
             account_name=session_account_name or client.account_name,
-            session_provider=provider,
+            session_cache=cache,
         )
 
     kwargs["_session_policy_factory"] = _factory
@@ -198,106 +188,37 @@ class Session:
         return datetime.now(UTC) >= self.expires_at - diff
 
 
-class SessionProvider(Protocol):
-    """Creates, caches, and invalidates per-container sessions."""
+class SessionContext:
+    """Information about the outgoing request a session is requested for.
 
-    def is_request_eligible(self, request: "PipelineRequest") -> bool: ...
-
-    def get_session(self, request: "PipelineRequest") -> Optional[Session]: ...
-
-    def invalidate_session(self, request: "PipelineRequest", current: Session) -> None: ...
-
-
-class SessionCache:
-    """Thread-safe, container-level storage for sessions on the sync stack.
-
-    Concurrency model
-    -----------------
-    * Reads (`get`) are lock-free. They perform a single dict.get and never
-      mutate the cache, so concurrent readers never need to coordinate.
-    * Writes (`put` / `put_fallback`) must be made under the lock returned by
-      :meth:`lock_container`, which callers also use to single-flight CreateSession.
-    * A single _locks_guard serializes only the *creation* of per-container
-      locks, so two threads racing on a brand-new container can't build two
-      different lock objects.
+    :keyword str url: The URL of the outgoing request.
     """
 
-    FALLBACK_COOLDOWN: timedelta = timedelta(minutes=5)
-    """Cooldown applied to the fallback-to-bearer sentinel after an eligible create session failure."""
-
-    def __init__(self) -> None:
-        self._locks: Dict[str, Lock] = {}
-        self._locks_guard: Lock = Lock()
-        self._entry: Dict[str, Session] = {}
-
-    def lock_container(self, container_name: str) -> Lock:
-        """Return the per-container lock, creating it exactly once.
-
-        :param str container_name: The container name to get the lock for.
-        :return: The single lock instance associated with the container.
-        :rtype: ~threading.Lock
-        """
-        # Easy path: lock already exists, and on free threads it falls to slow path
-        existing_lock = self._locks.get(container_name)
-        if existing_lock is not None:
-            return existing_lock
-        # Slow path: create exactly one lock per container
-        with self._locks_guard:
-            return self._locks.setdefault(container_name, Lock())
-
-    def get(self, container_name: str) -> Optional[Session]:
-        """Return a live session for the container, or None.
-
-        Lock-free and non-mutating. Expired entries are NOT deleted.
-        Instead, they are simply treated as a cache miss and overwritten on the next refresh.
-
-        :param str container_name: The container name to look up.
-        :return: A live (non-expired) session, or None on miss/expiry.
-        :rtype: Session or None
-        """
-        cached = self._entry.get(container_name, None)
-        if cached is None or cached.expired():
-            return None
-        return cached
-
-    def put(self, container_name: str, session: Session) -> None:
-        """Install a real session entry.
-
-        Caller must hold the lock at the container-level.
-
-        :param str container_name: The container name the session belongs to.
-        :param session: The session to cache.
-        :type session: Session
-        """
-        self._entry[container_name] = session
-
-    def put_fallback(self, container_name: str) -> None:
-        """Install a fallback-to-bearer sentinel for the cooldown window.
-
-        Caller must hold the lock at the container-level.
-
-        :param str container_name: The container name to mark for bearer fallback.
-        """
-        self._entry[container_name] = Session(None, None, datetime.now(UTC) + self.FALLBACK_COOLDOWN, is_fallback=True)
-
-    def invalidate(self, container_name: str, session_token: Optional[str] = None) -> None:
-        """Drop the cached session if it still matches the rejected token.
-
-        :param str container_name: The container name.
-        :param str session_token: The rejected token, or None if unknown.
-        """
-        with self.lock_container(container_name):
-            cached = self._entry.get(container_name, None)
-            if cached is not None and cached.session_token == session_token:
-                self._entry.pop(container_name, None)
+    def __init__(self, *, url: str) -> None:
+        self.url = url
 
 
-class ContainerSessionProvider:
+class SessionCache(Protocol):
+    """Supplies sessions for session-authenticated requests.
+
+    ``get_session`` returns a Session to sign with session auth, or None to use bearer auth.
+    Exceptions propagate and fail the request.
+    """
+
+    def get_session(self, context: SessionContext) -> Optional[Session]: ...
+
+    def invalidate_session(self, context: SessionContext, current: Session) -> None: ...
+
+
+class TokenCredentialSessionCache:
     """Creates, caches, and invalidates per-container sessions backed by a TokenCredential.
 
-    A single provider may be shared across multiple clients to persist the session
-    cache beyond the lifetime of any one of them. When no provider is supplied, each
-    client creates one scoped to itself.
+    A single instance may be shared across multiple clients to keep its sessions
+    beyond the lifetime of any one of them. When none is supplied, each client
+    creates one scoped to itself.
+
+    Thread-safety: reads are lock-free and non-mutating; writes and CreateSession calls
+    are serialized per container. ``_locks_guard`` only serializes creating those locks.
 
     :param str service_url: The blob service endpoint. Container and blob path segments
         and all query parameters are stripped.
@@ -306,58 +227,82 @@ class ContainerSessionProvider:
     :keyword str api_version: The Storage API version to use for CreateSession.
     """
 
+    FALLBACK_COOLDOWN: timedelta = timedelta(minutes=5)
+    """Cooldown applied to the fallback-to-bearer sentinel after an eligible create session failure."""
+
     def __init__(self, service_url: str, credential: "TokenCredential", **kwargs: Any) -> None:
         from ._blob_service_client import BlobServiceClient  # module-level import would cycle
 
         if not hasattr(credential, "get_token"):
             raise TypeError(
-                f"ContainerSessionProvider requires a TokenCredential; received {type(credential).__name__}."
+                f"TokenCredentialSessionCache requires a TokenCredential; received {type(credential).__name__}."
             )
         kwargs["logging_body"] = False
         self._client = BlobServiceClient(_to_service_url(service_url), credential=credential, **kwargs)
-        self._cache = SessionCache()
+        self._locks: Dict[str, Lock] = {}
+        self._locks_guard: Lock = Lock()
+        self._entries: Dict[str, Session] = {}
 
-    def is_request_eligible(self, request: "PipelineRequest") -> bool:
-        """Checks whether the request can be signed with a session token.
-
-        :param ~azure.core.pipeline.PipelineRequest request: The outgoing request.
-        :return: True if the request is valid.
-        :rtype: bool
-        """
-        return _extract_container(request) is not None
-
-    def get_session(self, request: "PipelineRequest") -> Optional[Session]:
+    def get_session(self, context: SessionContext) -> Optional[Session]:
         """Return a session, creating one on a miss.
 
-        :param ~azure.core.pipeline.PipelineRequest request: The outgoing request.
+        :param context: The outgoing request context.
+        :type context: SessionContext
         :return: A session, or None if the caller should use bearer auth.
         :rtype: Session or None
         """
-        container_name = _extract_container(request)
+        container_name = _container_from_url(context.url)
         if container_name is None:
             return None
 
-        session = self._cache.get(container_name)
+        session = self._get_cached(container_name)
         if session is None:
             session = self._acquire(container_name)
         if session is None or session.is_fallback:
             return None
         return session
 
-    def invalidate_session(self, request: "PipelineRequest", current: Session) -> None:
+    def invalidate_session(self, context: SessionContext, current: Session) -> None:
         """Drop the cached session if it still matches the rejected one.
 
-        :param ~azure.core.pipeline.PipelineRequest request: The rejected request.
+        :param context: The rejected request context.
+        :type context: SessionContext
         :param current: The session that was rejected.
         :type current: Session
         """
-        container_name = _extract_container(request)
+        container_name = _container_from_url(context.url)
         if container_name is not None:
-            self._cache.invalidate(container_name, current.session_token)
+            with self._lock_container(container_name):
+                cached = self._entries.get(container_name)
+                if cached is not None and cached.session_token == current.session_token:
+                    self._entries.pop(container_name, None)
+
+    def _lock_container(self, container_name: str) -> Lock:
+        # Easy path: lock already exists, and on free threads it falls to slow path
+        existing_lock = self._locks.get(container_name)
+        if existing_lock is not None:
+            return existing_lock
+        # Slow path: create exactly one lock per container
+        with self._locks_guard:
+            return self._locks.setdefault(container_name, Lock())
+
+    def _get_cached(self, container_name: str) -> Optional[Session]:
+        cached = self._entries.get(container_name, None)
+        if cached is None or cached.expired():
+            return None
+        return cached
+
+    def _put(self, container_name: str, session: Session) -> None:
+        self._entries[container_name] = session
+
+    def _put_fallback(self, container_name: str) -> None:
+        self._entries[container_name] = Session(
+            None, None, datetime.now(UTC) + self.FALLBACK_COOLDOWN, is_fallback=True
+        )
 
     def _acquire(self, container_name: str) -> Optional[Session]:
-        with self._cache.lock_container(container_name):
-            existing = self._cache.get(container_name)
+        with self._lock_container(container_name):
+            existing = self._get_cached(container_name)
             if existing is not None:
                 return existing
             try:
@@ -372,9 +317,9 @@ class ContainerSessionProvider:
                         container_name,
                         error.status_code,
                         error_code,
-                        int(self._cache.FALLBACK_COOLDOWN.total_seconds()),
+                        int(self.FALLBACK_COOLDOWN.total_seconds()),
                     )
-                    self._cache.put_fallback(container_name)
+                    self._put_fallback(container_name)
                 else:
                     _LOGGER.warning(
                         "CreateSession failed for container '%s'; using bearer for this request.",
@@ -390,7 +335,7 @@ class ContainerSessionProvider:
                 )
                 return None
             session = Session(token, key, expires_at)
-            self._cache.put(container_name, session)
+            self._put(container_name, session)
             return session
 
     def _create_session(self, container_name: str) -> Tuple[str, str, datetime]:
@@ -406,7 +351,7 @@ class StorageSessionPolicy(HTTPPolicy):
     A pipeline policy that selects between session token and bearer token authentication.
 
     Eligible requests are authenticated with a session token obtained from the
-    session provider. Everything else is left to the bearer token policy that
+    session cache. Everything else is left to the bearer token policy that
     sits earlier in the pipeline.
     """
 
@@ -414,14 +359,14 @@ class StorageSessionPolicy(HTTPPolicy):
         self,
         *,
         account_name: Optional[str],
-        session_provider: SessionProvider,
+        session_cache: SessionCache,
     ) -> None:
         """Constructs a StorageSessionPolicy.
 
         :keyword str account_name: Storage account name; used as the signer
             identity when signing session-authenticated requests.
-        :keyword session_provider: Creates, caches, and invalidates per-container sessions.
-        :paramtype session_provider: SessionProvider
+        :keyword session_cache: Creates, caches, and invalidates per-container sessions.
+        :paramtype session_cache: SessionCache
         :raises ValueError: if `account_name` is `None`.
         """
         if account_name is None:
@@ -431,7 +376,26 @@ class StorageSessionPolicy(HTTPPolicy):
             )
         super().__init__()
         self._account_name = account_name
-        self._session_provider = session_provider
+        self._session_cache = session_cache
+
+    def is_request_eligible(self, request: "PipelineRequest") -> bool:
+        """Checks whether the request can be signed with a session token.
+
+        :param ~azure.core.pipeline.PipelineRequest request: The outgoing request.
+        :return: True if the request can be signed with a session token.
+        :rtype: bool
+        """
+        http_request = request.http_request
+        if http_request.method != "GET":
+            return False
+        parsed = urlparse(http_request.url)
+        segments = [seg for seg in parsed.path.split("/") if seg]
+        if len(segments) < 2:
+            return False
+        query = http_request.query
+        if "comp" in query or query.get("restype") == "container":
+            return False
+        return True
 
     def send(self, request: "PipelineRequest") -> "PipelineResponse":
         """Orchestrate session auth.
@@ -440,18 +404,23 @@ class StorageSessionPolicy(HTTPPolicy):
         :return: The pipeline response.
         :rtype: ~azure.core.pipeline.PipelineResponse
         """
-        session = self.on_request(request)
+        if not self.is_request_eligible(request):
+            return self.next.send(request)
+        context = SessionContext(url=request.http_request.url)
+        session = self.on_request(request, context)
         response = self.next.send(request)
-        return self.on_response(request, response, session)
+        return self.on_response(request, response, session, context)
 
-    def on_request(self, request: "PipelineRequest") -> Optional[Session]:
-        """Stamp session auth if eligible, otherwise leave the bearer header intact.
+    def on_request(self, request: "PipelineRequest", context: SessionContext) -> Optional[Session]:
+        """Sign with session auth if the cache returns a session; otherwise leave the bearer header intact.
 
         :param ~azure.core.pipeline.PipelineRequest request: The request to (maybe) sign.
+        :param context: The session context for this request.
+        :type context: SessionContext
         :return: The session that was applied, else None.
         :rtype: Session or None
         """
-        session = self._session_provider.get_session(request)
+        session = self._session_cache.get_session(context)
         if session is None or not session.session_token or not session.session_key:
             return None
 
@@ -465,6 +434,7 @@ class StorageSessionPolicy(HTTPPolicy):
         request: "PipelineRequest",
         response: "PipelineResponse",
         session: Optional[Session],
+        context: SessionContext,
     ) -> "PipelineResponse":
         """On 401, invalidate the cached session and serve the request with bearer.
 
@@ -472,6 +442,8 @@ class StorageSessionPolicy(HTTPPolicy):
         :param ~azure.core.pipeline.PipelineResponse response: The response to inspect.
         :param session: The session that signed the request, or `None` if bearer was used.
         :type session: Session or None
+        :param context: The session context for this request.
+        :type context: SessionContext
         :return: The final response.
         :rtype: ~azure.core.pipeline.PipelineResponse
         """
@@ -483,7 +455,7 @@ class StorageSessionPolicy(HTTPPolicy):
         # 401 → drop the cached session and serve this request with bearer.
         if status == 401:
             _LOGGER.info("Session authentication: HTTP 401; invalidating session and retrying with bearer.")
-            self._session_provider.invalidate_session(request, session)
+            self._session_cache.invalidate_session(context, session)
             bearer = request.context.get(SESSION_BEARER_AUTH_KEY)
             if bearer:
                 request.http_request.headers["Authorization"] = bearer

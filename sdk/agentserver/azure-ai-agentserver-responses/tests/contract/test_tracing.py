@@ -385,3 +385,265 @@ def test_tracing__sdk_set_baggage_available_in_handler() -> None:
     assert "azure.ai.agentserver.streaming" in captured_baggage
     # Incoming caller baggage is also preserved
     assert captured_baggage.get("caller.key") == "caller-value"
+
+
+# ---------------------------------------------------------------------------
+# Public session name telemetry tests (R1-R6)
+# ---------------------------------------------------------------------------
+
+
+def test_r1_r2_r6_pooled_and_body_override_telemetry_keeps_handler_session_unchanged(monkeypatch) -> None:
+    """R1, R2, R6: header drives baggage and span microsoft.session.id while
+    request context, x-agent-session-id response header, and snapshot stay unchanged."""
+    from opentelemetry import baggage as _otel_baggage
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from azure.ai.agentserver.core import get_request_context
+    from azure.ai.agentserver.core._tracing import _FoundryEnrichmentSpanProcessor
+    from azure.ai.agentserver.responses.streaming._event_stream import ResponseEventStream
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(_FoundryEnrichmentSpanProcessor())
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = provider.get_tracer("test.responses.public_session")
+
+    observed: list[dict[str, Any]] = []
+
+    async def _handler(request: Any, context: Any, cancellation_signal: Any):
+        observed.append(
+            {
+                "baggage": _otel_baggage.get_baggage("azure.ai.agentserver.session_id"),
+                "ctx_session": get_request_context().session_id,
+            }
+        )
+        with tracer.start_as_current_span("responses-handler-work"):
+            pass
+
+        async def _events():
+            stream = ResponseEventStream(response_id=context.response_id, model=getattr(request, "model", None))
+            yield stream.emit_created()
+            yield stream.emit_completed()
+
+        return _events()
+
+    app = ResponsesAgentServerHost(options=ResponsesServerOptions(), configure_observability=None)
+    app.response_handler(_handler)
+    client = TestClient(app)
+
+    # R1: pooled non-stream create (header + env, no body agent_session_id)
+    r1 = client.post(
+        "/responses",
+        json={"model": "gpt-4o-mini", "input": "hi", "stream": False},
+        headers={"x-agent-session-id": "cust-public-01"},
+    )
+    assert r1.status_code == 200
+    assert r1.headers.get("x-agent-session-id") == "wp-native-01"
+    assert r1.json().get("agent_session_id") == "wp-native-01"
+    assert observed[0] == {"baggage": "cust-public-01", "ctx_session": "wp-native-01"}
+
+    # R2: explicit body agent_session_id=X + header
+    r2 = client.post(
+        "/responses",
+        json={"model": "gpt-4o-mini", "input": "hi", "stream": False, "agent_session_id": "body-session-x"},
+        headers={"x-agent-session-id": "cust-public-01"},
+    )
+    assert r2.status_code == 200
+    assert r2.headers.get("x-agent-session-id") == "body-session-x"
+    assert r2.json().get("agent_session_id") == "body-session-x"
+    assert observed[1] == {"baggage": "cust-public-01", "ctx_session": "body-session-x"}
+
+    # R6: handler-created spans carry microsoft.session.id == cust-public-01
+    handler_spans = [s for s in exporter.get_finished_spans() if s.name == "responses-handler-work"]
+    assert len(handler_spans) == 2
+    for sp in handler_spans:
+        assert dict(sp.attributes or {})["microsoft.session.id"] == "cust-public-01"
+
+
+@pytest.mark.parametrize("background", [False, True])
+def test_r3_streaming_direct_background_shape_propagates_public_session(monkeypatch, caplog, background: bool) -> None:
+    """R3: header with no incoming baggage propagates into streaming handler spans and logs."""
+    import logging
+    from opentelemetry import baggage as _otel_baggage
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from azure.ai.agentserver.core._tracing import _BaggageLogRecordProcessor, _FoundryEnrichmentSpanProcessor
+    from azure.ai.agentserver.responses.streaming._event_stream import ResponseEventStream
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(_FoundryEnrichmentSpanProcessor())
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = provider.get_tracer("test.responses.stream")
+
+    log_proc = _BaggageLogRecordProcessor(session_id="wp-native-01")
+    observed_log_sessions: list[str] = []
+
+    class _FakeRec:
+        def __init__(self) -> None:
+            self.attributes: dict[str, Any] = {}
+
+    class _FakeData:
+        def __init__(self) -> None:
+            self.log_record = _FakeRec()
+
+    async def _stream_handler(request: Any, context: Any, cancellation_signal: Any):
+        async def _events():
+            with tracer.start_as_current_span("stream-chunk-span"):
+                data = _FakeData()
+                log_proc.on_emit(data)
+                observed_log_sessions.append(data.log_record.attributes.get("microsoft.session.id", ""))
+            stream = ResponseEventStream(response_id=context.response_id, model=getattr(request, "model", None))
+            yield stream.emit_created()
+            yield stream.emit_completed()
+
+        return _events()
+
+    app = ResponsesAgentServerHost(options=ResponsesServerOptions(), configure_observability=None)
+    app.response_handler(_stream_handler)
+    with caplog.at_level(logging.ERROR):
+        with TestClient(app) as client:
+            resp = client.post(
+                "/responses",
+                json={"model": "gpt-4o-mini", "input": "hi", "stream": True, "background": background, "store": True},
+                headers={"x-agent-session-id": "cust-public-01"},
+            )
+            assert resp.status_code == 200
+            _ = resp.text
+
+    chunk_spans = [s for s in exporter.get_finished_spans() if s.name == "stream-chunk-span"]
+    assert chunk_spans
+    assert dict(chunk_spans[0].attributes or {})["microsoft.session.id"] == "cust-public-01"
+    assert observed_log_sessions == ["cust-public-01"]
+    assert "Failed to detach context" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_r4_r5_resilient_background_persists_slot_and_recovers_public_session(tmp_path, monkeypatch) -> None:
+    """R4 & R5: background store=true uses resilient TaskManager, persists slot,
+    and recovers public session baggage in a bare context."""
+    import asyncio
+    import contextvars
+    import datetime as dt
+    import httpx
+    from opentelemetry import baggage as _otel_baggage
+    import azure.ai.agentserver.core.tasks._manager as mgr_mod
+    from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
+    from azure.ai.agentserver.core.tasks._manager import TaskManager, _TELEMETRY_SESSION_KEY
+    from azure.ai.agentserver.responses.store._file import FileResponseStore
+    from azure.ai.agentserver.responses.streaming._event_stream import ResponseEventStream
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "resp-agent")
+
+    task_provider = LocalFileTaskProvider(base_dir=tmp_path / "tasks")
+    resp_provider = FileResponseStore(tmp_path / "responses")
+
+    fresh_entered = asyncio.Event()
+    observed_baggage: list[tuple[bool, str | None]] = []
+
+    async def _resilient_handler(request: Any, context: Any, cancellation_signal: Any):
+        is_recovery = bool(getattr(context, "is_recovery", False))
+        observed_baggage.append((is_recovery, _otel_baggage.get_baggage("azure.ai.agentserver.session_id")))
+
+        async def _events():
+            stream = ResponseEventStream(response_id=context.response_id, model=getattr(request, "model", None))
+            yield stream.emit_created()
+            if not is_recovery:
+                fresh_entered.set()
+                await context.shutdown.wait()
+                await context.exit_for_recovery()
+            yield stream.emit_completed()
+
+        return _events()
+
+    options = ResponsesServerOptions(resilient_background=True)
+    app = ResponsesAgentServerHost(
+        store=resp_provider,
+        options=options,
+        configure_observability=None,
+    )
+    app.response_handler(_resilient_handler)
+
+    # Boot TaskManager 1 explicitly backed by LocalFileTaskProvider (proving resilient path, not fallback)
+    mgr1 = TaskManager(config=app.config, provider=task_provider)
+    mgr_mod._manager = mgr1
+    app._task_manager = mgr1  # pylint: disable=protected-access
+    app._register_task_callbacks(mgr1)  # pylint: disable=protected-access
+    await mgr1.startup()
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/responses",
+                json={
+                    "model": "gpt-4o-mini",
+                    "input": "hello",
+                    "stream": False,
+                    "background": True,
+                    "store": True,
+                },
+                headers={"x-agent-session-id": "cust-public-01"},
+            )
+            assert resp.status_code == 200
+            response_id = resp.json()["id"]
+            assert resp.headers.get("x-agent-session-id") == "wp-native-01"
+
+        await asyncio.wait_for(fresh_entered.wait(), timeout=5.0)
+        # Verify TaskManager persisted the task with telemetry_session_id slot (R4)
+        stored_tasks = await task_provider.list(agent_name="resp-agent", session_id="wp-native-01", limit=None)
+        assert stored_tasks, "Expected resilient TaskManager task to be persisted"
+        task_rec = next(
+            t
+            for t in stored_tasks
+            if t.id == response_id or (t.payload or {}).get("input", {}).get("response_id") == response_id
+        )
+        assert (task_rec.payload or {}).get(_TELEMETRY_SESSION_KEY) == "cust-public-01"
+        assert observed_baggage[0] == (False, "cust-public-01")
+    finally:
+        # Shut down mgr1 cleanly -> handler calls exit_for_recovery(), leaving task & response in_progress
+        await mgr1.shutdown()
+
+    # Expire the persisted task's lease and recover in a fresh process/bare context (R5)
+    stale_info = await task_provider.get(task_rec.id)
+    assert stale_info is not None and stale_info.status == "in_progress" and stale_info.lease is not None
+    stale_info.lease.expires_at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=300)).isoformat()
+    task_provider._write_task(stale_info)  # pylint: disable=protected-access
+
+    recovered_done = asyncio.Event()
+
+    async def _recovered_handler(request: Any, context: Any, cancellation_signal: Any):
+        observed_baggage.append((True, _otel_baggage.get_baggage("azure.ai.agentserver.session_id")))
+        recovered_done.set()
+
+        async def _events():
+            stream = ResponseEventStream(response_id=context.response_id, model=getattr(request, "model", None))
+            yield stream.emit_created()
+            yield stream.emit_completed()
+
+        return _events()
+
+    app2 = ResponsesAgentServerHost(
+        store=resp_provider,
+        options=options,
+        configure_observability=None,
+    )
+    app2.response_handler(_recovered_handler)
+
+    mgr2 = TaskManager(config=app2.config, provider=task_provider)
+    mgr_mod._manager = mgr2
+    app2._task_manager = mgr2  # pylint: disable=protected-access
+    app2._register_task_callbacks(mgr2)  # pylint: disable=protected-access
+    try:
+        await contextvars.Context().run(asyncio.create_task, mgr2.startup())
+        await asyncio.wait_for(recovered_done.wait(), timeout=5.0)
+    finally:
+        await mgr2.shutdown()
+        mgr_mod._manager = None
+
+    assert observed_baggage[-1] == (True, "cust-public-01")

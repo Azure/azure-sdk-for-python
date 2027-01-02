@@ -369,7 +369,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -395,7 +395,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class ActiveDirectoryConfig(TrackedResource):
+class ActiveDirectoryConfig(TrackedResource, total=False):
     """Active Directory Configuration resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -756,7 +756,7 @@ class AzureKeyVaultDetails(TypedDict, total=False):
     """Specifies the Azure Key Vault settings for storing the bucket credentials."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -773,7 +773,7 @@ class ProxyResource(Resource):
     """
 
 
-class Backup(ProxyResource):
+class Backup(ProxyResource, total=False):
     """Backup under a Backup Vault.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -817,7 +817,7 @@ class BackupPatchProperties(TypedDict, total=False):
     """Label for backup."""
 
 
-class BackupPolicy(TrackedResource):
+class BackupPolicy(TrackedResource, total=False):
     """Backup policy information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1024,7 +1024,7 @@ class BackupsMigrationRequest(TypedDict, total=False):
     """The ResourceId of the Backup Vault. Required."""
 
 
-class BackupVault(TrackedResource):
+class BackupVault(TrackedResource, total=False):
     """Backup Vault information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1147,7 +1147,7 @@ class BreakReplicationRequest(TypedDict, total=False):
      true."""
 
 
-class Bucket(ProxyResource):
+class Bucket(ProxyResource, total=False):
     """Bucket resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1181,7 +1181,7 @@ class BucketCredentialsExpiry(TypedDict, total=False):
     """The number of days from now until the newly generated Access and Secret key pair will expire."""
 
 
-class BucketPatch(ProxyResource):
+class BucketPatch(ProxyResource, total=False):
     """Bucket resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1415,7 +1415,7 @@ class BucketServerProperties(TypedDict, total=False):
      Known values are: \"Update\" and \"Fail\"."""
 
 
-class Cache(TrackedResource):
+class Cache(TrackedResource, total=False):
     """Cache resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1713,7 +1713,7 @@ class CacheUpdateProperties(TypedDict, total=False):
      \"Enabled\"."""
 
 
-class CapacityPool(TrackedResource):
+class CapacityPool(TrackedResource, total=False):
     """Capacity pool resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1956,7 +1956,7 @@ class DestinationReplication(TypedDict, total=False):
     """The remote zone for the destination volume."""
 
 
-class ElasticAccount(TrackedResource):
+class ElasticAccount(TrackedResource, total=False):
     """NetApp elastic account resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2043,7 +2043,7 @@ class ElasticAccountUpdateProperties(TypedDict, total=False):
     """Encryption settings."""
 
 
-class ElasticBackup(ProxyResource):
+class ElasticBackup(ProxyResource, total=False):
     """NetApp Elastic Backup under an elastic Backup Vault.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2065,7 +2065,7 @@ class ElasticBackup(ProxyResource):
     """The resource-specific properties for this resource."""
 
 
-class ElasticBackupPolicy(TrackedResource):
+class ElasticBackupPolicy(TrackedResource, total=False):
     """NetApp Elastic Backup Policy resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2245,7 +2245,7 @@ class ElasticBackupProperties(TypedDict, total=False):
     """Specifies if the backup is for a large volume. Known values are: \"Large\" and \"Regular\"."""
 
 
-class ElasticBackupVault(TrackedResource):
+class ElasticBackupVault(TrackedResource, total=False):
     """NetApp elastic backup vault resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2305,7 +2305,7 @@ class ElasticBackupVaultUpdate(TypedDict, total=False):
     """Resource tags."""
 
 
-class ElasticCapacityPool(TrackedResource):
+class ElasticCapacityPool(TrackedResource, total=False):
     """NetApp Elastic Capacity Pool resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2639,7 +2639,7 @@ class ElasticSmbProperties(TypedDict, total=False):
      volumes. Known values are: \"Enabled\" and \"Disabled\"."""
 
 
-class ElasticSnapshot(ProxyResource):
+class ElasticSnapshot(ProxyResource, total=False):
     """NetApp Elastic Snapshot under an Elastic Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2661,7 +2661,7 @@ class ElasticSnapshot(ProxyResource):
     """The resource-specific properties for this resource."""
 
 
-class ElasticSnapshotPolicy(TrackedResource):
+class ElasticSnapshotPolicy(TrackedResource, total=False):
     """NetApp Elastic Snapshot Policy under an Elastic Account.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2872,7 +2872,7 @@ class ElasticSnapshotProperties(TypedDict, total=False):
      \"Accepted\", \"Creating\", \"Patching\", \"Updating\", \"Deleting\", and \"Moving\"."""
 
 
-class ElasticVolume(TrackedResource):
+class ElasticVolume(TrackedResource, total=False):
     """NetApp Elastic Volume resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3353,7 +3353,7 @@ class ExportPolicyRule(TypedDict, total=False):
      ownership of files that they own. Known values are: \"Restricted\" and \"Unrestricted\"."""
 
 
-class ExternalCacheConnection(TrackedResource):
+class ExternalCacheConnection(TrackedResource, total=False):
     """External Cache Connection resource, representing a cache connection relationship between
     External and Azure NetApp Files volumes.
 
@@ -3437,7 +3437,7 @@ class ExternalCacheConnectionTagsUpdate(TypedDict, total=False):
     """Resource tags."""
 
 
-class ExternalCluster(TrackedResource):
+class ExternalCluster(TrackedResource, total=False):
     """External Cluster resource, representing a cluster on an external NetApp ONTAP system.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3526,7 +3526,7 @@ class ExternalClusterUpdateProperties(TypedDict, total=False):
     """Key Vault authentication configuration for cluster peering passphrase."""
 
 
-class ExternalSvm(TrackedResource):
+class ExternalSvm(TrackedResource, total=False):
     """External SVM (Storage Virtual Machine, Vserver) resource, representing an SVM on an external
     NetApp ONTAP system.
 
@@ -4037,7 +4037,7 @@ class MountTargetProperties(TypedDict, total=False):
     """The SMB server's Fully Qualified Domain Name, FQDN."""
 
 
-class NetAppAccount(TrackedResource):
+class NetAppAccount(TrackedResource, total=False):
     """NetApp account resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4654,7 +4654,7 @@ class SmbSettings(TypedDict, total=False):
      SMB/DualProtocol cache. Known values are: \"Disabled\" and \"Enabled\"."""
 
 
-class Snapshot(ProxyResource):
+class Snapshot(ProxyResource, total=False):
     """Snapshot of a Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4684,7 +4684,7 @@ class SnapshotPatch(TypedDict, total=False):
     """Snapshot of a Volume."""
 
 
-class SnapshotPolicy(TrackedResource):
+class SnapshotPolicy(TrackedResource, total=False):
     """Snapshot policy information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4900,7 +4900,7 @@ class UserAssignedIdentity(TypedDict, total=False):
     """The client ID of the assigned identity."""
 
 
-class Volume(TrackedResource):
+class Volume(TrackedResource, total=False):
     """Volume resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4982,7 +4982,7 @@ class VolumeBackups(TypedDict, total=False):
     """Policy enabled."""
 
 
-class VolumeGroupDetails(ProxyResource):
+class VolumeGroupDetails(ProxyResource, total=False):
     """Volume group resource for create.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5782,7 +5782,7 @@ class VolumePropertiesExportPolicy(TypedDict, total=False):
     """Export policy rule."""
 
 
-class VolumeQuotaRule(TrackedResource):
+class VolumeQuotaRule(TrackedResource, total=False):
     """Quota Rule of a Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

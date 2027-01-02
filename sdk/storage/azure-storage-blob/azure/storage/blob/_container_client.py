@@ -109,11 +109,11 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
         a short-lived session credential obtained from the service instead
         of the provided TokenCredential. Only supported with a TokenCredential;
         ValueError is raised otherwise. Defaults to False.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.blob.SessionProvider
+    :paramtype session_cache: ~azure.storage.blob._session.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -1111,6 +1111,15 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
     ) -> BlobClient:
         """Creates a new blob from a data source with automatic chunking.
 
+        .. admonition:: Experimental native transfers
+
+            Installing ``pip install "azure-storage-blob[ext-transfer]"`` enables an optional
+            Rust-based extension that could increase performance for synchronous block blob uploads.
+            The extension is experimental, is not intended for production use, and may have breaking
+            changes in minor releases. See the `native transfers section of the README
+            <https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-blob#experimental-native-transfers>`__
+            for limitations, behavior differences, and how to disable native transfers.
+
         :param str name: The blob with which to interact.
         :param data: The blob data to upload.
         :type data: Union[bytes, str, Iterable[AnyStr], IO[AnyStr]]
@@ -1338,6 +1347,15 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
         """Downloads a blob to the StorageStreamDownloader. The readall() method must
         be used to read all the content or readinto() must be used to download the blob into
         a stream. Using chunks() returns an iterator which allows the user to iterate over the content in chunks.
+
+        .. admonition:: Experimental native transfers
+
+            Installing ``pip install "azure-storage-blob[ext-transfer]"`` enables an optional
+            Rust-based extension that could increase performance for synchronous block blob downloads.
+            The extension is experimental, is not intended for production use, and may have breaking
+            changes in minor releases. See the `native transfers section of the README
+            <https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-blob#experimental-native-transfers>`__
+            for limitations, behavior differences, and how to disable native transfers.
 
         :param str blob: The blob with which to interact.
         :param int offset:

@@ -30,12 +30,12 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    client.accounts.delete(
+    client.accounts.begin_delete(
         resource_group_name="myResourceGroup",
         account_name="myMapsAccount",
-    )
+    ).result()
 
 
-# x-ms-original-file: 2025-10-01-preview/DeleteAccount.json
+# x-ms-original-file: 2026-12-01/DeleteAccount.json
 if __name__ == "__main__":
     main()

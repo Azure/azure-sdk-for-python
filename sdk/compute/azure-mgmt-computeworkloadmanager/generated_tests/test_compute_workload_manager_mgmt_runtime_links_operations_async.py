@@ -40,17 +40,19 @@ class TestComputeWorkloadManagerMgmtRuntimeLinksOperationsAsync(AzureMgmtRecorde
                 space_name="str",
                 link_name="str",
                 resource={
-                    "location": "str",
-                    "id": "str",
-                    "name": "str",
                     "properties": {
                         "orchestratorBindingResourceId": "str",
                         "capacityProfile": {"maximumNodes": 0, "minimumNodes": 0},
                         "executionBindingResourceId": "str",
                         "integrationProfile": {"managedIdentityResourceId": "str"},
+                        "message": "str",
                         "providerResourceId": "str",
                         "provisioningState": "str",
+                        "state": "str",
+                        "subnetResourceId": "str",
                     },
+                    "id": "str",
+                    "name": "str",
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",
                         "createdBy": "str",
@@ -59,7 +61,6 @@ class TestComputeWorkloadManagerMgmtRuntimeLinksOperationsAsync(AzureMgmtRecorde
                         "lastModifiedBy": "str",
                         "lastModifiedByType": "str",
                     },
-                    "tags": {"str": "str"},
                     "type": "str",
                 },
             )
@@ -76,10 +77,7 @@ class TestComputeWorkloadManagerMgmtRuntimeLinksOperationsAsync(AzureMgmtRecorde
                 resource_group_name=resource_group.name,
                 space_name="str",
                 link_name="str",
-                properties={
-                    "properties": {"capacityProfile": {"maximumNodes": 0, "minimumNodes": 0}},
-                    "tags": {"str": "str"},
-                },
+                properties={"properties": {"capacityProfile": {"maximumNodes": 0, "minimumNodes": 0}}},
             )
         ).result()  # call '.result()' to poll until service return final result
 

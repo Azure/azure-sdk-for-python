@@ -38,8 +38,18 @@ class TestComputeWorkloadManagerMgmtWorkloadSpacesOperations(AzureMgmtRecordedTe
             resource={
                 "location": "str",
                 "id": "str",
+                "identity": {"type": "str", "principalId": "str", "tenantId": "str"},
                 "name": "str",
-                "properties": {"provisioningState": "str"},
+                "properties": {
+                    "operationStatus": {
+                        "capabilities": [{"name": "str", "state": "str", "message": "str"}],
+                        "kubernetesBinding": {"state": "str", "message": "str", "providerResourceId": "str"},
+                        "runtimeLink": {"state": "str", "message": "str", "providerResourceId": "str"},
+                        "serverlessBinding": {"state": "str", "message": "str", "providerResourceId": "str"},
+                    },
+                    "provisioningState": "str",
+                    "state": "str",
+                },
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
                     "createdBy": "str",
@@ -62,7 +72,7 @@ class TestComputeWorkloadManagerMgmtWorkloadSpacesOperations(AzureMgmtRecordedTe
         response = self.client.workload_spaces.begin_update(
             resource_group_name=resource_group.name,
             space_name="str",
-            properties={"tags": {"str": "str"}},
+            properties={"identity": {"type": "str", "principalId": "str", "tenantId": "str"}, "tags": {"str": "str"}},
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself

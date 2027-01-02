@@ -6,7 +6,7 @@
 from copy import deepcopy
 
 import yaml
-from marshmallow import INCLUDE, fields, post_dump, post_load
+from marshmallow import INCLUDE, fields, post_dump, post_load, validates
 
 from azure.ai.ml._schema.assets.asset import AnonymousAssetSchema
 from azure.ai.ml._schema.component.component import ComponentSchema
@@ -30,6 +30,7 @@ from azure.ai.ml._schema.job.distribution import (
     RayDistributionSchema,
 )
 from azure.ai.ml._schema.job.parameterized_command import ParameterizedCommandSchema
+from azure.ai.ml._utils._path_containment import validate_additional_include_in_spec_dir
 from azure.ai.ml._utils.utils import is_private_preview_enabled
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, AzureDevopsArtifactsType
 from azure.ai.ml.constants._component import ComponentSource, NodeType
@@ -78,6 +79,12 @@ class CommandComponentSchema(ComponentSchema, ParameterizedCommandSchema):
         additional_includes = fields.List(UnionField([fields.Str(), NestedField(AzureDevopsArtifactsSchema)]))
     else:
         additional_includes = fields.List(fields.Str())
+
+    @validates("additional_includes")
+    def validate_additional_includes_in_spec_dir(self, value, **kwargs):
+        for include in value or []:
+            if isinstance(include, str):
+                validate_additional_include_in_spec_dir(include, self.context[BASE_PATH_CONTEXT_KEY])
 
     @post_dump
     def remove_unnecessary_fields(self, component_schema_dict, **kwargs):
