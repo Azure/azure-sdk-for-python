@@ -353,9 +353,11 @@ def _get_dir_hash(
     in_tree_directory_path = Path(directory if in_tree_directory is None else in_tree_directory)
     dir_contents = Path(directory).iterdir()
     sorted_contents = sorted(dir_contents, key=lambda path: str(path).lower())
+    # outside of symlinked folders path and in_tree_path are the same, so one check is enough
+    through_link = Path(directory) != in_tree_directory_path
     for path in sorted_contents:
         in_tree_path = in_tree_directory_path / path.name
-        if ignore_file.is_file_excluded(path) or ignore_file.is_file_excluded(in_tree_path):
+        if ignore_file.is_file_excluded(path) or (through_link and ignore_file.is_file_excluded(in_tree_path)):
             continue
         _hash.update(path.name.encode())
         if upload_root is not None:

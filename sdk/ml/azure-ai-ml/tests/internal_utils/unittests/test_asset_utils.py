@@ -477,6 +477,18 @@ class TestAssetUtils:
         with_symlink_size = get_directory_size(storage_test_directory)
         assert len(with_symlink_size[1]) == len(base_size[1]) + 2
 
+    def test_object_hash_checks_each_path_once(self, tmp_path: Path) -> None:
+        root = tmp_path.resolve()
+        (root / "train.py").write_text("kept")
+        (root / "run.log").write_text("ignored")
+        (root / ".amlignore").write_text("*.log\n")
+        ignore_file = get_ignore_file(root)
+
+        with patch.object(ignore_file, "is_file_excluded", wraps=ignore_file.is_file_excluded) as is_excluded:
+            get_object_hash(root, ignore_file)
+
+        assert is_excluded.call_count == 3
+
     def test_check_or_modify_auto_delete_setting(self):
         _check_or_modify_auto_delete_setting(None)
 
