@@ -563,11 +563,13 @@ def traverse_directory(  # pylint: disable=unused-argument
 
     # filter out files excluded by the ignore file
     # TODO: inner ignore file won't take effect. A merged IgnoreFile need to be generated in code resolution.
+    # outside of symlinked folders both paths are the same, so one check is enough
+    through_link = in_tree_root != resolved_root
     origin_file_paths = [
         resolved_root.joinpath(filename)
         for filename in files
         if not ignore_file.is_file_excluded(in_tree_root.joinpath(filename).as_posix())
-        and not ignore_file.is_file_excluded(resolved_root.joinpath(filename).as_posix())
+        and not (through_link and ignore_file.is_file_excluded(resolved_root.joinpath(filename).as_posix()))
     ]
 
     result = []

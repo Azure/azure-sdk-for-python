@@ -477,6 +477,20 @@ class TestAssetUtils:
         with_symlink_size = get_directory_size(storage_test_directory)
         assert len(with_symlink_size[1]) == len(base_size[1]) + 2
 
+    def test_upload_listing_checks_each_file_once_per_filter(self, tmp_path: Path, monkeypatch) -> None:
+        monkeypatch.setenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, "true")
+        root = tmp_path.resolve()
+        (root / "train.py").write_text("kept")
+        (root / "run.log").write_text("ignored")
+        (root / ".amlignore").write_text("*.log\n")
+        ignore_file = get_ignore_file(root)
+
+        with patch.object(ignore_file, "is_file_excluded", wraps=ignore_file.is_file_excluded) as is_excluded:
+            upload_paths = get_upload_files_from_folder(root, ignore_file=ignore_file)
+
+        assert sorted(remote for _, remote in upload_paths) == [".amlignore", "train.py"]
+        assert is_excluded.call_count == 3
+
     def test_check_or_modify_auto_delete_setting(self):
         _check_or_modify_auto_delete_setting(None)
 
