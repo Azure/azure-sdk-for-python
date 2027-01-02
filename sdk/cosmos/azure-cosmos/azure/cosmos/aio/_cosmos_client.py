@@ -130,6 +130,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Read response headers with ``get_response_headers()`` on each operation's result or pager.
     :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
         (HTTP 429). Defaults to 9 retries. Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
+        This setting doesn't limit retries when the client looks up the container's partition ranges.
     :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
         ``None``. The SDK retries failed connections itself.
     :keyword int retry_backoff_max: Not supported. Passing it raises ``TypeError``, even with ``None``.

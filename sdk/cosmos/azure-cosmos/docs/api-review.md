@@ -1215,13 +1215,17 @@ for setup.
 sets the requested retry count, not counting the initial request.
 `throttle_retry_wait_threshold_seconds` applies to the combined waits between
 retries. If the next wait would exceed the threshold and retries remain, the
-client can still retry. Use [`timeout`](#timeout-settings-are-explicit-about-their-scope)
-to limit the operation.
+client can still retry.
 
 v4 treated a zero retry count or wait threshold as unset and fell back to
 another setting or the defaults (9 retries and 30 seconds). vNext uses zero
-as supplied. To stop at the first 429, set `retry_throttle_total=0`. A wait
-threshold of zero doesn't turn retries off.
+as supplied. A wait threshold of zero doesn't turn retries off.
+
+With `retry_throttle_total=0`, the item request stops at the first 429.
+On a new client, the first call may also need to look up the container's
+partition ranges. This setting doesn't limit retries of that lookup. Use
+[`timeout`](#timeout-settings-are-explicit-about-their-scope) to limit the
+whole `read_item()` call or each `query_items()` page fetch.
 
 | Client setting | Accepted values |
 |---|---|
@@ -1900,6 +1904,16 @@ doesn't remove the limit. Adding `TOP` can leave statuses out.
 `ValueError` by default, rather than returning just the first 1,000. Raise
 `max_buffered_query_window` if you expect more groups.
 
+**What if no orders match?**
+
+For a cross-partition query such as `SELECT VALUE MAX(c.total) FROM c WHERE
+c.status = "open"`, v4 returned `[None]` when no orders matched. vNext
+returns `[]`, so `next(iter(results))` raises `StopIteration`. The same
+change applies to `MIN` and `AVG`. `COUNT` and `SUM` still return `[0]`.
+
+To get `None` when there are no rows, use `next(iter(results), None)` on
+the sync client or `await anext(aiter(results), None)` on the async client.
+
 **Where does the client prepare the query?**
 
 A query plan tells the client how to combine results from different
@@ -2064,6 +2078,9 @@ If a new feed covers more than 100 physical partitions, set
 | Resuming after the container was deleted and recreated raised `ValueError`. | Handle `CosmosHttpResponseError`. HTTP 400 with a container mismatch means the old token can't resume the new container. Don't discard a token just because a read returned HTTP 503. |
 | `continuation=""` could start a new feed. | Empty or whitespace-only tokens raise `ValueError`. Omit `continuation` to start a new feed deliberately. |
 | The sync client accepted positional arguments. | Both clients require named arguments. |
+
+Passing `x-ms-documentdb-partitionkeyrangeid` in `initial_headers` raises
+`TypeError`. Use `partition_key` or `feed_range` to select which changes to read.
 
 `is_start_from_beginning` and `partition_key_range_id` remain deprecated. Use
 `start_time="Beginning"` and `feed_range` respectively.

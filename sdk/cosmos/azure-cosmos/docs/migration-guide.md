@@ -95,8 +95,8 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
 | The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
 | `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
-| `retry_throttle_total=0` | In v4, `0` used a nonzero `retry_total` if set, otherwise the retry policy's count (9 by default). In vNext, `0` disables retries for HTTP 429. To keep the previous behavior, set `retry_throttle_total` to the count v4 actually used. |
-| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, a wait threshold of `0` doesn't turn retries off. To disable HTTP 429 retries, set `retry_throttle_total=0`. |
+| `retry_throttle_total=0` | In v4, `0` used a nonzero `retry_total` if set, otherwise the retry policy's count (9 by default). To keep that behavior, set the count v4 actually used. In vNext, `0` stops the item request at the first 429, but a new client can still retry a [partition range lookup](api-review.md#throttle-threshold). Use `timeout` to limit the whole `read_item()` call or each `query_items()` page fetch. |
+| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, a wait threshold of `0` doesn't turn retries off. |
 | `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. In v4, `retry_total` and `retry_backoff_max` also applied to HTTP 429 retries if you didn't set the throttle settings. For HTTP 429 retries, keep any nonzero throttle-specific value. Otherwise, use the corresponding nonzero general setting: `retry_total` becomes `retry_throttle_total`, and `retry_backoff_max` becomes `throttle_retry_wait_threshold_seconds`. If neither was set to a nonzero value, keep the retry policy's defaults. These settings don't control other failures. |
 | `consistency_level` | Remove it, including when it's the third positional argument, as in `CosmosClient(endpoint, key, "Session")`. Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
@@ -852,6 +852,11 @@ If you only need some values, use `TOP` or `OFFSET ... LIMIT`. The number
 of rows skipped plus the number requested must fit within
 `max_buffered_query_window` (1,000 by default).
 
+If no orders match a cross-partition `SELECT VALUE` query, `MIN`, `MAX` and
+`AVG` now return `[]` instead of `[None]`. `COUNT` and `SUM` still return
+`[0]`. To keep getting `None` for an empty result, use `next(iter(results), None)`
+on the sync client or `await anext(aiter(results), None)` on the async client.
+
 ### Resume a query
 
 After upgrading, restart all saved queries, including single-partition
@@ -906,6 +911,10 @@ app. This can skip or repeat hours of changes. Don't use `datetime.utcnow()`,
 because its result has no time zone.
 
 A new `AllVersionsAndDeletes` feed must start at `"Now"`.
+
+Remove `x-ms-documentdb-partitionkeyrangeid` from `initial_headers` on
+`query_items_change_feed()`. It raises `TypeError`. To limit the feed to
+part of the container, pass `partition_key` or `feed_range` instead.
 
 `LatestVersion` returns a change record. Read the item ID from
 `change["current"]["id"]` instead of `item["id"]`. If you used `item["_lsn"]`,
