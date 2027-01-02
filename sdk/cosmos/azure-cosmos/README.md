@@ -122,9 +122,8 @@ without sending a request. A client created with `timeout=0` fails every call th
 doesn't set its own timeout. A negative value raises `ValueError`.
 For queries, each page gets its own `timeout`.
 
-The first call to a container also looks up the container's details. If the customer
-app uses a timeout below one second, make one read with a longer timeout at startup,
-such as `timeout=10`. Otherwise, the first calls can keep timing out.
+Allow extra time for the first call to a container. The client may need to
+look up the container's details.
 
 A timeout doesn't undo a write. Check whether the service saved the change
 before repeating it.
@@ -993,12 +992,11 @@ The field adds to the item's size and can appear in point reads, queries that
 return the whole item, and change feed records. Don't edit or remove it.
 Preserve it when you replace or upsert the whole item.
 
-If your app may need to retry a client-side increment, create a UUID, save it,
-and pass it as `patch_tracking_id` on the first call. If the call times out,
-the error may not include an ID that the client generated.
+If your app may need to retry a client-side increment, create and save a UUID
+before the first call and pass it as `patch_tracking_id`. Reuse it only for
+retries of the same increment. Use a new ID for a new increment.
 
-If your app retries a client-side increment, reuse the same `patch_tracking_id`.
-Use a new ID for a new increment. Each entry has a five-minute retention window.
+Each entry has a five-minute retention window.
 The client removes expired entries when it adds a new one, not on a timer.
 Each item holds at most 1,024 entries. At that limit, adding a new entry removes
 the oldest one, even if it's less than five minutes old. Once the ID is gone,

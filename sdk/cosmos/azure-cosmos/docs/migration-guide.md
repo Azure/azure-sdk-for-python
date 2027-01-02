@@ -571,12 +571,18 @@ orders.patch_item(
     item="order-42",
     partition_key="customer-17",
     patch_operations=[{"op": "incr", "path": "/quantity", "value": 1}],
-    patch_strategy="Auto",
 )
 ```
 
 If the service saves `quantity = 3` but the reply is lost, sending the same
 increment again could raise the quantity to **4 instead of 3**.
+
+To have Cosmos DB apply the increment directly as in v4, pass
+`patch_strategy="ServerSide"`. Prefer it for counters that many workers
+update or when apps in different write regions patch different fields of
+the same order. The default unfiltered increment replaces the whole order.
+Unlike two server-side patches to different fields, that replacement can
+conflict with a change in another region. See [Choosing a patch strategy](api-review.md#containerproxypatch_item).
 
 | `patch_strategy` | What happens to this increment |
 |---|---|
@@ -584,19 +590,29 @@ increment again could raise the quantity to **4 instead of 3**.
 | `"ClientSide"` | The client reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
 | `"ServerSide"` | The client sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the client won't automatically resend the increment. |
 
-Passing `filter_predicate=""` has the same effect as omitting it. The empty
-string doesn’t force `"ServerSide"` or prevent you from choosing `"ClientSide"`.
+Passing `filter_predicate=""` has the same effect as omitting it.
+Replace whitespace-only filters such as `" "`: v4 accepted them, but
+vNext returns HTTP 400.
 If you supply a SQL condition, use `"ServerSide"` or omit `patch_strategy`.
 `"ClientSide"` can’t evaluate a SQL condition. Explicitly choosing `"Auto"`
 for this filtered increment fails.
 
-Only client-side patches use `patch_tracking_id`. If the app supplies a UUID,
-reuse it for retries of the same increment, not a new one.
+Only client-side patches use `patch_tracking_id`. If your app may need to retry
+an increment, create and save a UUID before the first call and pass it as
+`patch_tracking_id`. Reuse it only for the same increment while the item
+retains the tracking entry.
+
+If other workers keep changing the order, a client-side increment can
+raise HTTP 412 even without an ETag from your app. For that conflict,
+wait briefly and retry with the same saved ID. If you supplied an ETag
+or a filter, check the condition instead of automatically retrying.
+
 If you cancel an async patch, the change may have
 been saved and `asyncio.CancelledError` won't include the ID. Without a
 usable ID, don't repeat the increment unless you know it wasn't applied.
 
-If an order contains `_azsdkPatchTracking`, preserve that field unchanged when
+If your app rejects unknown fields, allow `_azsdkPatchTracking` in item reads,
+whole-item queries and change feed records. Preserve that field unchanged when
 you replace or upsert the whole item. Editing the item returned by `read_item`
 and sending it back keeps the field. See [Write retries](../README.md#write-retries)
 for how long the client keeps tracking IDs and when it removes them.
@@ -795,8 +811,10 @@ for order in orders.query_items("SELECT * FROM c", max_item_count=10):
     print(order["id"])
 ```
 
-`max_item_count` sets the page size, not the total number of results. Start the
-query from the beginning. A saved `read_all_items` continuation token can't resume it.
+`max_item_count` sets the page size, not the total number of results. If you
+passed `0` in v4, omit the option or request a positive page size. vNext
+raises `ValueError` for `0`. Start the query from the beginning. A saved
+`read_all_items` continuation token can't resume it.
 
 vNext honors `x-ms-max-item-count` in `initial_headers`, so an app that reads
 only the first page can now miss results. Replace the header with
@@ -805,10 +823,14 @@ only the first page can now miss results. Replace the header with
 A new query, a `read_items` call, or a new change feed can cover up to 100
 physical partitions by default. If you need to read 150, pass `max_fan_out=150`.
 This setting limits the number of partitions covered, not the number of
-simultaneous requests.
+simultaneous requests. If the container uses `/customerId`, a SQL filter
+such as `WHERE c.customerId = 'customer-17'` can narrow the query to one
+physical partition even without `partition_key`.
 
 For vector or hybrid queries that need to buffer more than 1,000 rows, set
-`max_buffered_query_window` on the query. Include rows skipped by `OFFSET`.
+`max_buffered_query_window` on the query. The hybrid search default is still
+1,000, but unlike v4, vNext counts rows skipped by `OFFSET` too. For example,
+`OFFSET 1000 LIMIT 1` needs a window of at least 1,001.
 Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`.
 
@@ -816,9 +838,24 @@ Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 
 In v4, `SELECT DISTINCT VALUE c.status FROM c` returned all distinct order
 statuses across partitions. In vNext, iterating over this query raises
-`ValueError` before you get any rows. To get every status, use
-`SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status`. With
-`partition_key`, this query works as it did in v4.
+`ValueError` before you get any rows unless you pass a **complete partition
+key**. A SQL filter alone isn't enough. For a hierarchical key of `/customerId`
+and `/region`, `partition_key=["customer-17"]` includes all that customer's
+regions. The limit still applies. `partition_key=["customer-17", "west"]`
+is a complete key and selects only that region.
+
+To get every status across customers, keep the result shape your app expects:
+
+| If the app expects | Use |
+|---|---|
+| Strings such as `"open"` | `SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status` |
+| Objects such as `{"status": "open"}` | `SELECT c.status FROM c GROUP BY c.status` |
+| One row per status and customer | `SELECT c.status, c.customerId FROM c GROUP BY c.status, c.customerId` |
+
+Without `VALUE`, adding `ORDER BY c.status` to the `DISTINCT` query isn't
+enough. `GROUP BY` doesn't guarantee sorted results and can't resume across
+partitions from a [continuation token](#resume-a-query). If you expect more
+than 1,000 groups, raise `max_buffered_query_window` to avoid `ValueError`.
 
 If you only need some values, use `TOP` or `OFFSET ... LIMIT`. The number
 of rows skipped plus the number requested must fit within
@@ -826,10 +863,8 @@ of rows skipped plus the number requested must fit within
 
 ### Resume a query
 
-In v4, resuming an `ORDER BY` query that covered more than one partition
-could fail with HTTP 400. vNext can resume these queries. If your app saved
-query progress in v4, start the query again after upgrading. Don't pass a
-v4 continuation token to vNext.
+Start cross-partition queries again after upgrading, with or without
+`ORDER BY`. Don't pass a v4 continuation token to vNext.
 
 In v4, `by_page("")` could restart the query and return items your app had
 already processed. In vNext, `by_page()` and `query_items()` raise `ValueError`
@@ -885,6 +920,17 @@ A new `AllVersionsAndDeletes` feed must start at `"Now"`.
 `change["current"]["id"]` instead of `item["id"]`. If you used `item["_lsn"]`,
 read `lsn` from the change metadata when available.
 
+If your v4 worker slept after a `by_page()` loop, it may never reach that
+sleep in vNext. `by_page()` keeps requesting pages even when there are no
+changes. To read what's available and then wait, loop over `feed` directly.
+After the `for` or `async for` loop finishes normally, save
+`feed.get_response_headers()["x-ms-continuation"]`. Don't save this token
+after an early `break`: it can point past orders you haven't processed.
+See the [polling example](api-review.md#how-does-fulfillment-check-for-new-orders).
+
+If the worker rarely catches up, use `by_page()` and save
+`pages.continuation_token` after each successful page instead:
+
 ```python
 feed = orders.query_items_change_feed(
     start_time="Beginning", partition_key="customer-17"
@@ -900,9 +946,8 @@ for change in page:
 token = pages.continuation_token
 ```
 
-Save the continuation token in durable storage **after the whole page succeeds**, even if
-the page was empty. An empty page doesn't mean every partition is caught up.
-`by_page()` keeps polling, so let your app decide when to stop.
+Save the token somewhere that survives a restart, even if the page was empty.
+An empty page doesn't mean every partition is caught up.
 
 Resume on the same container with the saved continuation token unchanged:
 
@@ -910,9 +955,15 @@ Resume on the same container with the saved continuation token unchanged:
 feed = orders.query_items_change_feed(continuation=token)
 ```
 
-The continuation token restores the mode and partition scope. To start a new feed for
-all customers, omit `partition_key`. Passing `partition_key=None` selects
-only items whose partition key is JSON `null`.
+The continuation token restores the mode and partition scope. If the container
+was deleted and recreated, handle `CosmosHttpResponseError` rather than
+catching only `ValueError`. If the error confirms the token belongs to the old
+container, choose a new starting point.
+
+To start a new feed for all customers, omit `partition_key`. In v4, passing
+`None`, `NullPartitionKeyValue`, `""`, `0` or `False` could return changes for
+every customer. In vNext, `None` and `NullPartitionKeyValue` select only the
+JSON `null` key. `""`, `0` and `False` each select their own key.
 
 See how to save a continuation token and resume the change feed:
 [Sync example](../samples/change_feed_management.py) |
@@ -1014,10 +1065,9 @@ calls, not to `CosmosClient`. Neither changes the request or response.
 
 Remove uses of `client_connection.last_response_headers`. Code that reads it
 now raises `AttributeError`. If you need an ETag for a batch, read it from the
-item response: `order.get_response_headers()["etag"]`. To save your change feed
-position, use `pages.continuation_token` after processing the page, not the
-ETag. See [section 5](#5-restart-the-change-feed-and-save-new-continuation-tokens)
-for how to restart the feed when moving from v4.
+item response: `order.get_response_headers()["etag"]`. For the change feed,
+[save a continuation token](#5-restart-the-change-feed-and-save-new-continuation-tokens),
+not an ETag.
 
 Successful responses expose selected headers, not every HTTP header.
 Don't depend on headers such as `Date` being present. To read the request

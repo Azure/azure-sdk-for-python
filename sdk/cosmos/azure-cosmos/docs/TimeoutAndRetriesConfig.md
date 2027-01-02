@@ -14,9 +14,8 @@ without sending a request. A client created with `timeout=0` fails every call th
 doesn't set its own timeout. A negative value raises `ValueError`.
 A retry uses the remaining time, not a new budget.
 
-The first call to a container also looks up the container's details. If the customer
-app uses a timeout below one second, make one read with a longer timeout at startup,
-such as `timeout=10`. Otherwise, the first calls can keep timing out.
+Allow extra time for the first call to a container. The client may need to
+look up the container's details.
 
 A timeout doesn't undo a write. The service may have saved the item even though the
 call timed out.
