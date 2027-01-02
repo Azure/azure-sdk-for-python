@@ -449,7 +449,7 @@ function Assert-SampleBatchCapacity {
     $null = Get-SampleQuotaAvailable -Usages $usages -UsageName 'AccountCount' -Unit 'Count' -RequiredCapacity $Plans.Count -Description 'batch Foundry account quota'
     $searchUsage = Invoke-SampleAzure -Arguments @('rest', '--method', 'get', '--subscription', $first.subscriptionId, '--url',
         ('https://management.azure.com/subscriptions/{0}/providers/Microsoft.Search/locations/{1}/usages?api-version=2025-05-01' -f $first.subscriptionId, $first.location)) -Sensitive
-    $null = Get-SampleQuotaAvailable -Usages @($searchUsage['value']) -UsageName 'standard' -Unit 'Count' -RequiredCapacity $Plans.Count -Description 'batch Search S1 quota'
+    $null = Get-SampleQuotaAvailable -Usages @($searchUsage['value']) -UsageName 'basic' -Unit 'Count' -RequiredCapacity $Plans.Count -Description 'batch Search Basic quota'
     $catalog = @(Invoke-SampleAzure -Arguments @('cognitiveservices', 'model', 'list', '--location', $first.location, '--subscription', $first.subscriptionId))
     $model = Resolve-SampleModel -Catalog $catalog -Name $first.sampleModel.name -Version $first.sampleModel.version -Sku $first.sampleModel.sku -Capacity $first.sampleModel.capacity
     $null = Get-SampleQuotaAvailable -Usages $usages -UsageName $model.usageName -RequiredCapacity ($Plans.Count * $model.capacity) -Description 'batch sample-model quota'
@@ -550,13 +550,13 @@ function Assert-SampleRegionAvailability {
     $searchRegions = @($offerings['value'] | Where-Object { ($_['regionName'] -replace '\s', '') -ieq $Location })
     if ($searchRegions.Count -ne 1) { throw "Cannot verify AI Search offerings in '$Location'; no resources were created." }
     $searchSkus = @($searchRegions[0]['skus'] | Where-Object {
-        $_['name'] -ceq 'standard' -or ($_['sku'] -and $_['sku']['name'] -ceq 'standard')
+        $_['name'] -ceq 'basic' -or ($_['sku'] -and $_['sku']['name'] -ceq 'basic')
     })
-    if ($searchSkus.Count -ne 1) { throw "AI Search S1 is not offered in '$Location'; no resources were created." }
+    if ($searchSkus.Count -ne 1) { throw "AI Search Basic is not offered in '$Location'; no resources were created." }
     $searchUsage = Invoke-SampleAzure -Arguments @('rest', '--method', 'get', '--subscription', $subscription, '--url',
         "$scope/Microsoft.Search/locations/$Location/usages?api-version=2025-05-01") -Sensitive
-    $null = Get-SampleQuotaAvailable -Usages @($searchUsage['value']) -UsageName 'standard' -Unit 'Count' `
-        -Description "AI Search S1 service quota in '$Location'"
+    $null = Get-SampleQuotaAvailable -Usages @($searchUsage['value']) -UsageName 'basic' -Unit 'Count' `
+        -Description "AI Search Basic service quota in '$Location'"
 
     $cosmosLocations = Invoke-SampleAzure -Arguments @('rest', '--method', 'get', '--subscription', $subscription, '--url',
         "$scope/Microsoft.DocumentDB/locations?api-version=2025-04-15") -Sensitive
@@ -583,7 +583,7 @@ function Assert-SampleRegionAvailability {
             throw "StorageV2 $storageSku is restricted in '$Location'; no resources were created."
         }
     }
-    Write-Host ('Regional dependency preflight: {0}, Search S1, Cosmos DB and StorageV2 {1} are eligible.' -f $Location, $storageSku)
+    Write-Host ('Regional dependency preflight: {0}, Search Basic, Cosmos DB and StorageV2 {1} are eligible.' -f $Location, $storageSku)
 }
 
 function Get-SampleRunnerIdentity {

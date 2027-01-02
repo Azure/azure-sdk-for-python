@@ -148,7 +148,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[AgentFabricMembership]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -158,7 +158,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -168,7 +168,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AgentFabricMembership: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -195,7 +195,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_complete_upgrade(
                 self, 
                 resource_group_name: str, 
@@ -381,7 +381,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncItemPaged[AgentPool]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def list_bootstrap_data(
                 self, 
                 resource_group_name: str, 
@@ -436,7 +436,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[AlertConfiguration]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -446,7 +446,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -456,7 +456,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AlertConfiguration: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -526,7 +526,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[IdentityBinding]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -536,7 +536,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -546,7 +546,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> IdentityBinding: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -600,7 +600,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[JWTAuthenticator]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -610,7 +610,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -620,7 +620,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> JWTAuthenticator: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -638,7 +638,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -684,7 +684,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> LoadBalancer: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -694,7 +694,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> LoadBalancer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -889,7 +889,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[MaintenanceWindowResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -898,7 +898,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -907,7 +907,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> MaintenanceWindowResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -915,7 +915,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncItemPaged[MaintenanceWindowResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[MaintenanceWindowResource]: ...
 
         @overload
@@ -994,7 +994,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> ManagedClusterSnapshot: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name']}, api_versions_list=['2026-10-02-preview'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -1003,7 +1003,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1012,11 +1012,11 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> ManagedClusterSnapshot: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(self, **kwargs: Any) -> AsyncItemPaged[ManagedClusterSnapshot]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -1113,7 +1113,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[ManagedCluster]: ...
 
         @distributed_trace_async
-        @api_version_validation(params_added_on={'2026-09-02-preview': ['ignore_pod_disruption_budget']}, api_versions_list=['2025-10-01', '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(params_added_on={'2026-10-02-preview': ['ignore_pod_disruption_budget']}, api_versions_list=['2025-10-01', '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1642,7 +1642,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[MeshMembership]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name']}, api_versions_list=['2026-10-02-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1652,7 +1652,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1662,7 +1662,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> MeshMembership: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -1680,7 +1680,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'operation_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'operation_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1690,7 +1690,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'operation_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'operation_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get_by_agent_pool(
                 self, 
                 resource_group_name: str, 
@@ -1701,7 +1701,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1710,7 +1710,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> AsyncItemPaged[OperationStatusResult]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'active_only', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'active_only', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_agent_pool(
                 self, 
                 resource_group_name: str, 
@@ -2094,7 +2094,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> UpgradeInsight: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'upgrade_insight_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'upgrade_insight_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2104,7 +2104,7 @@ namespace azure.mgmt.containerservice.aio.operations
             ) -> UpgradeInsight: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -2450,6 +2450,20 @@ namespace azure.mgmt.containerservice.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.containerservice.models.AgentPoolFlexNodesProfile(_Model):
+        disconnect_tolerance: Optional[DisconnectToleranceProfile]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                disconnect_tolerance: Optional[DisconnectToleranceProfile] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.containerservice.models.AgentPoolGatewayProfile(_Model):
         public_ip_prefix_size: Optional[int]
 
@@ -2495,6 +2509,7 @@ namespace azure.mgmt.containerservice.models
         enable_node_public_ip: Optional[bool]
         enable_os_disk_full_caching: Optional[bool]
         enable_ultra_ssd: Optional[bool]
+        flex_nodes_profile: Optional[AgentPoolFlexNodesProfile]
         gateway_profile: Optional[AgentPoolGatewayProfile]
         gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]]
         gpu_profile: Optional[GPUProfile]
@@ -2558,6 +2573,7 @@ namespace azure.mgmt.containerservice.models
                 enable_node_public_ip: Optional[bool] = ..., 
                 enable_os_disk_full_caching: Optional[bool] = ..., 
                 enable_ultra_ssd: Optional[bool] = ..., 
+                flex_nodes_profile: Optional[AgentPoolFlexNodesProfile] = ..., 
                 gateway_profile: Optional[AgentPoolGatewayProfile] = ..., 
                 gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]] = ..., 
                 gpu_profile: Optional[GPUProfile] = ..., 
@@ -2638,11 +2654,12 @@ namespace azure.mgmt.containerservice.models
 
     class azure.mgmt.containerservice.models.AgentPoolNICPublicIPAddressVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         I_PV4 = "IPv4"
+        I_PV6 = "IPv6"
 
 
     class azure.mgmt.containerservice.models.AgentPoolNetworkInterface(_Model):
         enable_accelerated_networking: Optional[bool]
-        public_ip_address_configuration: Optional[AgentPoolNICPublicIPAddressConfiguration]
+        public_ip_address_configurations: Optional[list[AgentPoolNICPublicIPAddressConfiguration]]
         type: Optional[Union[str, AgentPoolNetworkInterfaceType]]
         vnet_subnet_id: Optional[str]
 
@@ -2651,7 +2668,7 @@ namespace azure.mgmt.containerservice.models
                 self, 
                 *, 
                 enable_accelerated_networking: Optional[bool] = ..., 
-                public_ip_address_configuration: Optional[AgentPoolNICPublicIPAddressConfiguration] = ..., 
+                public_ip_address_configurations: Optional[list[AgentPoolNICPublicIPAddressConfiguration]] = ..., 
                 type: Optional[Union[str, AgentPoolNetworkInterfaceType]] = ..., 
                 vnet_subnet_id: Optional[str] = ...
             ) -> None: ...
@@ -3142,6 +3159,7 @@ namespace azure.mgmt.containerservice.models
 
 
     class azure.mgmt.containerservice.models.BootstrapNodeConfig(_Model):
+        disconnect_tolerance: Optional[DisconnectToleranceProfile]
         kubelet: Optional[BootstrapKubeletConfig]
         labels: Optional[dict[str, str]]
         max_pods: Optional[int]
@@ -3544,6 +3562,7 @@ namespace azure.mgmt.containerservice.models
 
 
     class azure.mgmt.containerservice.models.ControlPlaneScalingSize(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DISABLED = "Disabled"
         H2 = "H2"
         H4 = "H4"
         H8 = "H8"
@@ -3678,6 +3697,20 @@ namespace azure.mgmt.containerservice.models
         message: Optional[str]
         recommended_actions: Optional[list[UpgradeInsightRecommendedAction]]
         severity: Optional[Union[str, UpgradeIssueSeverity]]
+
+
+    class azure.mgmt.containerservice.models.DisconnectToleranceProfile(_Model):
+        enabled: Optional[bool]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                enabled: Optional[bool] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.containerservice.models.DriftAction(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -4636,6 +4669,20 @@ namespace azure.mgmt.containerservice.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.containerservice.models.MachineFlexNodesProfile(_Model):
+        disconnect_tolerance: Optional[DisconnectToleranceProfile]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                disconnect_tolerance: Optional[DisconnectToleranceProfile] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.containerservice.models.MachineHardwareProfile(_Model):
         gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]]
         gpu_profile: Optional[GPUProfile]
@@ -4765,6 +4812,7 @@ namespace azure.mgmt.containerservice.models
         capacity_reservation: Optional[CapacityReservation]
         e_tag: Optional[str]
         eviction_policy: Optional[Union[str, ScaleSetEvictionPolicy]]
+        flex_nodes_profile: Optional[MachineFlexNodesProfile]
         hardware: Optional[MachineHardwareProfile]
         kubernetes: Optional[MachineKubernetesProfile]
         local_dns_profile: Optional[LocalDNSProfile]
@@ -5135,6 +5183,7 @@ namespace azure.mgmt.containerservice.models
         enable_node_public_ip: bool
         enable_os_disk_full_caching: bool
         enable_ultra_ssd: bool
+        flex_nodes_profile: AgentPoolFlexNodesProfile
         gateway_profile: AgentPoolGatewayProfile
         gpu_instance_profile: Union[str, GPUInstanceProfile]
         gpu_profile: GPUProfile
@@ -5199,6 +5248,7 @@ namespace azure.mgmt.containerservice.models
                 enable_node_public_ip: Optional[bool] = ..., 
                 enable_os_disk_full_caching: Optional[bool] = ..., 
                 enable_ultra_ssd: Optional[bool] = ..., 
+                flex_nodes_profile: Optional[AgentPoolFlexNodesProfile] = ..., 
                 gateway_profile: Optional[AgentPoolGatewayProfile] = ..., 
                 gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]] = ..., 
                 gpu_profile: Optional[GPUProfile] = ..., 
@@ -5266,6 +5316,7 @@ namespace azure.mgmt.containerservice.models
         enable_node_public_ip: Optional[bool]
         enable_os_disk_full_caching: Optional[bool]
         enable_ultra_ssd: Optional[bool]
+        flex_nodes_profile: Optional[AgentPoolFlexNodesProfile]
         gateway_profile: Optional[AgentPoolGatewayProfile]
         gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]]
         gpu_profile: Optional[GPUProfile]
@@ -5329,6 +5380,7 @@ namespace azure.mgmt.containerservice.models
                 enable_node_public_ip: Optional[bool] = ..., 
                 enable_os_disk_full_caching: Optional[bool] = ..., 
                 enable_ultra_ssd: Optional[bool] = ..., 
+                flex_nodes_profile: Optional[AgentPoolFlexNodesProfile] = ..., 
                 gateway_profile: Optional[AgentPoolGatewayProfile] = ..., 
                 gpu_instance_profile: Optional[Union[str, GPUInstanceProfile]] = ..., 
                 gpu_profile: Optional[GPUProfile] = ..., 
@@ -8621,7 +8673,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[AgentFabricMembership]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8631,7 +8683,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_fabric_membership_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8641,7 +8693,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> AgentFabricMembership: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -8668,7 +8720,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_complete_upgrade(
                 self, 
                 resource_group_name: str, 
@@ -8854,7 +8906,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> ItemPaged[AgentPool]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_bootstrap_data(
                 self, 
                 resource_group_name: str, 
@@ -8909,7 +8961,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[AlertConfiguration]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -8919,7 +8971,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'configuration_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -8929,7 +8981,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> AlertConfiguration: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -8999,7 +9051,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[IdentityBinding]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9009,7 +9061,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'identity_binding_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9019,7 +9071,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> IdentityBinding: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-04-01', params_added_on={'2026-04-01': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -9073,7 +9125,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[JWTAuthenticator]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9083,7 +9135,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'jwt_authenticator_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9093,7 +9145,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> JWTAuthenticator: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -9111,7 +9163,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9157,7 +9209,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LoadBalancer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'load_balancer_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9167,7 +9219,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LoadBalancer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -9362,7 +9414,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[MaintenanceWindowResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -9371,7 +9423,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'maintenance_window_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9380,7 +9432,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> MaintenanceWindowResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -9388,7 +9440,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> ItemPaged[MaintenanceWindowResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[MaintenanceWindowResource]: ...
 
         @overload
@@ -9467,7 +9519,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> ManagedClusterSnapshot: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name']}, api_versions_list=['2026-10-02-preview'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -9476,7 +9528,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -9485,11 +9537,11 @@ namespace azure.mgmt.containerservice.operations
             ) -> ManagedClusterSnapshot: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(self, **kwargs: Any) -> ItemPaged[ManagedClusterSnapshot]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -9586,7 +9638,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[ManagedCluster]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2026-09-02-preview': ['ignore_pod_disruption_budget']}, api_versions_list=['2025-10-01', '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-09-02-preview'])
+        @api_version_validation(params_added_on={'2026-10-02-preview': ['ignore_pod_disruption_budget']}, api_versions_list=['2025-10-01', '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01', '2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -10115,7 +10167,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[MeshMembership]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name']}, api_versions_list=['2026-10-02-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -10125,7 +10177,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'mesh_membership_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -10135,7 +10187,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> MeshMembership: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_managed_cluster(
                 self, 
                 resource_group_name: str, 
@@ -10153,7 +10205,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'operation_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'operation_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -10163,7 +10215,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'operation_id', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'operation_id', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get_by_agent_pool(
                 self, 
                 resource_group_name: str, 
@@ -10174,7 +10226,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -10183,7 +10235,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> ItemPaged[OperationStatusResult]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'active_only', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'agent_pool_name', 'active_only', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list_by_agent_pool(
                 self, 
                 resource_group_name: str, 
@@ -10567,7 +10619,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> UpgradeInsight: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'upgrade_insight_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'upgrade_insight_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -10577,7 +10629,7 @@ namespace azure.mgmt.containerservice.operations
             ) -> UpgradeInsight: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-02-preview', params_added_on={'2026-09-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-09-02-preview'])
+        @api_version_validation(method_added_on='2026-10-02-preview', params_added_on={'2026-10-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'resource_name', 'accept']}, api_versions_list=['2026-10-02-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -10648,7 +10700,7 @@ namespace azure.mgmt.containerservice.types
         type: Union[str, TransitEncryptionType]
 
 
-    class azure.mgmt.containerservice.types.AgentFabricMembership(ProxyResource):
+    class azure.mgmt.containerservice.types.AgentFabricMembership(ProxyResource, total=False):
         key "id": str
         key "managedBy": Required[str]
         key "name": str
@@ -10675,7 +10727,7 @@ namespace azure.mgmt.containerservice.types
         name: Union[str, AgentFabricMembershipSkuName]
 
 
-    class azure.mgmt.containerservice.types.AgentPool(ProxyResource):
+    class azure.mgmt.containerservice.types.AgentPool(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('AgentPoolManagedClusterAgentPoolProfileProperties', module='types')
@@ -10709,6 +10761,11 @@ namespace azure.mgmt.containerservice.types
         machineNames: list[str]
 
 
+    class azure.mgmt.containerservice.types.AgentPoolFlexNodesProfile(TypedDict, total=False):
+        key "disconnectTolerance": ForwardRef('DisconnectToleranceProfile', module='types')
+        disconnectTolerance: DisconnectToleranceProfile
+
+
     class azure.mgmt.containerservice.types.AgentPoolGatewayProfile(TypedDict, total=False):
         key "publicIPPrefixSize": int
         publicIPPrefixSize: int
@@ -10736,6 +10793,7 @@ namespace azure.mgmt.containerservice.types
         key "enableNodePublicIP": bool
         key "enableOSDiskFullCaching": bool
         key "enableUltraSSD": bool
+        key "flexNodesProfile": ForwardRef('AgentPoolFlexNodesProfile', module='types')
         key "gatewayProfile": ForwardRef('AgentPoolGatewayProfile', module='types')
         key "gpuInstanceProfile": Union[str, GPUInstanceProfile]
         key "gpuProfile": ForwardRef('GPUProfile', module='types')
@@ -10791,6 +10849,7 @@ namespace azure.mgmt.containerservice.types
         enableNodePublicIP: bool
         enableOSDiskFullCaching: bool
         enableUltraSSD: bool
+        flexNodesProfile: AgentPoolFlexNodesProfile
         gatewayProfile: AgentPoolGatewayProfile
         gpuInstanceProfile: Union[str, GPUInstanceProfile]
         gpuProfile: GPUProfile
@@ -10850,11 +10909,10 @@ namespace azure.mgmt.containerservice.types
 
     class azure.mgmt.containerservice.types.AgentPoolNetworkInterface(TypedDict, total=False):
         key "enableAcceleratedNetworking": bool
-        key "publicIPAddressConfiguration": ForwardRef('AgentPoolNICPublicIPAddressConfiguration', module='types')
         key "type": Union[str, AgentPoolNetworkInterfaceType]
         key "vnetSubnetId": str
         enableAcceleratedNetworking: bool
-        publicIPAddressConfiguration: AgentPoolNICPublicIPAddressConfiguration
+        publicIPAddressConfigurations: list[AgentPoolNICPublicIPAddressConfiguration]
         type: Union[str, AgentPoolNetworkInterfaceType]
         vnetSubnetId: str
 
@@ -10933,7 +10991,7 @@ namespace azure.mgmt.containerservice.types
         disableOutboundNat: bool
 
 
-    class azure.mgmt.containerservice.types.AlertConfiguration(ProxyResource):
+    class azure.mgmt.containerservice.types.AlertConfiguration(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('AlertConfigurationProperties', module='types')
@@ -11175,6 +11233,11 @@ namespace azure.mgmt.containerservice.types
         tenantId: str
 
 
+    class azure.mgmt.containerservice.types.DisconnectToleranceProfile(TypedDict, total=False):
+        key "enabled": bool
+        enabled: bool
+
+
     class azure.mgmt.containerservice.types.ErrorAdditionalInfo(TypedDict, total=False):
         key "info": Any
         key "type": str
@@ -11225,7 +11288,7 @@ namespace azure.mgmt.containerservice.types
         tag: str
 
 
-    class azure.mgmt.containerservice.types.IdentityBinding(ProxyResource):
+    class azure.mgmt.containerservice.types.IdentityBinding(ProxyResource, total=False):
         key "eTag": str
         key "id": str
         key "managedBy": str
@@ -11319,7 +11382,7 @@ namespace azure.mgmt.containerservice.types
         revisions: list[str]
 
 
-    class azure.mgmt.containerservice.types.JWTAuthenticator(ProxyResource):
+    class azure.mgmt.containerservice.types.JWTAuthenticator(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[JWTAuthenticatorProperties]
@@ -11453,7 +11516,7 @@ namespace azure.mgmt.containerservice.types
         transparentHugePageEnabled: str
 
 
-    class azure.mgmt.containerservice.types.LoadBalancer(ProxyResource):
+    class azure.mgmt.containerservice.types.LoadBalancer(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('LoadBalancerProperties', module='types')
@@ -11509,7 +11572,7 @@ namespace azure.mgmt.containerservice.types
         vnetDNSOverrides: dict[str, LocalDNSOverride]
 
 
-    class azure.mgmt.containerservice.types.Machine(ProxyResource):
+    class azure.mgmt.containerservice.types.Machine(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('MachineProperties', module='types')
@@ -11526,6 +11589,11 @@ namespace azure.mgmt.containerservice.types
     class azure.mgmt.containerservice.types.MachineBillingProfile(TypedDict, total=False):
         key "spotMaxPrice": float
         spotMaxPrice: float
+
+
+    class azure.mgmt.containerservice.types.MachineFlexNodesProfile(TypedDict, total=False):
+        key "disconnectTolerance": ForwardRef('DisconnectToleranceProfile', module='types')
+        disconnectTolerance: DisconnectToleranceProfile
 
 
     class azure.mgmt.containerservice.types.MachineHardwareProfile(TypedDict, total=False):
@@ -11612,6 +11680,7 @@ namespace azure.mgmt.containerservice.types
         key "capacityReservation": ForwardRef('CapacityReservation', module='types')
         key "eTag": str
         key "evictionPolicy": Union[str, ScaleSetEvictionPolicy]
+        key "flexNodesProfile": ForwardRef('MachineFlexNodesProfile', module='types')
         key "hardware": ForwardRef('MachineHardwareProfile', module='types')
         key "kubernetes": ForwardRef('MachineKubernetesProfile', module='types')
         key "localDNSProfile": ForwardRef('LocalDNSProfile', module='types')
@@ -11628,6 +11697,7 @@ namespace azure.mgmt.containerservice.types
         capacityReservation: CapacityReservation
         eTag: str
         evictionPolicy: Union[str, ScaleSetEvictionPolicy]
+        flexNodesProfile: MachineFlexNodesProfile
         hardware: MachineHardwareProfile
         kubernetes: MachineKubernetesProfile
         localDNSProfile: LocalDNSProfile
@@ -11667,7 +11737,7 @@ namespace azure.mgmt.containerservice.types
         vmState: Union[str, VmState]
 
 
-    class azure.mgmt.containerservice.types.MaintenanceConfiguration(ProxyResource):
+    class azure.mgmt.containerservice.types.MaintenanceConfiguration(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('MaintenanceConfigurationProperties', module='types')
@@ -11703,7 +11773,7 @@ namespace azure.mgmt.containerservice.types
         utcOffset: str
 
 
-    class azure.mgmt.containerservice.types.MaintenanceWindowResource(TrackedResource):
+    class azure.mgmt.containerservice.types.MaintenanceWindowResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -11735,7 +11805,7 @@ namespace azure.mgmt.containerservice.types
         utcOffset: str
 
 
-    class azure.mgmt.containerservice.types.ManagedCluster(TrackedResource):
+    class azure.mgmt.containerservice.types.ManagedCluster(TrackedResource, total=False):
         key "eTag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -11806,7 +11876,7 @@ namespace azure.mgmt.containerservice.types
         identity: ManagedClusterAddonProfileIdentity
 
 
-    class azure.mgmt.containerservice.types.ManagedClusterAddonProfileIdentity(UserAssignedIdentity):
+    class azure.mgmt.containerservice.types.ManagedClusterAddonProfileIdentity(UserAssignedIdentity, total=False):
         key "clientId": str
         key "objectId": str
         key "resourceId": str
@@ -11815,7 +11885,7 @@ namespace azure.mgmt.containerservice.types
         resourceId: str
 
 
-    class azure.mgmt.containerservice.types.ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties):
+    class azure.mgmt.containerservice.types.ManagedClusterAgentPoolProfile(ManagedClusterAgentPoolProfileProperties, total=False):
         key "artifactStreamingProfile": ForwardRef('AgentPoolArtifactStreamingProfile', module='types')
         key "capacityReservationGroupID": str
         key "count": int
@@ -11828,6 +11898,7 @@ namespace azure.mgmt.containerservice.types
         key "enableNodePublicIP": bool
         key "enableOSDiskFullCaching": bool
         key "enableUltraSSD": bool
+        key "flexNodesProfile": ForwardRef('AgentPoolFlexNodesProfile', module='types')
         key "gatewayProfile": ForwardRef('AgentPoolGatewayProfile', module='types')
         key "gpuInstanceProfile": Union[str, GPUInstanceProfile]
         key "gpuProfile": ForwardRef('GPUProfile', module='types')
@@ -11884,6 +11955,7 @@ namespace azure.mgmt.containerservice.types
         enableNodePublicIP: bool
         enableOSDiskFullCaching: bool
         enableUltraSSD: bool
+        flexNodesProfile: AgentPoolFlexNodesProfile
         gatewayProfile: AgentPoolGatewayProfile
         gpuInstanceProfile: Union[str, GPUInstanceProfile]
         gpuProfile: GPUProfile
@@ -11947,6 +12019,7 @@ namespace azure.mgmt.containerservice.types
         key "enableNodePublicIP": bool
         key "enableOSDiskFullCaching": bool
         key "enableUltraSSD": bool
+        key "flexNodesProfile": ForwardRef('AgentPoolFlexNodesProfile', module='types')
         key "gatewayProfile": ForwardRef('AgentPoolGatewayProfile', module='types')
         key "gpuInstanceProfile": Union[str, GPUInstanceProfile]
         key "gpuProfile": ForwardRef('GPUProfile', module='types')
@@ -12002,6 +12075,7 @@ namespace azure.mgmt.containerservice.types
         enableNodePublicIP: bool
         enableOSDiskFullCaching: bool
         enableUltraSSD: bool
+        flexNodesProfile: AgentPoolFlexNodesProfile
         gatewayProfile: AgentPoolGatewayProfile
         gpuInstanceProfile: Union[str, GPUInstanceProfile]
         gpuProfile: GPUProfile
@@ -12643,7 +12717,7 @@ namespace azure.mgmt.containerservice.types
         secret: str
 
 
-    class azure.mgmt.containerservice.types.ManagedClusterSnapshot(TrackedResource):
+    class azure.mgmt.containerservice.types.ManagedClusterSnapshot(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -12755,7 +12829,7 @@ namespace azure.mgmt.containerservice.types
         enabled: bool
 
 
-    class azure.mgmt.containerservice.types.ManagedNamespace(TrackedResource):
+    class azure.mgmt.containerservice.types.ManagedNamespace(TrackedResource, total=False):
         key "eTag": str
         key "id": str
         key "location": Required[str]
@@ -12787,7 +12861,7 @@ namespace azure.mgmt.containerservice.types
         size: str
 
 
-    class azure.mgmt.containerservice.types.MeshMembership(ProxyResource):
+    class azure.mgmt.containerservice.types.MeshMembership(ProxyResource, total=False):
         key "eTag": str
         key "id": str
         key "managedBy": str
@@ -12905,7 +12979,7 @@ namespace azure.mgmt.containerservice.types
         id: str
 
 
-    class azure.mgmt.containerservice.types.PrivateEndpointConnection(ProxyResource):
+    class azure.mgmt.containerservice.types.PrivateEndpointConnection(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('PrivateEndpointConnectionProperties', module='types')
@@ -12948,7 +13022,7 @@ namespace azure.mgmt.containerservice.types
         status: Union[str, ConnectionStatus]
 
 
-    class azure.mgmt.containerservice.types.ProxyResource(Resource):
+    class azure.mgmt.containerservice.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -13048,7 +13122,7 @@ namespace azure.mgmt.containerservice.types
         mode: Union[str, ServiceMeshMode]
 
 
-    class azure.mgmt.containerservice.types.Snapshot(TrackedResource):
+    class azure.mgmt.containerservice.types.Snapshot(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -13192,7 +13266,7 @@ namespace azure.mgmt.containerservice.types
         start: str
 
 
-    class azure.mgmt.containerservice.types.TrackedResource(Resource):
+    class azure.mgmt.containerservice.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -13206,7 +13280,7 @@ namespace azure.mgmt.containerservice.types
         type: str
 
 
-    class azure.mgmt.containerservice.types.TrustedAccessRoleBinding(ProxyResource):
+    class azure.mgmt.containerservice.types.TrustedAccessRoleBinding(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[TrustedAccessRoleBindingProperties]

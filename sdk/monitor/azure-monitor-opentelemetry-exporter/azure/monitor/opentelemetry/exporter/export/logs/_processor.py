@@ -4,11 +4,33 @@
 from copy import copy
 from typing import Optional, Dict, Any
 
-from opentelemetry.sdk._logs import ReadWriteLogRecord
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogRecordExporter
+from opentelemetry.logs import LogRecord
+from opentelemetry.sdk.logs import ReadWriteLogRecord
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, LogRecordExporter
 from opentelemetry.trace import Span, get_current_span
 
 from azure.monitor.opentelemetry.exporter._constants import _LOG_SAMPLE_RATE_ATTR, _SAMPLE_RATE_KEY
+
+
+class _SampledLogRecord(LogRecord):
+    __slots__ = (_LOG_SAMPLE_RATE_ATTR,)
+
+    def __init__(self, record: LogRecord, sample_rate: float) -> None:
+        super().__init__(
+            timestamp=record.timestamp,
+            observed_timestamp=record.observed_timestamp,
+            context=record.context,
+            severity_text=record.severity_text,
+            severity_number=record.severity_number,
+            body=record.body,
+            attributes=record.attributes,
+            event_name=record.event_name,
+            exception=record.exception,
+        )
+        self.trace_id = record.trace_id
+        self.span_id = record.span_id
+        self.trace_flags = record.trace_flags
+        setattr(self, _LOG_SAMPLE_RATE_ATTR, sample_rate)
 
 
 def _get_span_sample_rate(span: Span) -> Optional[float]:
@@ -74,6 +96,5 @@ class _AzureBatchLogRecordProcessor(BatchLogRecordProcessor):
                     # The SDK clears context when batching. Keep the rate on our copy, not
                     # on the record shared with other processors or in a user attribute slot.
                     log_record = copy(log_record)
-                    log_record.log_record = copy(record)
-                    setattr(log_record.log_record, _LOG_SAMPLE_RATE_ATTR, sample_rate)
+                    log_record.log_record = _SampledLogRecord(record, sample_rate)
         super().on_emit(log_record)

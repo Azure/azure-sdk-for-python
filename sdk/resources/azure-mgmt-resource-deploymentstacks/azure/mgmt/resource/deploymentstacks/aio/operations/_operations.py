@@ -33,7 +33,7 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.async_arm_polling import AsyncARMPolling
 
-from ... import models as _models
+from ... import models as _models, types as _types
 from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from ..._utils.serialization import Deserializer, Serializer
 from ..._validation import api_version_validation
@@ -74,13 +74,12 @@ from ...operations._operations import (
 )
 from .._configuration import DeploymentStacksClientConfiguration
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
 List = list
 
 
-class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable=name-too-long
+class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -153,6 +152,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -174,7 +174,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
 
@@ -241,7 +241,10 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -254,7 +257,10 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStacksWhatIfResult], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStacksWhatIfResult],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -298,7 +304,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         self,
         resource_group_name: str,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -337,6 +343,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -363,7 +370,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -405,7 +412,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         self,
         resource_group_name: str,
         deployment_stacks_what_if_result_name: str,
-        resource: JSON,
+        resource: _types.DeploymentStacksWhatIfResult,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -419,7 +426,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
          Required.
         :type deployment_stacks_what_if_result_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -479,7 +486,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         self,
         resource_group_name: str,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStacksWhatIfResult]:
         """Creates or updates a Deployment stack at the specified scope.
@@ -490,10 +497,10 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         :param deployment_stacks_what_if_result_name: Name of the deployment stack what-if result.
          Required.
         :type deployment_stacks_what_if_result_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         DeploymentStacksWhatIfResult, JSON, IO[bytes] Required.
+        :param resource: Resource create parameters. Is either a DeploymentStacksWhatIfResult type or a
+         IO[bytes] type. Required.
         :type resource: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStacksWhatIfResult or
-         JSON or IO[bytes]
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStacksWhatIfResult. The
          DeploymentStacksWhatIfResult is compatible with MutableMapping
         :rtype:
@@ -708,6 +715,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -732,7 +740,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -790,14 +798,10 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -824,7 +828,7 @@ class DeploymentStacksWhatIfResultsAtResourceGroupOperations:  # pylint: disable
         )
 
 
-class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=name-too-long
+class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -887,6 +891,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -908,7 +913,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
 
@@ -971,7 +976,10 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -984,7 +992,10 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStacksWhatIfResult], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStacksWhatIfResult],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -1026,7 +1037,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
     async def _create_or_update_initial(
         self,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -1064,6 +1075,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1090,7 +1102,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1127,7 +1139,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
     async def begin_create_or_update(
         self,
         deployment_stacks_what_if_result_name: str,
-        resource: JSON,
+        resource: _types.DeploymentStacksWhatIfResult,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1138,7 +1150,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
          Required.
         :type deployment_stacks_what_if_result_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1192,7 +1204,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
     async def begin_create_or_update(
         self,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStacksWhatIfResult]:
         """Creates or updates a Deployment stack at the specified scope.
@@ -1200,10 +1212,10 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         :param deployment_stacks_what_if_result_name: Name of the deployment stack what-if result.
          Required.
         :type deployment_stacks_what_if_result_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         DeploymentStacksWhatIfResult, JSON, IO[bytes] Required.
+        :param resource: Resource create parameters. Is either a DeploymentStacksWhatIfResult type or a
+         IO[bytes] type. Required.
         :type resource: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStacksWhatIfResult or
-         JSON or IO[bytes]
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStacksWhatIfResult. The
          DeploymentStacksWhatIfResult is compatible with MutableMapping
         :rtype:
@@ -1402,6 +1414,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1426,7 +1439,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1474,14 +1487,10 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -1508,7 +1517,7 @@ class DeploymentStacksWhatIfResultsAtSubscriptionOperations:  # pylint: disable=
         )
 
 
-class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disable=name-too-long
+class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1573,6 +1582,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1594,7 +1604,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
 
@@ -1659,7 +1669,10 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1672,7 +1685,10 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStacksWhatIfResult], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStacksWhatIfResult],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -1715,7 +1731,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         self,
         management_group_id: str,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -1753,6 +1769,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1779,7 +1796,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1820,7 +1837,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         self,
         management_group_id: str,
         deployment_stacks_what_if_result_name: str,
-        resource: JSON,
+        resource: _types.DeploymentStacksWhatIfResult,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1833,7 +1850,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
          Required.
         :type deployment_stacks_what_if_result_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1891,7 +1908,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         self,
         management_group_id: str,
         deployment_stacks_what_if_result_name: str,
-        resource: Union[_models.DeploymentStacksWhatIfResult, JSON, IO[bytes]],
+        resource: Union[_models.DeploymentStacksWhatIfResult, _types.DeploymentStacksWhatIfResult, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStacksWhatIfResult]:
         """Creates or updates a Deployment stack at the specified scope.
@@ -1901,10 +1918,10 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         :param deployment_stacks_what_if_result_name: Name of the deployment stack what-if result.
          Required.
         :type deployment_stacks_what_if_result_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         DeploymentStacksWhatIfResult, JSON, IO[bytes] Required.
+        :param resource: Resource create parameters. Is either a DeploymentStacksWhatIfResult type or a
+         IO[bytes] type. Required.
         :type resource: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStacksWhatIfResult or
-         JSON or IO[bytes]
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStacksWhatIfResult or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStacksWhatIfResult. The
          DeploymentStacksWhatIfResult is compatible with MutableMapping
         :rtype:
@@ -2109,6 +2126,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2133,7 +2151,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2184,14 +2202,10 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStacksWhatIfResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -2218,7 +2232,7 @@ class DeploymentStacksWhatIfResultsAtManagementGroupOperations:  # pylint: disab
         )
 
 
-class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
+class DeploymentStacksOperations:  # pylint: disable=docstring-missing-param,too-many-public-methods
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2276,6 +2290,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2297,7 +2312,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStack, response.json())
 
@@ -2361,7 +2376,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2374,7 +2392,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStack], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStack],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2418,7 +2439,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -2457,6 +2478,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2481,7 +2503,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2523,7 +2545,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2537,7 +2559,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: The content of the action request. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2597,7 +2619,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStackValidateResult]:
         """Runs preflight validation on the Deployment stack template at the specified scope to verify its
@@ -2608,10 +2630,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :type resource_group_name: str
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: The content of the action request. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: The content of the action request. Is either a DeploymentStack type or
+         a IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStackValidateResult. The
          DeploymentStackValidateResult is compatible with MutableMapping
         :rtype:
@@ -2641,14 +2663,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStackValidateResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -2678,7 +2696,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -2717,6 +2735,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2743,7 +2762,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2784,7 +2803,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2797,7 +2816,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: Resource create parameters. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2842,7 +2861,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         resource_group_name: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStack]:
         """Creates or updates a Deployment stack at the specified scope.
@@ -2852,10 +2871,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :type resource_group_name: str
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: Resource create parameters. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: Resource create parameters. Is either a DeploymentStack type or a
+         IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStack. The DeploymentStack is
          compatible with MutableMapping
         :rtype:
@@ -2966,6 +2985,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2990,7 +3010,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3142,6 +3162,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3163,7 +3184,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStackTemplateDefinition, response.json())
 
@@ -3207,6 +3228,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3228,7 +3250,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStack, response.json())
 
@@ -3286,7 +3308,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3299,7 +3324,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStack], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStack],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -3335,7 +3363,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def _validate_stack_at_subscription_initial(
         self,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -3373,6 +3401,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3397,7 +3426,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3434,7 +3463,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def begin_validate_stack_at_subscription(
         self,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3445,7 +3474,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: The content of the action request. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3493,7 +3522,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def begin_validate_stack_at_subscription(
         self,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStackValidateResult]:
         """Runs preflight validation on the Deployment stack template at the specified scope to verify its
@@ -3501,10 +3530,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
 
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: The content of the action request. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: The content of the action request. Is either a DeploymentStack type or
+         a IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStackValidateResult. The
          DeploymentStackValidateResult is compatible with MutableMapping
         :rtype:
@@ -3533,14 +3562,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStackValidateResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -3569,7 +3594,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def _create_or_update_at_subscription_initial(  # pylint: disable=name-too-long
         self,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -3607,6 +3632,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3633,7 +3659,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3669,7 +3695,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def begin_create_or_update_at_subscription(
         self,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3679,7 +3705,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: Resource create parameters. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3719,17 +3745,17 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
     async def begin_create_or_update_at_subscription(
         self,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStack]:
         """Creates or updates a Deployment stack at the specified scope.
 
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: Resource create parameters. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: Resource create parameters. Is either a DeploymentStack type or a
+         IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStack. The DeploymentStack is
          compatible with MutableMapping
         :rtype:
@@ -3837,6 +3863,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3861,7 +3888,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4004,6 +4031,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4025,7 +4053,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStackTemplateDefinition, response.json())
 
@@ -4073,6 +4101,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4094,7 +4123,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStack, response.json())
 
@@ -4156,7 +4185,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -4169,7 +4201,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeploymentStack], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DeploymentStack],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -4206,7 +4241,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -4244,6 +4279,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4268,7 +4304,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4309,7 +4345,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4322,7 +4358,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: The content of the action request. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4374,7 +4410,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStackValidateResult]:
         """Runs preflight validation on the Deployment stack template at the specified scope to verify its
@@ -4384,10 +4420,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :type management_group_id: str
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: The content of the action request. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: The content of the action request. Is either a DeploymentStack type or
+         a IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStackValidateResult. The
          DeploymentStackValidateResult is compatible with MutableMapping
         :rtype:
@@ -4417,14 +4453,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DeploymentStackValidateResult, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -4454,7 +4486,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -4492,6 +4524,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4518,7 +4551,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4558,7 +4591,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: JSON,
+        deployment_stack: _types.DeploymentStack,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4570,7 +4603,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
         :param deployment_stack: Resource create parameters. Required.
-        :type deployment_stack: JSON
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4614,7 +4647,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         self,
         management_group_id: str,
         deployment_stack_name: str,
-        deployment_stack: Union[_models.DeploymentStack, JSON, IO[bytes]],
+        deployment_stack: Union[_models.DeploymentStack, _types.DeploymentStack, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.DeploymentStack]:
         """Creates or updates a Deployment stack at the specified scope.
@@ -4623,10 +4656,10 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         :type management_group_id: str
         :param deployment_stack_name: Name of the deployment stack. Required.
         :type deployment_stack_name: str
-        :param deployment_stack: Resource create parameters. Is one of the following types:
-         DeploymentStack, JSON, IO[bytes] Required.
-        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or JSON or
-         IO[bytes]
+        :param deployment_stack: Resource create parameters. Is either a DeploymentStack type or a
+         IO[bytes] type. Required.
+        :type deployment_stack: ~azure.mgmt.resource.deploymentstacks.models.DeploymentStack or
+         ~azure.mgmt.resource.deploymentstacks.types.DeploymentStack or IO[bytes]
         :return: An instance of AsyncLROPoller that returns DeploymentStack. The DeploymentStack is
          compatible with MutableMapping
         :rtype:
@@ -4736,6 +4769,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4760,7 +4794,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4909,6 +4943,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4930,7 +4965,7 @@ class DeploymentStacksOperations:  # pylint: disable=too-many-public-methods
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeploymentStackTemplateDefinition, response.json())
 

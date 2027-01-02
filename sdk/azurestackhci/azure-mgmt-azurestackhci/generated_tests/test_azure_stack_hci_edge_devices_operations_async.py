@@ -59,6 +59,10 @@ class TestAzureStackHCIEdgeDevicesOperationsAsync(AzureMgmtRecordedTestCase):
                         },
                         "provisioningState": "str",
                         "reportedProperties": {
+                            "confidentialVmProfile": {
+                                "igvmStatus": "str",
+                                "statusDetails": [{"code": "str", "message": "str"}],
+                            },
                             "deviceState": "str",
                             "extensionProfile": {
                                 "extensions": [

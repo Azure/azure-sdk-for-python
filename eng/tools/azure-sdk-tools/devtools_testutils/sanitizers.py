@@ -5,10 +5,12 @@
 # --------------------------------------------------------------------------
 from enum import Enum
 import json
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from .config import PROXY_URL
 from .helpers import get_http_client, get_recording_id, is_live, is_live_and_not_recording
+
+COMMON_MATCHER_EXCLUDED_HEADERS = "Authorization, x-ms-client-request-id, x-ms-request-id, Accept-Encoding"
 
 
 class Sanitizer(str, Enum):
@@ -110,6 +112,20 @@ def set_custom_default_matcher(**kwargs) -> None:
     x_recording_id = get_recording_id()
     request_args = _get_request_args(**kwargs)
     _send_matcher_request("CustomDefaultMatcher", {"x-recording-id": x_recording_id}, request_args)
+
+
+def ignore_api_version() -> None:
+    """Ignore API-version query values during playback, retaining common header exclusions.
+
+    Call from a fixture depending on test_proxy or during an active recorded test. Before a recording starts, this
+    configures the shared proxy matcher; during a test, it configures only that recording. This replaces any custom
+    matcher settings. Recording and live mode are unchanged.
+    """
+
+    set_custom_default_matcher(
+        excluded_headers=COMMON_MATCHER_EXCLUDED_HEADERS,
+        ignored_query_parameters="api-version",
+    )
 
 
 def set_headerless_matcher() -> None:
@@ -432,7 +448,12 @@ def add_uri_subscription_id_sanitizer(**kwargs) -> None:
     _send_sanitizer_request("UriSubscriptionIdSanitizer", request_args, {"x-recording-id": x_recording_id})
 
 
-def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], headers: Optional[Dict] = None) -> None:
+def add_batch_sanitizers(
+    sanitizers: Dict[str, List[Optional[Dict[str, Union[str, Dict[str, str]]]]]],
+    headers: Optional[Dict] = None,
+    *,
+    check_status: bool = False,
+) -> None:
     """Registers a batch of sanitizers at once.
 
     If live tests are being run with recording turned off via the AZURE_SKIP_LIVE_RECORDING environment variable, no
@@ -442,6 +463,7 @@ def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], 
         enum) and values should be lists containing dictionaries of sanitizer constructor parameters. The parameters
         should be formatted as key-value pairs aligning with keyword-only arguments to sanitizer methods.
     :type sanitizers: dict[str, list[Optional[dict]]]
+    :keyword bool check_status: Raise if the test proxy rejects the batch. Defaults to False.
     """
 
     if is_live_and_not_recording():
@@ -467,12 +489,14 @@ def add_batch_sanitizers(sanitizers: Dict[str, List[Optional[Dict[str, str]]]], 
                 headers_to_send[key] = headers[key]
 
     http_client = get_http_client()
-    http_client.request(
+    response = http_client.request(
         method="POST",
         url="{}/Admin/AddSanitizers".format(PROXY_URL()),
         headers=headers_to_send,
         body=json.dumps(data).encode("utf-8"),
     )
+    if check_status and not 200 <= response.status < 300:
+        raise RuntimeError(f"Test proxy rejected the sanitizer batch (HTTP {response.status}).")
 
 
 def remove_batch_sanitizers(sanitizers: List[str], headers: Optional[Dict] = None) -> None:

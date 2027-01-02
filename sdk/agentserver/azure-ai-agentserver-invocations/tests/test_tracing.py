@@ -770,3 +770,218 @@ def test_incoming_baggage_stamped_on_handler_spans():
 
 def test_project_endpoint_env_var():
     """FOUNDRY_PROJECT_ENDPOINT constant matches the expected env var name."""
+
+
+# ---------------------------------------------------------------------------
+# Public session name telemetry tests (I1, I1b, I5, I6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "cust-public-01"},
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+        {
+            "x-agent-session-id": "cust-public-01",
+            "baggage": "azure.ai.agentserver.session_id=other-value-01",
+        },
+    ],
+)
+@pytest.mark.parametrize("streaming", [False, True])
+def test_i1_i1b_post_uses_public_session_for_telemetry_while_preserving_query(monkeypatch, caplog, headers, streaming):
+    """I1 & I1b: POST keeps query X for handler/state/context/response-header while
+    baggage and log-record session_id (handler + streaming body) carry public session."""
+    import logging
+    from opentelemetry import baggage as _otel_baggage
+    from starlette.responses import JSONResponse, StreamingResponse
+    from starlette.testclient import TestClient
+    from azure.ai.agentserver.core import get_request_context
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    app = InvocationAgentServerHost(configure_observability=None)
+    inv_logger = logging.getLogger("azure.ai.agentserver")
+    observed: dict = {}
+
+    @app.invoke_handler
+    async def handle(request):
+        observed["handler_baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+        observed["state_session"] = request.state.session_id
+        observed["ctx_session"] = get_request_context().session_id
+        inv_logger.info("i1-handler-log")
+        if streaming:
+
+            async def _gen():
+                observed["stream_baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+                inv_logger.info("i1-stream-body-log")
+                yield b"data: chunk1\n\n"
+
+            return StreamingResponse(_gen(), media_type="text/event-stream")
+        return JSONResponse({"ok": True})
+
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+        with TestClient(app) as client:
+            resp = client.post(
+                "/invocations?agent_session_id=query-x",
+                json={"input": "hi"},
+                headers=headers,
+            )
+            assert resp.status_code == 200
+            _ = resp.text
+
+    assert resp.headers["x-agent-session-id"] == "query-x"
+    assert observed["state_session"] == "query-x"
+    assert observed["ctx_session"] == "query-x"
+    assert observed["handler_baggage"] == "cust-public-01"
+    handler_recs = [r for r in caplog.records if "i1-handler-log" in r.getMessage()]
+    assert handler_recs and getattr(handler_recs[0], "session_id", None) == "cust-public-01"
+    if streaming:
+        assert observed["stream_baggage"] == "cust-public-01"
+        stream_recs = [r for r in caplog.records if "i1-stream-body-log" in r.getMessage()]
+        assert stream_recs and getattr(stream_recs[0], "session_id", None) == "cust-public-01"
+    assert "Failed to detach context" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_i5_cold_start_durable_task_recovery_installs_filter_and_logs_public_session(
+    tmp_path, monkeypatch, caplog
+):
+    """I5: cold-start recovery with clean filter state and no preceding HTTP invocation
+    still logs record.session_id == public session via azure.ai.agentserver logger."""
+    import asyncio
+    import contextvars
+    import datetime as dt
+    import logging
+    import azure.ai.agentserver.core.tasks._manager as mgr_mod
+    import azure.ai.agentserver.invocations._invocation as inv_mod
+    from azure.ai.agentserver.core.tasks import TaskContext, task
+    from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
+    from azure.ai.agentserver.core.tasks._manager import TaskManager, _TELEMETRY_SESSION_KEY
+    from azure.ai.agentserver.core.tasks._models import TaskCreateRequest
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "inv-agent")
+
+    inv_logger = logging.getLogger("azure.ai.agentserver")
+    saved_filters = list(inv_logger.filters)
+    saved_installed = inv_mod._log_filter_installed  # pylint: disable=protected-access
+    for flt in list(inv_logger.filters):
+        if isinstance(flt, inv_mod._InvocationLogFilter):  # pylint: disable=protected-access
+            inv_logger.removeFilter(flt)
+    inv_mod._log_filter_installed = False  # pylint: disable=protected-access
+
+    recovered_done = asyncio.Event()
+
+    @task(name="i5-recovered-task")
+    async def recovered_handler(ctx: TaskContext[dict]) -> str:
+        inv_logger.info("i5-recovered-body-log")
+        recovered_done.set()
+        return "ok"
+
+    provider = LocalFileTaskProvider(base_dir=tmp_path)
+    await provider.create(
+        TaskCreateRequest(
+            id="task-i5-cold",
+            agent_name="inv-agent",
+            session_id="wp-native-01",
+            status="in_progress",
+            title="i5",
+            payload={"input": {"k": "v"}, "schema_version": "1", _TELEMETRY_SESSION_KEY: "cust-public-01"},
+            source={"type": "agentserver.task", "name": "i5-recovered-task", "hosting_environment": ""},
+            lease_owner="inv-agent|session:wp-native-01",
+            lease_instance_id="old-inst",
+            lease_duration_seconds=60,
+        )
+    )
+    info = await provider.get("task-i5-cold")
+    assert info is not None and info.lease is not None
+    info.lease.expires_at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=300)).isoformat()
+    provider._write_task(info)  # pylint: disable=protected-access
+
+    try:
+        # Constructing host installs _InvocationLogFilter eagerly without any HTTP call
+        app = InvocationAgentServerHost(configure_observability=None)
+        assert inv_mod._log_filter_installed is True  # pylint: disable=protected-access
+
+        manager = TaskManager(config=app.config, provider=provider)
+        mgr_mod._manager = manager
+        manager.register_resume_callback(
+            "i5-recovered-task", recovered_handler._fn, recovered_handler._opts
+        )  # pylint: disable=protected-access
+        with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+            await contextvars.Context().run(asyncio.create_task, manager.startup())
+            await asyncio.wait_for(recovered_done.wait(), timeout=5.0)
+        await manager.shutdown()
+    finally:
+        mgr_mod._manager = None
+        for flt in list(inv_logger.filters):
+            if isinstance(flt, inv_mod._InvocationLogFilter):  # pylint: disable=protected-access
+                inv_logger.removeFilter(flt)
+        for flt in saved_filters:
+            if flt not in inv_logger.filters:
+                inv_logger.addFilter(flt)
+        inv_mod._log_filter_installed = saved_installed  # pylint: disable=protected-access
+
+    recs = [r for r in caplog.records if "i5-recovered-body-log" in r.getMessage()]
+    assert recs and getattr(recs[0], "session_id", None) == "cust-public-01"
+
+
+@pytest.mark.asyncio
+async def test_i6_invalid_header_falls_back_and_local_durable_task_persists_slot(tmp_path, monkeypatch):
+    """I6: invalid x-agent-session-id header is ignored; local durable task started
+    inside POST persists the session baggage into telemetry_session_id."""
+    import httpx
+    from opentelemetry import baggage as _otel_baggage
+    from starlette.responses import JSONResponse
+    import azure.ai.agentserver.core.tasks._manager as mgr_mod
+    from azure.ai.agentserver.core.tasks import (
+        TaskContext,
+        multi_turn_task,
+        resilient_tasks_enabled,
+        set_resilient_tasks_enabled,
+    )
+    from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
+    from azure.ai.agentserver.core.tasks._manager import TaskManager, _TELEMETRY_SESSION_KEY
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "env-local-01")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "inv-local")
+
+    @multi_turn_task(name="i6-local-task")
+    async def local_task(ctx: TaskContext[dict]) -> str:
+        return "ok"
+
+    prev_enabled = resilient_tasks_enabled()
+    set_resilient_tasks_enabled(True)
+    provider = LocalFileTaskProvider(base_dir=tmp_path)
+    app = InvocationAgentServerHost(configure_observability=None)
+    observed: dict = {}
+
+    @app.invoke_handler
+    async def handle(request):
+        observed["baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+        run = await local_task.start(task_id="task-i6-local", input={"x": 1})
+        await run.result()
+        return JSONResponse({"ok": True})
+
+    manager = TaskManager(config=app.config, provider=provider)
+    mgr_mod._manager = manager
+    app._task_manager = manager  # pylint: disable=protected-access
+    await manager.startup()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/invocations",
+                json={},
+                headers={"x-agent-session-id": "bad+header"},
+            )
+            assert resp.status_code == 200
+            assert resp.headers["x-agent-session-id"] == "env-local-01"
+    finally:
+        await manager.shutdown()
+        mgr_mod._manager = None
+        set_resilient_tasks_enabled(prev_enabled)
+
+    assert observed["baggage"] == "env-local-01"
+    stored = await provider.get("task-i6-local")
+    assert stored is not None and (stored.payload or {}).get(_TELEMETRY_SESSION_KEY) == "env-local-01"

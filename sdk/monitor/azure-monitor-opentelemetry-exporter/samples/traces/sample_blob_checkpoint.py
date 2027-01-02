@@ -48,7 +48,6 @@ BLOB_CONTAINER_NAME = "your-blob-container-name"  # Please make sure the blob co
 def on_event(partition_context, event):
     # Put your code here.
     # Avoid time-consuming operations.
-    print(event)
     partition_context.update_checkpoint(event)
 
 

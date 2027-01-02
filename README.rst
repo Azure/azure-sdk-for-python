@@ -88,6 +88,3 @@ Learn More
 ==========
 
 `Microsoft Azure Python Developer Center <http://azure.microsoft.com/en-us/develop/python/>`__
-
-
-.. image::  https://azure-sdk-impressions.azurewebsites.net/api/impressions/azure-sdk-for-python%2FREADME.png

@@ -52,5 +52,5 @@ with tracer.start_as_current_span(name="MyApplication2"):
         with client.get_queue_receiver(queue_name=queue_name, max_wait_time=5) as receiver:
             # Receive all messages
             for msg in receiver:
-                print("Received: " + str(msg))
+                print("Messages received")
                 receiver.complete_message(msg)

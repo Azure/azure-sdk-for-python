@@ -60,8 +60,8 @@ Describe 'Strict model and dependency quota values' {
 Describe 'Subscription-specific Standard dependency eligibility' {
     BeforeEach {
         $script:regionalSubscription = '11111111-1111-1111-1111-111111111111'
-        $script:searchOfferings = @{ value = @(@{ regionName = 'West US 3'; skus = @(@{ name = 'standard' }) }) }
-        $script:searchUsage = @{ value = @(@{ name = @{ value = 'standard' }; currentValue = 0; limit = 12; unit = 'Count' }) }
+        $script:searchOfferings = @{ value = @(@{ regionName = 'West US 3'; skus = @(@{ name = 'basic' }) }) }
+        $script:searchUsage = @{ value = @(@{ name = @{ value = 'basic' }; currentValue = 0; limit = 12; unit = 'Count' }) }
         $script:cosmosLocations = @{ value = @(@{
             name = 'West US 3'; properties = @{ isSubscriptionRegionAccessAllowedForRegular = $true }
         }) }
@@ -89,11 +89,18 @@ Describe 'Subscription-specific Standard dependency eligibility' {
     }
 
     It 'also supports the documented nested Search SKU shape' {
-        $script:searchOfferings.value[0].skus = @(@{ sku = @{ name = 'standard' } })
+        $script:searchOfferings.value[0].skus = @(@{ sku = @{ name = 'basic' } })
         Assert-SampleRegionAvailability -SubscriptionId $script:regionalSubscription -Location 'westus3'
     }
 
-    It 'rejects Search regions with no offered S1 capacity' {
+    It 'does not accept Standard-only Search offerings' {
+        $script:searchOfferings.value[0].skus = @(@{ name = 'standard' })
+        { Assert-SampleRegionAvailability -SubscriptionId $script:regionalSubscription -Location 'westus3' } |
+            Should Throw 'AI Search Basic is not offered'
+        Assert-MockCalled Invoke-SampleAzure -Times 1 -Exactly -Scope It
+    }
+
+    It 'rejects Search regions with no offered Basic capacity' {
         $script:searchOfferings.value[0].skus = @()
         { Assert-SampleRegionAvailability -SubscriptionId $script:regionalSubscription -Location 'westus3' } |
             Should Throw 'not offered'
@@ -112,10 +119,10 @@ Describe 'Subscription-specific Standard dependency eligibility' {
             Should Throw 'Cannot verify'
     }
 
-    It 'rejects exhausted Search service quota even when S1 is offered' {
+    It 'rejects exhausted Search service quota even when Basic is offered' {
         $script:searchUsage.value[0].currentValue = 12
         { Assert-SampleRegionAvailability -SubscriptionId $script:regionalSubscription -Location 'westus3' } |
-            Should Throw 'AI Search S1 service quota'
+            Should Throw 'AI Search Basic service quota'
     }
 
     It 'requires explicit boolean Cosmos subscription access: <Label>' -TestCases @(

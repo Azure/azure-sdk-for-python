@@ -16,6 +16,7 @@ extends:
       # All 5 service stages run in parallel, and with no parallel limits the tests may get throttled.
       MaxParallel: 2
       ServiceDirectory: storage
+      UseRust: true
       InjectedPackages: $(InjectedPackages)
       Packages: ${{ parameters.Services }}
       MatrixReplace:

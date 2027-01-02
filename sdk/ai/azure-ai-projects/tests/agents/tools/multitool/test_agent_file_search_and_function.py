@@ -14,7 +14,7 @@ All tests use the same tool combination but different inputs and workflows.
 
 import json
 from io import BytesIO
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from openai.types.responses.response_input_param import FunctionCallOutput, ResponseInputParam
 from azure.ai.projects.models import PromptAgentDefinition, FileSearchTool, FunctionTool
@@ -23,7 +23,7 @@ from azure.ai.projects.models import PromptAgentDefinition, FileSearchTool, Func
 class TestAgentFileSearchAndFunction(TestBase):
     """Tests for agents using File Search + Function Tool combination."""
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_data_analysis_workflow(self, **kwargs):
         """
@@ -154,7 +154,7 @@ Overall Total Revenue: $129,000
         openai_client.vector_stores.delete(vector_store.id)
         print("Cleanup completed")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_empty_vector_store_handling(self, **kwargs):
         """
@@ -229,7 +229,7 @@ Overall Total Revenue: $129,000
         openai_client.vector_stores.delete(vector_store.id)
         print("Cleanup completed")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_python_code_file_search(self, **kwargs):
         """
@@ -358,7 +358,7 @@ print(f"Sum: {result}")
         openai_client.vector_stores.delete(vector_store.id)
         print("Cleanup completed")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_multi_turn_search_and_save_workflow(self, **kwargs):  # pylint: disable=too-many-statements,too-many-locals
         """

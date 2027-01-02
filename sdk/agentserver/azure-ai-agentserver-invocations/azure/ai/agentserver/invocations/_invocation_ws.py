@@ -36,6 +36,7 @@ from azure.ai.agentserver.core import (  # pylint: disable=no-name-in-module
     reset_request_context,
     set_request_context,
 )
+from azure.ai.agentserver.core._tracing import _telemetry_session_id
 from azure.ai.agentserver.core.platform_headers import FOUNDRY_CALL_ID, USER_ID
 
 from ._constants import InvocationsWSConstants
@@ -214,6 +215,7 @@ class _WSHandlerMixin(_MixinBase):
         # ``POST /invocations`` endpoint (minus the query-param override,
         # which has no equivalent ergonomic on a long-lived WS connection).
         session_id = self.config.session_id or str(uuid.uuid4())
+        telemetry_session_id = _telemetry_session_id() or session_id
         start_ns = time.monotonic_ns()
 
         # NOTE: when no ``@ws_handler`` is registered, the route itself is
@@ -226,14 +228,14 @@ class _WSHandlerMixin(_MixinBase):
         except Exception as exc:  # pylint: disable=broad-exception-caught
             await self._finalize_session(
                 websocket=None,
-                session_id=session_id,
+                session_id=telemetry_session_id,
                 start_ns=start_ns,
                 close_code=InvocationsWSConstants.CLOSE_INTERNAL_ERROR,
                 error_code="accept_failed",
             )
             logger.error(
                 "WebSocket accept failed for session %s: %s",
-                session_id,
+                telemetry_session_id,
                 exc,
                 exc_info=True,
             )
@@ -259,7 +261,7 @@ class _WSHandlerMixin(_MixinBase):
                 session_id=session_id,
                 original_subject=original_subject,
             ))
-            close_code, handler_exc = await self._invoke_user_handler(websocket, session_id)
+            close_code, handler_exc = await self._invoke_user_handler(websocket, telemetry_session_id)
         except BaseException as exc:  # pylint: disable=broad-exception-caught
             # ``_invoke_user_handler`` catches ``Exception`` but not
             # ``BaseException`` (notably ``asyncio.CancelledError``).  Capture
@@ -279,7 +281,7 @@ class _WSHandlerMixin(_MixinBase):
                 error_code = "internal_error" if isinstance(handler_exc, Exception) else "cancelled"
             await self._finalize_session(
                 websocket=websocket,
-                session_id=session_id,
+                session_id=telemetry_session_id,
                 start_ns=start_ns,
                 close_code=close_code,
                 error_code=error_code,

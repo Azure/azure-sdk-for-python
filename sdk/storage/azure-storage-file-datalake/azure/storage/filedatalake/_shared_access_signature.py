@@ -198,10 +198,10 @@ def generate_file_system_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.
@@ -328,10 +328,10 @@ def generate_directory_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.
@@ -466,10 +466,10 @@ def generate_file_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.

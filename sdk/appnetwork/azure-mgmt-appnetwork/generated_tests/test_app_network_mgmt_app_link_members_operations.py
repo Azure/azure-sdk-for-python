@@ -45,6 +45,7 @@ class TestAppNetworkMgmtAppLinkMembersOperations(AzureMgmtRecordedTestCase):
                     "metadata": {"resourceId": "str"},
                     "clusterType": "str",
                     "connectivityProfile": {
+                        "controlPlaneFqdn": "str",
                         "eastWestGateway": {"visibility": "str"},
                         "network": "str",
                         "privateConnect": {"subnetResourceId": "str"},

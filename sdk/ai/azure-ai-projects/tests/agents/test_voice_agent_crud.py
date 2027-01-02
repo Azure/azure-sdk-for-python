@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 from azure.core.exceptions import ResourceNotFoundError
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport, add_general_regex_sanitizer
 from azure.ai.projects.models import (
     AgentDetails,
@@ -42,7 +42,7 @@ class TestVoiceAgentCrud(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud.py::TestVoiceAgentCrud::test_voice_agent_crud -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy()
     def test_voice_agent_crud(self, **kwargs):
         """
@@ -129,7 +129,7 @@ class TestVoiceAgentCrud(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud.py::TestVoiceAgentCrud::test_voice_agent_disable_enable -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_voice_agent_disable_enable(self, **kwargs):
         """
@@ -189,7 +189,7 @@ class TestVoiceAgentCrud(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud.py::TestVoiceAgentCrud::test_generate_agent -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy()
     def test_generate_agent(self, **kwargs):
         """

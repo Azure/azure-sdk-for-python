@@ -126,6 +126,8 @@ from ...operations._operations import (
     build_deleted_servers_list_request,
     build_deleted_servers_recover_request,
     build_distributed_availability_groups_create_or_update_request,
+    build_distributed_availability_groups_database_operations_get_request,
+    build_distributed_availability_groups_database_operations_list_by_distributed_availability_group_request,
     build_distributed_availability_groups_delete_request,
     build_distributed_availability_groups_failover_request,
     build_distributed_availability_groups_get_request,
@@ -264,6 +266,10 @@ from ...operations._operations import (
     build_long_term_retention_managed_instance_backups_list_by_resource_group_database_request,
     build_long_term_retention_managed_instance_backups_list_by_resource_group_instance_request,
     build_long_term_retention_managed_instance_backups_list_by_resource_group_location_request,
+    build_long_term_retention_managed_instance_backups_lock_time_based_immutability_by_resource_group_request,
+    build_long_term_retention_managed_instance_backups_remove_legal_hold_immutability_by_resource_group_request,
+    build_long_term_retention_managed_instance_backups_remove_time_based_immutability_by_resource_group_request,
+    build_long_term_retention_managed_instance_backups_set_legal_hold_immutability_by_resource_group_request,
     build_long_term_retention_policies_create_or_update_request,
     build_long_term_retention_policies_get_request,
     build_long_term_retention_policies_list_by_database_request,
@@ -280,6 +286,8 @@ from ...operations._operations import (
     build_managed_database_columns_get_request,
     build_managed_database_columns_list_by_database_request,
     build_managed_database_columns_list_by_table_request,
+    build_managed_database_from_dropped_managed_instance_backup_short_term_retention_policies_get_request,
+    build_managed_database_from_dropped_managed_instance_backup_short_term_retention_policies_list_by_restorable_dropped_managed_database_request,
     build_managed_database_move_operations_get_request,
     build_managed_database_move_operations_list_by_location_request,
     build_managed_database_queries_get_request,
@@ -350,6 +358,10 @@ from ...operations._operations import (
     build_managed_instance_keys_delete_request,
     build_managed_instance_keys_get_request,
     build_managed_instance_keys_list_by_instance_request,
+    build_managed_instance_long_term_retention_backups_lock_time_based_immutability_request,
+    build_managed_instance_long_term_retention_backups_remove_legal_hold_immutability_request,
+    build_managed_instance_long_term_retention_backups_remove_time_based_immutability_request,
+    build_managed_instance_long_term_retention_backups_set_legal_hold_immutability_request,
     build_managed_instance_long_term_retention_policies_create_or_update_request,
     build_managed_instance_long_term_retention_policies_delete_request,
     build_managed_instance_long_term_retention_policies_get_request,
@@ -363,6 +375,9 @@ from ...operations._operations import (
     build_managed_instance_private_endpoint_connections_list_by_managed_instance_request,
     build_managed_instance_private_link_resources_get_request,
     build_managed_instance_private_link_resources_list_by_managed_instance_request,
+    build_managed_instance_server_protection_settings_create_or_update_request,
+    build_managed_instance_server_protection_settings_get_request,
+    build_managed_instance_server_protection_settings_list_by_managed_instance_request,
     build_managed_instance_tde_certificates_create_request,
     build_managed_instance_vulnerability_assessments_create_or_update_request,
     build_managed_instance_vulnerability_assessments_delete_request,
@@ -413,6 +428,12 @@ from ...operations._operations import (
     build_private_endpoint_connections_list_by_server_request,
     build_private_link_resources_get_request,
     build_private_link_resources_list_by_server_request,
+    build_reader_endpoints_create_or_update_request,
+    build_reader_endpoints_delete_request,
+    build_reader_endpoints_get_request,
+    build_reader_endpoints_list_by_server_request,
+    build_reader_endpoints_list_list_by_database_request,
+    build_reader_endpoints_update_request,
     build_recommended_sensitivity_labels_update_request,
     build_recoverable_databases_get_request,
     build_recoverable_databases_list_by_server_request,
@@ -428,8 +449,12 @@ from ...operations._operations import (
     build_replication_links_update_request,
     build_restorable_dropped_databases_get_request,
     build_restorable_dropped_databases_list_by_server_request,
+    build_restorable_dropped_managed_databases_from_dropped_managed_instance_get_request,
+    build_restorable_dropped_managed_databases_from_dropped_managed_instance_list_by_dropped_managed_instance_request,
     build_restorable_dropped_managed_databases_get_request,
     build_restorable_dropped_managed_databases_list_by_instance_request,
+    build_restorable_dropped_managed_instances_by_location_get_request,
+    build_restorable_dropped_managed_instances_by_location_list_by_location_request,
     build_restore_points_create_request,
     build_restore_points_delete_request,
     build_restore_points_get_request,
@@ -453,6 +478,8 @@ from ...operations._operations import (
     build_server_automatic_tuning_update_request,
     build_server_azure_ad_administrators_create_or_update_request,
     build_server_azure_ad_administrators_delete_request,
+    build_server_azure_ad_administrators_disable_request,
+    build_server_azure_ad_administrators_enable_request,
     build_server_azure_ad_administrators_get_request,
     build_server_azure_ad_administrators_list_by_server_request,
     build_server_azure_ad_only_authentications_create_or_update_request,
@@ -481,6 +508,9 @@ from ...operations._operations import (
     build_server_keys_get_request,
     build_server_keys_list_by_server_request,
     build_server_operations_list_by_server_request,
+    build_server_protection_settings_create_or_update_request,
+    build_server_protection_settings_get_request,
+    build_server_protection_settings_list_by_server_request,
     build_server_security_alert_policies_create_or_update_request,
     build_server_security_alert_policies_get_request,
     build_server_security_alert_policies_list_by_server_request,
@@ -559,6 +589,9 @@ from ...operations._operations import (
     build_tde_certificates_create_request,
     build_time_zones_get_request,
     build_time_zones_list_by_location_request,
+    build_top_queries_list_by_database_request,
+    build_top_queries_query_text_list_by_query_request,
+    build_top_query_statistics_list_by_query_request,
     build_transparent_data_encryptions_create_or_update_request,
     build_transparent_data_encryptions_get_request,
     build_transparent_data_encryptions_list_by_database_request,
@@ -4183,7 +4216,13 @@ class DatabasesOperations:  # pylint: disable=docstring-missing-param,too-many-p
     @distributed_trace
     @api_version_validation(
         params_added_on={"2025-02-01-preview": ["top", "skip", "filter", "orderby"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_server(
         self,
@@ -5683,6 +5722,300 @@ class DatabasesOperations:  # pylint: disable=docstring-missing-param,too-many-p
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
                 List[_models.Database],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class TopQueryStatisticsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`top_query_statistics` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "database_name",
+                "top_query_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_query(
+        self, resource_group_name: str, server_name: str, database_name: str, top_query_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.QueryStatisticsDatabase"]:
+        """Get query statistics.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param database_name: The name of the database. Required.
+        :type database_name: str
+        :param top_query_name: The query ID. Required.
+        :type top_query_name: str
+        :return: An iterator like instance of QueryStatisticsDatabase
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.QueryStatisticsDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.QueryStatisticsDatabase]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_top_query_statistics_list_by_query_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    database_name=database_name,
+                    top_query_name=top_query_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.QueryStatisticsDatabase],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class TopQueriesQueryTextOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`top_queries_query_text` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "database_name",
+                "top_query_name",
+                "include_query_text",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_query(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        database_name: str,
+        top_query_name: str,
+        *,
+        include_query_text: Optional[bool] = None,
+        **kwargs: Any
+    ) -> AsyncItemPaged["_models.QueryTextDatabase"]:
+        """Gets the text of a query in a database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param database_name: The name of the database. Required.
+        :type database_name: str
+        :param top_query_name: The numeric query identifier. Required.
+        :type top_query_name: str
+        :keyword include_query_text: Whether to include query text in the response. Defaults to false.
+         Default value is None.
+        :paramtype include_query_text: bool
+        :return: An iterator like instance of QueryTextDatabase
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.QueryTextDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.QueryTextDatabase]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_top_queries_query_text_list_by_query_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    database_name=database_name,
+                    top_query_name=top_query_name,
+                    subscription_id=self._config.subscription_id,
+                    include_query_text=include_query_text,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.QueryTextDatabase],
                 deserialized.get("value", []),
             )
             if cls:
@@ -24133,6 +24466,254 @@ class ManagedInstancesOperations:  # pylint: disable=docstring-missing-param,too
         return AsyncItemPaged(get_next, extract_data)
 
 
+class DistributedAvailabilityGroupsDatabaseOperationsOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`distributed_availability_groups_database_operations` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "distributed_availability_group_name",
+                "operation_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        distributed_availability_group_name: str,
+        operation_id: str,
+        **kwargs: Any
+    ) -> _models.DistributedAvailabilityGroupDatabaseOperation:
+        """Gets a database operation of the distributed availability group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param distributed_availability_group_name: The distributed availability group name. Required.
+        :type distributed_availability_group_name: str
+        :param operation_id: The database operation identifier. Required.
+        :type operation_id: str
+        :return: DistributedAvailabilityGroupDatabaseOperation. The
+         DistributedAvailabilityGroupDatabaseOperation is compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.DistributedAvailabilityGroupDatabaseOperation
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.DistributedAvailabilityGroupDatabaseOperation] = kwargs.pop("cls", None)
+
+        _request = build_distributed_availability_groups_database_operations_get_request(
+            resource_group_name=resource_group_name,
+            managed_instance_name=managed_instance_name,
+            distributed_availability_group_name=distributed_availability_group_name,
+            operation_id=operation_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.DistributedAvailabilityGroupDatabaseOperation, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "distributed_availability_group_name",
+                "filter",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_distributed_availability_group(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        distributed_availability_group_name: str,
+        *,
+        filter: Optional[str] = None,
+        **kwargs: Any
+    ) -> AsyncItemPaged["_models.DistributedAvailabilityGroupDatabaseOperation"]:
+        """Gets a list of database operations for the distributed availability group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param distributed_availability_group_name: The distributed availability group name. Required.
+        :type distributed_availability_group_name: str
+        :keyword filter: An OData filter expression that filters elements in the collection. Default
+         value is None.
+        :paramtype filter: str
+        :return: An iterator like instance of DistributedAvailabilityGroupDatabaseOperation
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.DistributedAvailabilityGroupDatabaseOperation]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DistributedAvailabilityGroupDatabaseOperation]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_distributed_availability_groups_database_operations_list_by_distributed_availability_group_request(
+                    resource_group_name=resource_group_name,
+                    managed_instance_name=managed_instance_name,
+                    distributed_availability_group_name=distributed_availability_group_name,
+                    subscription_id=self._config.subscription_id,
+                    filter=filter,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DistributedAvailabilityGroupDatabaseOperation],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
 class ElasticPoolsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
@@ -27080,6 +27661,1084 @@ class FailoverGroupsOperations:  # pylint: disable=docstring-missing-param
         return AsyncLROPoller[_models.FailoverGroup](
             self._client, raw_result, get_long_running_output, polling_method  # type: ignore
         )
+
+
+class ReaderEndpointsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`reader_endpoints` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self, resource_group_name: str, server_name: str, reader_endpoint_name: str, **kwargs: Any
+    ) -> _models.ReaderEndpoint:
+        """Gets a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :return: ReaderEndpoint. The ReaderEndpoint is compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.ReaderEndpoint
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ReaderEndpoint] = kwargs.pop("cls", None)
+
+        _request = build_reader_endpoints_get_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            reader_endpoint_name=reader_endpoint_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.ReaderEndpoint, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: Union[_models.ReaderEndpoint, _types.ReaderEndpoint, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_reader_endpoints_create_or_update_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            reader_endpoint_name=reader_endpoint_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        response_headers["Azure-AsyncOperation"] = self._deserialize(
+            "str", response.headers.get("Azure-AsyncOperation")
+        )
+        response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+        response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: _models.ReaderEndpoint,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Creates or updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint parameters. Required.
+        :type parameters: ~azure.mgmt.sql.models.ReaderEndpoint
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: _types.ReaderEndpoint,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Creates or updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint parameters. Required.
+        :type parameters: ~azure.mgmt.sql.types.ReaderEndpoint
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Creates or updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint parameters. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: Union[_models.ReaderEndpoint, _types.ReaderEndpoint, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Creates or updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint parameters. Is either a ReaderEndpoint type or a
+         IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.sql.models.ReaderEndpoint or ~azure.mgmt.sql.types.ReaderEndpoint
+         or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ReaderEndpoint] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                reader_endpoint_name=reader_endpoint_name,
+                parameters=parameters,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response_headers = {}
+            response = pipeline_response.http_response
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+            deserialized = _deserialize(_models.ReaderEndpoint, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ReaderEndpoint].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ReaderEndpoint](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _update_initial(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: Union[_models.ReaderEndpointUpdate, _types.ReaderEndpointUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_reader_endpoints_update_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            reader_endpoint_name=reader_endpoint_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: _models.ReaderEndpointUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint patch parameters. Required.
+        :type parameters: ~azure.mgmt.sql.models.ReaderEndpointUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: _types.ReaderEndpointUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint patch parameters. Required.
+        :type parameters: ~azure.mgmt.sql.types.ReaderEndpointUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint patch parameters. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        reader_endpoint_name: str,
+        parameters: Union[_models.ReaderEndpointUpdate, _types.ReaderEndpointUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ReaderEndpoint]:
+        """Updates a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :param parameters: The reader endpoint patch parameters. Is either a ReaderEndpointUpdate type
+         or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.sql.models.ReaderEndpointUpdate or
+         ~azure.mgmt.sql.types.ReaderEndpointUpdate or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns ReaderEndpoint. The ReaderEndpoint is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ReaderEndpoint] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._update_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                reader_endpoint_name=reader_endpoint_name,
+                parameters=parameters,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ReaderEndpoint, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ReaderEndpoint].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ReaderEndpoint](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _delete_initial(
+        self, resource_group_name: str, server_name: str, reader_endpoint_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_reader_endpoints_delete_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            reader_endpoint_name=reader_endpoint_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "reader_endpoint_name",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_delete(
+        self, resource_group_name: str, server_name: str, reader_endpoint_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Deletes a reader endpoint.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param reader_endpoint_name: The name of the reader endpoint. Required.
+        :type reader_endpoint_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                reader_endpoint_name=reader_endpoint_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": ["api_version", "subscription_id", "resource_group_name", "server_name", "accept"]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_server(
+        self, resource_group_name: str, server_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.ReaderEndpoint"]:
+        """Lists the reader endpoints for a server.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :return: An iterator like instance of ReaderEndpoint
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ReaderEndpoint]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_reader_endpoints_list_by_server_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ReaderEndpoint],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class ReaderEndpointsListOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`reader_endpoints_list` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "database_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_database(
+        self, resource_group_name: str, server_name: str, database_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.ReaderEndpoint"]:
+        """Lists the reader endpoints for a primary server and database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server containing the reader endpoint. Required.
+        :type server_name: str
+        :param database_name: Primary database whose reader endpoints need to be listed. Required.
+        :type database_name: str
+        :return: An iterator like instance of ReaderEndpoint
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.ReaderEndpoint]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ReaderEndpoint]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_reader_endpoints_list_list_by_database_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    database_name=database_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ReaderEndpoint],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
 
 
 class GeoBackupPoliciesOperations:  # pylint: disable=docstring-missing-param
@@ -38539,7 +40198,13 @@ class LongTermRetentionBackupsOperations:  # pylint: disable=docstring-missing-p
     @distributed_trace
     @api_version_validation(
         params_added_on={"2026-08-01-preview": ["skiptoken", "top"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_location(
         self,
@@ -38663,7 +40328,13 @@ class LongTermRetentionBackupsOperations:  # pylint: disable=docstring-missing-p
     @distributed_trace
     @api_version_validation(
         params_added_on={"2026-08-01-preview": ["skiptoken", "top"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_server(
         self,
@@ -38791,7 +40462,13 @@ class LongTermRetentionBackupsOperations:  # pylint: disable=docstring-missing-p
     @distributed_trace
     @api_version_validation(
         params_added_on={"2026-08-01-preview": ["skiptoken", "top"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_resource_group_location(
         self,
@@ -38920,7 +40597,13 @@ class LongTermRetentionBackupsOperations:  # pylint: disable=docstring-missing-p
     @distributed_trace
     @api_version_validation(
         params_added_on={"2026-08-01-preview": ["skiptoken", "top"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_resource_group_server(
         self,
@@ -39299,6 +40982,742 @@ class LongTermRetentionManagedInstanceBackupsOperations:  # pylint: disable=docs
                 deserialization_callback=get_long_running_output,
             )
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _lock_time_based_immutability_by_resource_group_initial(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = (
+            build_long_term_retention_managed_instance_backups_lock_time_based_immutability_by_resource_group_request(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                subscription_id=self._config.subscription_id,
+                api_version=self._config.api_version,
+                headers=_headers,
+                params=_params,
+            )
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_lock_time_based_immutability_by_resource_group(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Lock time based immutability of an existing managed instance long term retention backup.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._lock_time_based_immutability_by_resource_group_initial(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _remove_legal_hold_immutability_by_resource_group_initial(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = (
+            build_long_term_retention_managed_instance_backups_remove_legal_hold_immutability_by_resource_group_request(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                subscription_id=self._config.subscription_id,
+                api_version=self._config.api_version,
+                headers=_headers,
+                params=_params,
+            )
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_remove_legal_hold_immutability_by_resource_group(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Remove legal hold immutability of an existing managed instance long term retention backup.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._remove_legal_hold_immutability_by_resource_group_initial(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _remove_time_based_immutability_by_resource_group_initial(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = (
+            build_long_term_retention_managed_instance_backups_remove_time_based_immutability_by_resource_group_request(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                subscription_id=self._config.subscription_id,
+                api_version=self._config.api_version,
+                headers=_headers,
+                params=_params,
+            )
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_remove_time_based_immutability_by_resource_group(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Remove time based immutability of an existing managed instance long term retention backup.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._remove_time_based_immutability_by_resource_group_initial(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _set_legal_hold_immutability_by_resource_group_initial(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = (
+            build_long_term_retention_managed_instance_backups_set_legal_hold_immutability_by_resource_group_request(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                subscription_id=self._config.subscription_id,
+                api_version=self._config.api_version,
+                headers=_headers,
+                params=_params,
+            )
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_set_legal_hold_immutability_by_resource_group(  # pylint: disable=name-too-long
+        self,
+        resource_group_name: str,
+        location_name: str,
+        managed_instance_name: str,
+        database_name: str,
+        backup_name: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Set legal hold immutability of an existing managed instance long term retention backup.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._set_legal_hold_immutability_by_resource_group_initial(
+                resource_group_name=resource_group_name,
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
     @distributed_trace
     def list_by_resource_group_database(
@@ -40241,6 +42660,676 @@ class LongTermRetentionManagedInstanceBackupsOperations:  # pylint: disable=docs
             return pipeline_response
 
         return AsyncItemPaged(get_next, extract_data)
+
+
+class ManagedInstanceLongTermRetentionBackupsOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`managed_instance_long_term_retention_backups` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _lock_time_based_immutability_initial(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_managed_instance_long_term_retention_backups_lock_time_based_immutability_request(
+            location_name=location_name,
+            managed_instance_name=managed_instance_name,
+            database_name=database_name,
+            backup_name=backup_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_lock_time_based_immutability(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Lock time based immutability of an existing managed instance long term retention backup.
+
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._lock_time_based_immutability_initial(
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _remove_legal_hold_immutability_initial(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_managed_instance_long_term_retention_backups_remove_legal_hold_immutability_request(
+            location_name=location_name,
+            managed_instance_name=managed_instance_name,
+            database_name=database_name,
+            backup_name=backup_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_remove_legal_hold_immutability(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Remove legal hold immutability of an existing managed instance long term retention backup.
+
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._remove_legal_hold_immutability_initial(
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _remove_time_based_immutability_initial(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_managed_instance_long_term_retention_backups_remove_time_based_immutability_request(
+            location_name=location_name,
+            managed_instance_name=managed_instance_name,
+            database_name=database_name,
+            backup_name=backup_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_remove_time_based_immutability(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Remove time based immutability of an existing managed instance long term retention backup.
+
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._remove_time_based_immutability_initial(
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def _set_legal_hold_immutability_initial(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_managed_instance_long_term_retention_backups_set_legal_hold_immutability_request(
+            location_name=location_name,
+            managed_instance_name=managed_instance_name,
+            database_name=database_name,
+            backup_name=backup_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-08-01-preview",
+        params_added_on={
+            "2026-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "managed_instance_name",
+                "database_name",
+                "backup_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-08-01-preview", "2026-11-01-preview"],
+    )
+    async def begin_set_legal_hold_immutability(
+        self, location_name: str, managed_instance_name: str, database_name: str, backup_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup]:
+        """Set legal hold immutability of an existing managed instance long term retention backup.
+
+        :param location_name: The location of the database. Required.
+        :type location_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param database_name: The name of the managed database. Required.
+        :type database_name: str
+        :param backup_name: The backup name. Required.
+        :type backup_name: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceLongTermRetentionBackup. The
+         ManagedInstanceLongTermRetentionBackup is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceLongTermRetentionBackup]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceLongTermRetentionBackup] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._set_legal_hold_immutability_initial(
+                location_name=location_name,
+                managed_instance_name=managed_instance_name,
+                database_name=database_name,
+                backup_name=backup_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceLongTermRetentionBackup, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceLongTermRetentionBackup](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
 
 class LongTermRetentionPoliciesOperations:  # pylint: disable=docstring-missing-param
@@ -42196,6 +45285,902 @@ class ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
                 List[_models.ManagedBackupShortTermRetentionPolicy],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`managed_database_from_dropped_managed_instance_backup_short_term_retention_policies` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "restorable_dropped_managed_instance_id",
+                "restorable_dropped_database_id",
+                "policy_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self,
+        location_name: str,
+        restorable_dropped_managed_instance_id: str,
+        restorable_dropped_database_id: str,
+        policy_name: Union[str, _models.ManagedShortTermRetentionPolicyName],
+        **kwargs: Any
+    ) -> _models.ManagedBackupShortTermRetentionPolicy:
+        """Gets the short-term retention policy for a database under a dropped managed instance.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :param restorable_dropped_managed_instance_id: The dropped managed instance identifier, in the
+         format 'instanceName,deletionTime',
+         where deletionTime is a Windows FILETIME value. Required.
+        :type restorable_dropped_managed_instance_id: str
+        :param restorable_dropped_database_id: The restorable dropped database identifier, in the
+         format 'databaseName,lastRestorablePoint',
+         where lastRestorablePoint is a Windows FILETIME value. Required.
+        :type restorable_dropped_database_id: str
+        :param policy_name: The policy name. Only default is supported. "default" Required.
+        :type policy_name: str or ~azure.mgmt.sql.models.ManagedShortTermRetentionPolicyName
+        :return: ManagedBackupShortTermRetentionPolicy. The ManagedBackupShortTermRetentionPolicy is
+         compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.ManagedBackupShortTermRetentionPolicy
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedBackupShortTermRetentionPolicy] = kwargs.pop("cls", None)
+
+        _request = (
+            build_managed_database_from_dropped_managed_instance_backup_short_term_retention_policies_get_request(
+                location_name=location_name,
+                restorable_dropped_managed_instance_id=restorable_dropped_managed_instance_id,
+                restorable_dropped_database_id=restorable_dropped_database_id,
+                policy_name=policy_name,
+                subscription_id=self._config.subscription_id,
+                api_version=self._config.api_version,
+                headers=_headers,
+                params=_params,
+            )
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.ManagedBackupShortTermRetentionPolicy, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "restorable_dropped_managed_instance_id",
+                "restorable_dropped_database_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_restorable_dropped_managed_database(  # pylint: disable=name-too-long
+        self,
+        location_name: str,
+        restorable_dropped_managed_instance_id: str,
+        restorable_dropped_database_id: str,
+        **kwargs: Any
+    ) -> AsyncItemPaged["_models.ManagedBackupShortTermRetentionPolicy"]:
+        """Lists short-term retention policies for a database under a dropped managed instance.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :param restorable_dropped_managed_instance_id: The dropped managed instance identifier, in the
+         format 'instanceName,deletionTime',
+         where deletionTime is a Windows FILETIME value. Required.
+        :type restorable_dropped_managed_instance_id: str
+        :param restorable_dropped_database_id: The restorable dropped database identifier, in the
+         format 'databaseName,lastRestorablePoint',
+         where lastRestorablePoint is a Windows FILETIME value. Required.
+        :type restorable_dropped_database_id: str
+        :return: An iterator like instance of ManagedBackupShortTermRetentionPolicy
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.ManagedBackupShortTermRetentionPolicy]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ManagedBackupShortTermRetentionPolicy]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_managed_database_from_dropped_managed_instance_backup_short_term_retention_policies_list_by_restorable_dropped_managed_database_request(
+                    location_name=location_name,
+                    restorable_dropped_managed_instance_id=restorable_dropped_managed_instance_id,
+                    restorable_dropped_database_id=restorable_dropped_database_id,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ManagedBackupShortTermRetentionPolicy],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`restorable_dropped_managed_databases_from_dropped_managed_instance` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "restorable_dropped_managed_instance_id",
+                "restorable_dropped_database_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self,
+        location_name: str,
+        restorable_dropped_managed_instance_id: str,
+        restorable_dropped_database_id: str,
+        **kwargs: Any
+    ) -> _models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance:
+        """Gets a restorable database under a dropped managed instance.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :param restorable_dropped_managed_instance_id: The dropped managed instance identifier, in the
+         format 'instanceName,deletionTime',
+         where deletionTime is a Windows FILETIME value. Required.
+        :type restorable_dropped_managed_instance_id: str
+        :param restorable_dropped_database_id: The restorable dropped database identifier, in the
+         format 'databaseName,lastRestorablePoint',
+         where lastRestorablePoint is a Windows FILETIME value. Required.
+        :type restorable_dropped_database_id: str
+        :return: RestorableDroppedManagedDatabaseFromDroppedManagedInstance. The
+         RestorableDroppedManagedDatabaseFromDroppedManagedInstance is compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance] = kwargs.pop("cls", None)
+
+        _request = build_restorable_dropped_managed_databases_from_dropped_managed_instance_get_request(
+            location_name=location_name,
+            restorable_dropped_managed_instance_id=restorable_dropped_managed_instance_id,
+            restorable_dropped_database_id=restorable_dropped_database_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(
+                _models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance, response.json()
+            )
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "restorable_dropped_managed_instance_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_dropped_managed_instance(
+        self, location_name: str, restorable_dropped_managed_instance_id: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance"]:
+        """Gets restorable databases under a dropped managed instance.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :param restorable_dropped_managed_instance_id: The dropped managed instance identifier, in the
+         format 'instanceName,deletionTime',
+         where deletionTime is a Windows FILETIME value. Required.
+        :type restorable_dropped_managed_instance_id: str
+        :return: An iterator like instance of
+         RestorableDroppedManagedDatabaseFromDroppedManagedInstance
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_restorable_dropped_managed_databases_from_dropped_managed_instance_list_by_dropped_managed_instance_request(
+                    location_name=location_name,
+                    restorable_dropped_managed_instance_id=restorable_dropped_managed_instance_id,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.RestorableDroppedManagedDatabaseFromDroppedManagedInstance],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class RestorableDroppedManagedDatabasesOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`restorable_dropped_managed_databases` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    async def get(
+        self, resource_group_name: str, managed_instance_name: str, restorable_dropped_database_id: str, **kwargs: Any
+    ) -> _models.RestorableDroppedManagedDatabase:
+        """Gets a restorable dropped managed database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param restorable_dropped_database_id: Required.
+        :type restorable_dropped_database_id: str
+        :return: RestorableDroppedManagedDatabase. The RestorableDroppedManagedDatabase is compatible
+         with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.RestorableDroppedManagedDatabase
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.RestorableDroppedManagedDatabase] = kwargs.pop("cls", None)
+
+        _request = build_restorable_dropped_managed_databases_get_request(
+            resource_group_name=resource_group_name,
+            managed_instance_name=managed_instance_name,
+            restorable_dropped_database_id=restorable_dropped_database_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.RestorableDroppedManagedDatabase, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    def list_by_instance(
+        self, resource_group_name: str, managed_instance_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.RestorableDroppedManagedDatabase"]:
+        """Gets a list of restorable dropped managed databases.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :return: An iterator like instance of RestorableDroppedManagedDatabase
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.RestorableDroppedManagedDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.RestorableDroppedManagedDatabase]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_restorable_dropped_managed_databases_list_by_instance_request(
+                    resource_group_name=resource_group_name,
+                    managed_instance_name=managed_instance_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.RestorableDroppedManagedDatabase],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
+class RestorableDroppedManagedInstancesByLocationOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`restorable_dropped_managed_instances_by_location` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location_name",
+                "restorable_dropped_managed_instance_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self, location_name: str, restorable_dropped_managed_instance_id: str, **kwargs: Any
+    ) -> _models.RestorableDroppedManagedInstanceByLocation:
+        """Gets a restorable dropped managed instance in a location.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :param restorable_dropped_managed_instance_id: The dropped managed instance identifier, in the
+         format 'instanceName,deletionTime',
+         where deletionTime is a Windows FILETIME value. Required.
+        :type restorable_dropped_managed_instance_id: str
+        :return: RestorableDroppedManagedInstanceByLocation. The
+         RestorableDroppedManagedInstanceByLocation is compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.RestorableDroppedManagedInstanceByLocation
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.RestorableDroppedManagedInstanceByLocation] = kwargs.pop("cls", None)
+
+        _request = build_restorable_dropped_managed_instances_by_location_get_request(
+            location_name=location_name,
+            restorable_dropped_managed_instance_id=restorable_dropped_managed_instance_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.RestorableDroppedManagedInstanceByLocation, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={"2026-11-01-preview": ["api_version", "subscription_id", "location_name", "accept"]},
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_location(
+        self, location_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.RestorableDroppedManagedInstanceByLocation"]:
+        """Gets a list of restorable dropped managed instances in a location.
+
+        :param location_name: The name of the location containing the dropped managed instances.
+         Required.
+        :type location_name: str
+        :return: An iterator like instance of RestorableDroppedManagedInstanceByLocation
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.RestorableDroppedManagedInstanceByLocation]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.RestorableDroppedManagedInstanceByLocation]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_restorable_dropped_managed_instances_by_location_list_by_location_request(
+                    location_name=location_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.RestorableDroppedManagedInstanceByLocation],
                 deserialized.get("value", []),
             )
             if cls:
@@ -46914,6 +50899,544 @@ class ManagedInstancePrivateEndpointConnectionsOperations:  # pylint: disable=do
         return AsyncItemPaged(get_next, extract_data)
 
 
+class ManagedInstanceServerProtectionSettingsOperations:  # pylint: disable=docstring-missing-param,name-too-long
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`managed_instance_server_protection_settings` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "server_protection_settings_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        **kwargs: Any
+    ) -> _models.ManagedInstanceServerProtectionSettings:
+        """Gets a managed instance's server protection settings.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :return: ManagedInstanceServerProtectionSettings. The ManagedInstanceServerProtectionSettings
+         is compatible with MutableMapping
+        :rtype: ~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ManagedInstanceServerProtectionSettings] = kwargs.pop("cls", None)
+
+        _request = build_managed_instance_server_protection_settings_get_request(
+            resource_group_name=resource_group_name,
+            managed_instance_name=managed_instance_name,
+            server_protection_settings_name=server_protection_settings_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.ManagedInstanceServerProtectionSettings, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_managed_instance(
+        self, resource_group_name: str, managed_instance_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.ManagedInstanceServerProtectionSettings"]:
+        """Lists the managed instance's server protection settings. The collection contains the default
+        resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :return: An iterator like instance of ManagedInstanceServerProtectionSettings
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ManagedInstanceServerProtectionSettings]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_managed_instance_server_protection_settings_list_by_managed_instance_request(
+                    resource_group_name=resource_group_name,
+                    managed_instance_name=managed_instance_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ManagedInstanceServerProtectionSettings],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "server_protection_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: Union[
+            _models.ManagedInstanceServerProtectionSettings, _types.ManagedInstanceServerProtectionSettings, IO[bytes]
+        ],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_managed_instance_server_protection_settings_create_or_update_request(
+            resource_group_name=resource_group_name,
+            managed_instance_name=managed_instance_name,
+            server_protection_settings_name=server_protection_settings_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: _models.ManagedInstanceServerProtectionSettings,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings]:
+        """Updates managed instance server protection setting. Returns HTTP 202 with operation metadata
+        and polling headers while the update is in progress, or HTTP 200 with the resource when the
+        update has completed.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The managed instance protection settings to apply. Required.
+        :type parameters: ~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceServerProtectionSettings.
+         The ManagedInstanceServerProtectionSettings is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: _types.ManagedInstanceServerProtectionSettings,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings]:
+        """Updates managed instance server protection setting. Returns HTTP 202 with operation metadata
+        and polling headers while the update is in progress, or HTTP 200 with the resource when the
+        update has completed.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The managed instance protection settings to apply. Required.
+        :type parameters: ~azure.mgmt.sql.types.ManagedInstanceServerProtectionSettings
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceServerProtectionSettings.
+         The ManagedInstanceServerProtectionSettings is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings]:
+        """Updates managed instance server protection setting. Returns HTTP 202 with operation metadata
+        and polling headers while the update is in progress, or HTTP 200 with the resource when the
+        update has completed.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The managed instance protection settings to apply. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceServerProtectionSettings.
+         The ManagedInstanceServerProtectionSettings is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "managed_instance_name",
+                "server_protection_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        managed_instance_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: Union[
+            _models.ManagedInstanceServerProtectionSettings, _types.ManagedInstanceServerProtectionSettings, IO[bytes]
+        ],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings]:
+        """Updates managed instance server protection setting. Returns HTTP 202 with operation metadata
+        and polling headers while the update is in progress, or HTTP 200 with the resource when the
+        update has completed.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param managed_instance_name: The name of the managed instance. Required.
+        :type managed_instance_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The managed instance protection settings to apply. Is either a
+         ManagedInstanceServerProtectionSettings type or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings or
+         ~azure.mgmt.sql.types.ManagedInstanceServerProtectionSettings or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns ManagedInstanceServerProtectionSettings.
+         The ManagedInstanceServerProtectionSettings is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ManagedInstanceServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ManagedInstanceServerProtectionSettings] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                managed_instance_name=managed_instance_name,
+                server_protection_settings_name=server_protection_settings_name,
+                parameters=parameters,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ManagedInstanceServerProtectionSettings, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ManagedInstanceServerProtectionSettings](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+
 class ManagedInstanceVulnerabilityAssessmentsOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
@@ -50729,7 +55252,13 @@ class RestorableDroppedDatabasesOperations:  # pylint: disable=docstring-missing
     @distributed_trace
     @api_version_validation(
         params_added_on={"2026-08-01-preview": ["skiptoken", "top"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_server(
         self,
@@ -50819,203 +55348,6 @@ class RestorableDroppedDatabasesOperations:  # pylint: disable=docstring-missing
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
                 List[_models.RestorableDroppedDatabase],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-
-class RestorableDroppedManagedDatabasesOperations:  # pylint: disable=docstring-missing-param,name-too-long
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
-        :attr:`restorable_dropped_managed_databases` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
-    async def get(
-        self, resource_group_name: str, managed_instance_name: str, restorable_dropped_database_id: str, **kwargs: Any
-    ) -> _models.RestorableDroppedManagedDatabase:
-        """Gets a restorable dropped managed database.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param managed_instance_name: The name of the managed instance. Required.
-        :type managed_instance_name: str
-        :param restorable_dropped_database_id: Required.
-        :type restorable_dropped_database_id: str
-        :return: RestorableDroppedManagedDatabase. The RestorableDroppedManagedDatabase is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.sql.models.RestorableDroppedManagedDatabase
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.RestorableDroppedManagedDatabase] = kwargs.pop("cls", None)
-
-        _request = build_restorable_dropped_managed_databases_get_request(
-            resource_group_name=resource_group_name,
-            managed_instance_name=managed_instance_name,
-            restorable_dropped_database_id=restorable_dropped_database_id,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.RestorableDroppedManagedDatabase, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace
-    def list_by_instance(
-        self, resource_group_name: str, managed_instance_name: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.RestorableDroppedManagedDatabase"]:
-        """Gets a list of restorable dropped managed databases.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param managed_instance_name: The name of the managed instance. Required.
-        :type managed_instance_name: str
-        :return: An iterator like instance of RestorableDroppedManagedDatabase
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.RestorableDroppedManagedDatabase]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.RestorableDroppedManagedDatabase]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_restorable_dropped_managed_databases_list_by_instance_request(
-                    resource_group_name=resource_group_name,
-                    managed_instance_name=managed_instance_name,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.RestorableDroppedManagedDatabase],
                 deserialized.get("value", []),
             )
             if cls:
@@ -51635,6 +55967,340 @@ class ServerAzureADAdministratorsOperations:  # pylint: disable=docstring-missin
             return pipeline_response
 
         return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "administrator_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _enable_initial(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        administrator_name: Union[str, _models.AdministratorName],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_server_azure_ad_administrators_enable_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            administrator_name=administrator_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "administrator_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_enable(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        administrator_name: Union[str, _models.AdministratorName],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerAzureADAdministrator]:
+        """Enables the Azure Active Directory administrator on the server.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param administrator_name: The name of server active directory administrator. "ActiveDirectory"
+         Required.
+        :type administrator_name: str or ~azure.mgmt.sql.models.AdministratorName
+        :return: An instance of AsyncLROPoller that returns ServerAzureADAdministrator. The
+         ServerAzureADAdministrator is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerAzureADAdministrator]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ServerAzureADAdministrator] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._enable_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                administrator_name=administrator_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ServerAzureADAdministrator, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ServerAzureADAdministrator].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ServerAzureADAdministrator](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "administrator_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _disable_initial(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        administrator_name: Union[str, _models.AdministratorName],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_server_azure_ad_administrators_disable_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            administrator_name=administrator_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "administrator_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_disable(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        administrator_name: Union[str, _models.AdministratorName],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerAzureADAdministrator]:
+        """Disables the Azure Active Directory administrator on the server.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param administrator_name: The name of server active directory administrator. "ActiveDirectory"
+         Required.
+        :type administrator_name: str or ~azure.mgmt.sql.models.AdministratorName
+        :return: An instance of AsyncLROPoller that returns ServerAzureADAdministrator. The
+         ServerAzureADAdministrator is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerAzureADAdministrator]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ServerAzureADAdministrator] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._disable_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                administrator_name=administrator_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ServerAzureADAdministrator, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ServerAzureADAdministrator].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ServerAzureADAdministrator](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
 
 class ServerAzureADOnlyAuthenticationsOperations:  # pylint: disable=docstring-missing-param,name-too-long
@@ -54877,6 +59543,558 @@ class ServerKeysOperations:  # pylint: disable=docstring-missing-param
             return pipeline_response
 
         return AsyncItemPaged(get_next, extract_data)
+
+
+class ServerProtectionSettingsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`server_protection_settings` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "server_protection_settings_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def get(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        **kwargs: Any
+    ) -> _models.ServerProtectionSettings:
+        """Gets the logical server's persisted protection settings, independently of pending updates.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :return: ServerProtectionSettings. The ServerProtectionSettings is compatible with
+         MutableMapping
+        :rtype: ~azure.mgmt.sql.models.ServerProtectionSettings
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ServerProtectionSettings] = kwargs.pop("cls", None)
+
+        _request = build_server_protection_settings_get_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            server_protection_settings_name=server_protection_settings_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.ServerProtectionSettings, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": ["api_version", "subscription_id", "resource_group_name", "server_name", "accept"]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_server(
+        self, resource_group_name: str, server_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.ServerProtectionSettings"]:
+        """Lists the logical server's persisted protection settings. The collection contains the default
+        resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :return: An iterator like instance of ServerProtectionSettings
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.ServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ServerProtectionSettings]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_server_protection_settings_list_by_server_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ServerProtectionSettings],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "server_protection_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: Union[_models.ServerProtectionSettings, _types.ServerProtectionSettings, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_server_protection_settings_create_or_update_request(
+            resource_group_name=resource_group_name,
+            server_name=server_name,
+            server_protection_settings_name=server_protection_settings_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: _models.ServerProtectionSettings,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerProtectionSettings]:
+        """Updates a server's protection settings. Returns HTTP 200 with the resource if the update has
+        completed, or HTTP 202 with operation metadata and polling headers while it is pending. The
+        same response contract applies to repeated values. Follow Azure-AsyncOperation for operation
+        status: HTTP 200 with status InProgress, Succeeded, Failed, or Canceled and error details on
+        failure. The Location endpoint returns HTTP 202 while pending, HTTP 200 with the complete
+        settings resource on success, or an appropriate HTTP error with the standard error body on
+        failure. Resource GET and LIST return HTTP 200 with the persisted flag while the operation is
+        pending. Requests to disable protection after opt-in are rejected. This proxy resource does not
+        expose provisioningState; update status is available only through the operation polling
+        endpoints.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The logical server protection settings to apply. Required.
+        :type parameters: ~azure.mgmt.sql.models.ServerProtectionSettings
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ServerProtectionSettings. The
+         ServerProtectionSettings is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: _types.ServerProtectionSettings,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerProtectionSettings]:
+        """Updates a server's protection settings. Returns HTTP 200 with the resource if the update has
+        completed, or HTTP 202 with operation metadata and polling headers while it is pending. The
+        same response contract applies to repeated values. Follow Azure-AsyncOperation for operation
+        status: HTTP 200 with status InProgress, Succeeded, Failed, or Canceled and error details on
+        failure. The Location endpoint returns HTTP 202 while pending, HTTP 200 with the complete
+        settings resource on success, or an appropriate HTTP error with the standard error body on
+        failure. Resource GET and LIST return HTTP 200 with the persisted flag while the operation is
+        pending. Requests to disable protection after opt-in are rejected. This proxy resource does not
+        expose provisioningState; update status is available only through the operation polling
+        endpoints.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The logical server protection settings to apply. Required.
+        :type parameters: ~azure.mgmt.sql.types.ServerProtectionSettings
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ServerProtectionSettings. The
+         ServerProtectionSettings is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerProtectionSettings]:
+        """Updates a server's protection settings. Returns HTTP 200 with the resource if the update has
+        completed, or HTTP 202 with operation metadata and polling headers while it is pending. The
+        same response contract applies to repeated values. Follow Azure-AsyncOperation for operation
+        status: HTTP 200 with status InProgress, Succeeded, Failed, or Canceled and error details on
+        failure. The Location endpoint returns HTTP 202 while pending, HTTP 200 with the complete
+        settings resource on success, or an appropriate HTTP error with the standard error body on
+        failure. Resource GET and LIST return HTTP 200 with the persisted flag while the operation is
+        pending. Requests to disable protection after opt-in are rejected. This proxy resource does not
+        expose provisioningState; update status is available only through the operation polling
+        endpoints.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The logical server protection settings to apply. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns ServerProtectionSettings. The
+         ServerProtectionSettings is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "server_protection_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        server_name: str,
+        server_protection_settings_name: Union[str, _models.ServerProtectionSettingsName],
+        parameters: Union[_models.ServerProtectionSettings, _types.ServerProtectionSettings, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.ServerProtectionSettings]:
+        """Updates a server's protection settings. Returns HTTP 200 with the resource if the update has
+        completed, or HTTP 202 with operation metadata and polling headers while it is pending. The
+        same response contract applies to repeated values. Follow Azure-AsyncOperation for operation
+        status: HTTP 200 with status InProgress, Succeeded, Failed, or Canceled and error details on
+        failure. The Location endpoint returns HTTP 202 while pending, HTTP 200 with the complete
+        settings resource on success, or an appropriate HTTP error with the standard error body on
+        failure. Resource GET and LIST return HTTP 200 with the persisted flag while the operation is
+        pending. Requests to disable protection after opt-in are rejected. This proxy resource does not
+        expose provisioningState; update status is available only through the operation polling
+        endpoints.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param server_protection_settings_name: The protection settings name. Only default is
+         supported. "default" Required.
+        :type server_protection_settings_name: str or
+         ~azure.mgmt.sql.models.ServerProtectionSettingsName
+        :param parameters: The logical server protection settings to apply. Is either a
+         ServerProtectionSettings type or a IO[bytes] type. Required.
+        :type parameters: ~azure.mgmt.sql.models.ServerProtectionSettings or
+         ~azure.mgmt.sql.types.ServerProtectionSettings or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns ServerProtectionSettings. The
+         ServerProtectionSettings is compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.sql.models.ServerProtectionSettings]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ServerProtectionSettings] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                server_name=server_name,
+                server_protection_settings_name=server_protection_settings_name,
+                parameters=parameters,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ServerProtectionSettings, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.ServerProtectionSettings].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.ServerProtectionSettings](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
 
 class ServerSecurityAlertPoliciesOperations:  # pylint: disable=docstring-missing-param
@@ -65448,6 +70666,143 @@ class SynapseLinkWorkspacesOperations:  # pylint: disable=docstring-missing-para
         return AsyncItemPaged(get_next, extract_data)
 
 
+class TopQueriesOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.sql.aio.SqlManagementClient`'s
+        :attr:`top_queries` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: SqlManagementClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-01-preview",
+        params_added_on={
+            "2026-11-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "server_name",
+                "database_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-01-preview"],
+    )
+    def list_by_database(
+        self, resource_group_name: str, server_name: str, database_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.TopQueriesDatabase"]:
+        """Get top resource consuming queries of a database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param server_name: The name of the server. Required.
+        :type server_name: str
+        :param database_name: The name of the database. Required.
+        :type database_name: str
+        :return: An iterator like instance of TopQueriesDatabase
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.sql.models.TopQueriesDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.TopQueriesDatabase]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_top_queries_list_by_database_request(
+                    resource_group_name=resource_group_name,
+                    server_name=server_name,
+                    database_name=database_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.TopQueriesDatabase],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
 class ServerOperationsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
@@ -69863,7 +75218,13 @@ class DataMaskingRulesOperations:  # pylint: disable=docstring-missing-param
     @distributed_trace
     @api_version_validation(
         params_added_on={"2025-02-01-preview": ["skip"]},
-        api_versions_list=["2025-01-01", "2025-02-01-preview", "2025-08-01-preview", "2026-08-01-preview"],
+        api_versions_list=[
+            "2025-01-01",
+            "2025-02-01-preview",
+            "2025-08-01-preview",
+            "2026-08-01-preview",
+            "2026-11-01-preview",
+        ],
     )
     def list_by_database(
         self,

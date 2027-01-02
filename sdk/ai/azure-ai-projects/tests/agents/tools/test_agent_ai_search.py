@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live_and_not_recording
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -46,7 +46,12 @@ class TestAgentAISearch(TestBase):
         },
     ]
 
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.ai_search_index_name,
+        EnvVar.ai_search_project_connection_id,
+        EnvVar.foundry_model_name,
+    )
     @pytest.mark.skip(reason="Slow sequential sync test - covered by faster parallel async test")
     @pytest.mark.skipif(
         condition=(not is_live_and_not_recording()),

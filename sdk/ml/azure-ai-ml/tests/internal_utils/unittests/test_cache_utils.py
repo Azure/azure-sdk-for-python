@@ -10,7 +10,8 @@ import pytest
 
 from azure.ai.ml import MLClient, load_job
 from azure.ai.ml._utils._cache_utils import CachedNodeResolver, _CacheContent
-from azure.ai.ml.entities import Component, PipelineJob
+from azure.ai.ml._utils._path_containment import ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR
+from azure.ai.ml.entities import CommandComponent, Component, PipelineJob
 
 
 @pytest.mark.unittest
@@ -62,6 +63,29 @@ class TestCacheUtils:
             return_value=cache_root / "1.0.0",
         )
         return cache_root
+
+    def test_on_disk_hash_honors_component_ignore_rules(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        code = tmp_path / "code"
+        code.mkdir()
+        (code / ".amlignore").write_text("/extras/\n")
+        source = code / "main.py"
+        source.write_text("print(1)")
+        extras = tmp_path / "extras"
+        extras.mkdir()
+        fixture = extras / "sample.txt"
+        fixture.write_text("sample")
+        try:
+            (code / "extras").symlink_to(extras, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks are not supported in this environment")
+        component = CommandComponent(name="sample", command="python main.py", code=code, environment="azureml:sample:1")
+
+        original = CachedNodeResolver.calc_on_disk_hash_for_component(component, "sample")
+        fixture.write_text("changed sample")
+        assert CachedNodeResolver.calc_on_disk_hash_for_component(component, "sample") == original
+        source.write_text("print(2)")
+        assert CachedNodeResolver.calc_on_disk_hash_for_component(component, "sample") != original
 
     def test_on_disk_cache_occupied(self, mock_machinelearning_client: MLClient, cache_root: Path, mocker) -> None:
         mocker.patch("azure.ai.ml._utils._cache_utils.ensure_private_directory", return_value=True)
