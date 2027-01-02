@@ -15,7 +15,7 @@ from typing import (
     TYPE_CHECKING,
     Union,
 )
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs, quote, urlparse
 
 from azure.core.credentials import (
     AzureSasCredential,
@@ -540,6 +540,10 @@ def parse_connection_str(
         primary = conn_settings[endpoints["primary"]]
         if endpoints["secondary"] in conn_settings:
             secondary = conn_settings[endpoints["secondary"]]
+            if "://" in secondary:
+                # The secondary endpoint is used as a host name, like the primary host parsed from the account URL
+                parsed_secondary = urlparse(secondary)
+                secondary = (parsed_secondary.netloc + parsed_secondary.path).rstrip("/")
     else:
         if endpoints["secondary"] in conn_settings:
             raise ValueError("Connection string specifies only secondary endpoint.")

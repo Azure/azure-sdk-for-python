@@ -630,6 +630,18 @@ class TestStorageClientAsync(AsyncStorageRecordedTestCase):
             assert service.primary_endpoint.startswith("https://www.mydomain.com/")
             assert service.secondary_endpoint.startswith("https://www-sec.mydomain.com/")
 
+    def test_create_service_with_cstr_secondary_endpoint_url(self):
+        conn_string = (
+            "AccountName=acct;AccountKey=a2V5;"
+            "BlobEndpoint=https://acct.blob.core.windows.net/;"
+            "BlobSecondaryEndpoint=https://acct-secondary.blob.core.windows.net/;"
+        )
+        for service_type in SERVICES.items():
+            service = service_type[0].from_connection_string(conn_string, container_name="foo", blob_name="bar")
+            assert service.primary_hostname == "acct.blob.core.windows.net"
+            assert service.secondary_hostname == "acct-secondary.blob.core.windows.net"
+            assert service.secondary_endpoint.startswith("https://acct-secondary.blob.core.windows.net/")
+
     def test_create_service_with_custom_account_endpoint_path(self):
         account_name = "blobstorage"
         account_key = "blobkey"
