@@ -188,7 +188,7 @@ def get_next_parameter(header_value: str, separator: str = "=") -> Optional[Tupl
     param_key = header_value[:next_separator].strip()
     header_value = header_value[next_separator + 1 :]
 
-    header_value = header_value.lstrip(" ")
+    header_value = header_value.lstrip(" \t")
 
     if header_value.startswith('"'):
         header_value = header_value[1:]

@@ -212,6 +212,14 @@ def test_get_multi_challenge_parameter():
 def test_get_next_parameter_unquoted_values():
     assert get_next_parameter('realm=example, error="invalid_token"') == ("realm", "example", ' error="invalid_token"')
     assert get_next_parameter("realm=example, error=invalid_token") == ("realm", "example", " error=invalid_token")
+    assert get_next_parameter('error=\t"insufficient_claims", realm="example"') == (
+        "error",
+        "insufficient_claims",
+        ', realm="example"',
+    )
+    headers = {"WWW-Authenticate": 'Bearer error=\t"insufficient_claims", claims="abc"'}
+    assert get_challenge_parameter(headers, "Bearer", "error") == "insufficient_claims"
+    assert get_challenge_parameter(headers, "Bearer", "claims") == "abc"
 
 
 def test_sanitize_url():
