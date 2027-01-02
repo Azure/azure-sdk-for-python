@@ -111,6 +111,10 @@ client = CosmosClient(URL, credential=KEY)
 
 ### Connection settings and timeouts
 
+**Upgrading from v4?** Check existing `timeout` values on `CosmosClient` and
+on individual calls. Both sync and async calls can now raise `CosmosClientTimeoutError`
+for operations that succeeded in v4.
+
 Use `timeout` to limit how long one operation can take, in seconds, including its retries.
 Set it on the client, on a single call, or both. Fractions work: `timeout=0.25` is 250 ms.
 `timeout=0` means no time is left, so the call raises `CosmosClientTimeoutError`
@@ -122,8 +126,8 @@ The first call to a container also looks up the container's details. If the cust
 app uses a timeout below one second, make one read with a longer timeout at startup,
 such as `timeout=10`. Otherwise, the first calls can keep timing out.
 
-A timeout doesn't undo a write. The service may have saved the item even though the
-call timed out.
+A timeout doesn't undo a write. Check whether the service saved the change
+before repeating it.
 
 To change connection settings, create a `CosmosRuntime` and pass it to one or
 more clients:
@@ -628,6 +632,11 @@ with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY'
 To process all available changes, iterate over the change feed directly. In the default
 `LatestVersion` mode, `change["current"]` contains the latest version of the product.
 
+To start a feed for the whole container, omit `partition_key` and the range options.
+Passing `partition_key=None` selects only changes for the JSON `null` key.
+In contrast, `query_items()` with `partition_key=None` doesn't restrict the query
+by partition key.
+
 ```python
 import os
 from azure.cosmos import CosmosClient
@@ -648,9 +657,10 @@ If the same range returns three empty pages in a row without moving forward, dir
 `DecodeError`. To resume, pass `error.continuation_token` as `continuation` to a new
 `query_items_change_feed` call.
 
-Use `pages = feed.by_page()` if you need to save your progress after each page. Save
-`pages.continuation_token` only after processing the whole page. An empty page also has a continuation token.
-Don't stop at the first empty page.
+Use `pages = feed.by_page()` to save progress after each page. Unlike direct iteration,
+`by_page()` keeps polling, so the app decides when to stop. Don't stop at the first
+empty page. Save `pages.continuation_token` after successfully processing each page,
+including empty ones.
 
 ### Change database or container throughput
 
@@ -918,8 +928,11 @@ in vNext. A separate `patch_item` call is not part of the transaction.
 
 To change an item only if it still has the version you read, pass its ETag on the `upsert`, `replace`,
 or `delete` entry. An `upsert` entry still recreates a deleted item, even with an ETag. Use `replace`
-if a deleted item must stay deleted. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
-requests response bodies because it uses the document returned by the `read` entry.
+if a deleted item must stay deleted. Omit `if_match_etag` for an unconditional write; do not pass `None`.
+
+By default, a batch `read` can return `statusCode` 200 without a `resourceBody`.
+Pass `no_response=False` to `execute_item_batch()` when the app needs the item,
+as in the example below. This also returns the bodies of writes in the same batch.
 
 ```python
 results = container.execute_item_batch(
@@ -1315,7 +1328,7 @@ To enable this feature on your account, follow the guide [here](https://learn.mi
 
 Hedging is on by default for supported reads when at least two regions can serve the request.
 If the first region takes too long to respond, the client sends the same read to a second region.
-Writes are never hedged.
+Cross-partition queries, change-feed reads and writes are never hedged.
 
 #### Configure cross-region hedging
 
@@ -1331,6 +1344,10 @@ Set `availability_strategy` on `CosmosClient` or on an individual request:
 - **`False`:** Disable hedging.
 - **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses
   500 ms, even if the client has a different delay configured.
+
+`ContainerProxy.read()` reads the container's properties. When hedging is enabled
+for this call, the client waits 1.5 seconds before trying a second region.
+`threshold_ms` doesn't change that delay.
 
 The `AZURE_COSMOS_HEDGING_ENABLED` environment variable overrides the on/off setting in code.
 For example, setting it to `true` enables hedging for supported reads even if the app passes `availability_strategy=False`.
@@ -1494,10 +1511,8 @@ Getting a container client or creating a query pager doesn't produce a report.
 Fetching several pages can produce several reports. If `get_throughput()` returns `None`,
 the function still receives the report even though there's no result to inspect.
 
-`request_count` counts attempts for the operation or page fetch, not all HTTP traffic.
-For example, the first item read can report one attempt even if the client also looked up
-the account and container. Don't subtract one to count retries. An operation can make
-several different requests without retrying any of them.
+`request_count` counts attempts for the operation or page fetch, not retries or all HTTP traffic.
+Both `request_count` and `request_charge` can be `None`, for example after a timeout.
 
 The function runs before your application receives the result or exception. Keep it short.
 On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
@@ -1537,7 +1552,7 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [cosmos_container]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-containers
 [cosmos_database]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-databases
 [cosmos_docs]: https://learn.microsoft.com/azure/cosmos-db/
-[migration_guide]: https://github.com/Azure/azure-sdk-for-python/blob/2c688d2c5e2e9b7cfd6747e2275da4c4422d9279/sdk/cosmos/azure-cosmos/docs/migration-guide.md
+[migration_guide]: https://github.com/Azure/azure-sdk-for-python/blob/16ad357ca2d96e8874833f27b2d2f6d66ef6a337/sdk/cosmos/azure-cosmos/docs/migration-guide.md
 [cosmos_samples]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples
 [cosmos_pypi]: https://pypi.org/project/azure-cosmos/
 [cosmos_http_status_codes]: https://learn.microsoft.com/rest/api/cosmos-db/http-status-codes-for-cosmosdb
