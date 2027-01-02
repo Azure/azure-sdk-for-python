@@ -70,8 +70,8 @@ class TestChangeFeed:
         query_iterable = created_collection.query_items_change_feed(**filter_param)
         iter_list = list(query_iterable)
         assert len(iter_list) == 0
-        assert 'etag' in created_collection.client_connection.last_response_headers
-        assert created_collection.client_connection.last_response_headers['etag'] !=''
+        assert 'etag' in query_iterable.get_response_headers()
+        assert query_iterable.get_response_headers()['etag'] !=''
 
         # Read change feed from beginning should return an empty list
         query_iterable = created_collection.query_items_change_feed(
@@ -81,7 +81,7 @@ class TestChangeFeed:
         pages = query_iterable.by_page()
         iter_list = list(next(pages))
         assert len(iter_list) == 0
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in query_iterable.get_response_headers()
         continuation1 = pages.continuation_token
         assert continuation1
 
@@ -96,7 +96,7 @@ class TestChangeFeed:
         iter_list = list(next(pages))
         assert len(iter_list) == 1
         assert iter_list[0]['current']['id'] == 'doc1'
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in query_iterable.get_response_headers()
         continuation2 = pages.continuation_token
         assert continuation2
         assert continuation2 != continuation1
@@ -166,7 +166,7 @@ class TestChangeFeed:
             for item in items:
                 actual_ids += item['current']['id'] + '.'
         assert actual_ids == expected_ids
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in query_iterable.get_response_headers()
         continuation3 = pages.continuation_token
         assert continuation3
 

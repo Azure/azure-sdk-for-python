@@ -11,7 +11,7 @@ import pytest
 from azure.core.exceptions import AzureError
 from azure.cosmos import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import set_rule_enabled
 from fault_injection._query_resume import (
@@ -67,10 +67,10 @@ def test_query_failure_resumes_from_delivered_bookmark(
             timeout=PAGE_BUDGET,
         )
         pages = pager.by_page()
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         first = list(next(pages))
         assert len(first) == 1 and first[0]["id"] == items[0]["id"]
-        assert_route(before, _binding_operation_count())
+        assert_route(before, _extension_operation_count())
         first_headers = pager.get_response_headers()
         assert len(calls) == 1 and first_headers["x-ms-activity-id"]
         _, cursor = calls[0]
@@ -82,7 +82,7 @@ def test_query_failure_resumes_from_delivered_bookmark(
         assert fault_rule_hit_count(client, rule_id) == 0
         set_rule_enabled(client, rule_id, True)
         error, second = None, None
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         start = time.perf_counter()
         try:
             try:
@@ -92,7 +92,7 @@ def test_query_failure_resumes_from_delivered_bookmark(
         finally:
             set_rule_enabled(client, rule_id, False)
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = fault_rule_hit_count(client, rule_id)
         emit(
             "query_resume_failure",
@@ -116,7 +116,7 @@ def test_query_failure_resumes_from_delivered_bookmark(
             with pytest.raises(RuntimeError, match="Query pager failed"):
                 next(pages)
             assert len(calls) == 2
-            assert _binding_operation_count() == after
+            assert _extension_operation_count() == after
             resume_token = error.continuation_token
         else:
             assert error is None and hits == 0
@@ -132,9 +132,9 @@ def test_query_failure_resumes_from_delivered_bookmark(
             timeout=PAGE_BUDGET,
         ).by_page(continuation_token=resume_token)
         resume_call_start = len(calls)
-        resume_before = _binding_operation_count()
+        resume_before = _extension_operation_count()
         remainder = [row for page in resumed for row in page]
-        resume_after = _binding_operation_count()
+        resume_after = _extension_operation_count()
         assert_complete(first, remainder, items)
         assert calls[resume_call_start][1] is not cursor
         assert all(

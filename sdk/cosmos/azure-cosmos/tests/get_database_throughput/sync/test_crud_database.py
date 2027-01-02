@@ -7,9 +7,8 @@ share. A customer reads that number with ``get_throughput`` and puts it into
 cost and capacity dashboards. If the SDK returned a different RU/s here, a
 customer would size their database against a wrong figure.
 
-Calling ``create_database_if_not_exists`` with 6000 RU/s must leave an existing
-5000 RU/s database unchanged. An explicit throughput change from 1000 to
-2000 RU/s must be visible on the next read.
+After throughput increases from 1000 to 2000 RU/s, the next call to
+``get_throughput`` must return 2000 RU/s.
 
 Self-contained: it creates and deletes its own database, so it shares no state with any
 other test.
@@ -69,10 +68,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         self.key_client.delete_database(created_db.id)
         read_db = self.key_client.get_database_client(created_db.id)
         self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, read_db.read)
-        database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
-        self.assertEqual(database_id, database_proxy.id)
-        self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
-        database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
+        database_proxy = self.key_client.create_database(id=database_id, offer_throughput=5000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 

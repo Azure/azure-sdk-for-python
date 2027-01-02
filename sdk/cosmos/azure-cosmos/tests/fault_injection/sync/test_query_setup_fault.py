@@ -11,7 +11,7 @@ import pytest
 from azure.core.exceptions import AzureError
 from azure.cosmos import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import set_rule_enabled
 from fault_injection._query_resume import (
@@ -71,7 +71,7 @@ def test_query_setup_error_retries_same_iterator(owned_target, monkeypatch, inje
         )
         pages = pager.by_page()
         assert not calls and pages.state.cursor is None
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         error, first = None, None
         start = time.perf_counter()
         try:
@@ -83,7 +83,7 @@ def test_query_setup_error_retries_same_iterator(owned_target, monkeypatch, inje
             set_rule_enabled(client, metadata_id, False)
             set_rule_enabled(client, guard_id, False)
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         metadata_hits = fault_rule_hit_count(client, metadata_id)
         guard_hits = fault_rule_hit_count(client, guard_id)
         emit(
@@ -115,7 +115,7 @@ def test_query_setup_error_retries_same_iterator(owned_target, monkeypatch, inje
                 error, pages, cursor, pager.get_response_headers(), metadata_hits, guard_hits, elapsed
             )
             first = list(next(pages))
-            recovered = _binding_operation_count()
+            recovered = _extension_operation_count()
             assert_route(after, recovered)
             assert len(calls) == 2 and calls[-1][1] is cursor
         else:
@@ -127,7 +127,7 @@ def test_query_setup_error_retries_same_iterator(owned_target, monkeypatch, inje
         assert_complete(first, remainder, items)
         assert pages.state.cursor is None
         assert all(call[1] is cursor for call in calls)
-        completed = _binding_operation_count()
+        completed = _extension_operation_count()
         assert completed - before == len(calls)
         assert (
             fault_rule_hit_count(client, metadata_id)
@@ -163,7 +163,7 @@ def test_query_setup_error_retries_same_iterator(owned_target, monkeypatch, inje
             set_rule_enabled(client, guard_id, False)
         guard_hits = fault_rule_hit_count(client, guard_id)
         assert_guard_failure(guard_error, guard_hits)
-        guard_after = _binding_operation_count()
+        guard_after = _extension_operation_count()
         assert_route(completed, guard_after)
         assert (
             fault_rule_hit_count(client, metadata_id)

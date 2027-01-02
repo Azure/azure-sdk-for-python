@@ -367,8 +367,12 @@ def reset_connection():
     )
 
 
-def test_reset_evidence_requires_observed_reset_on_warmed_connection():
-    result = assert_reset_connection({"1": connection()}, {"1": reset_connection()}, "1", 2, 3)
+@pytest.mark.parametrize("direction, operation", [("upstream", "recv"), ("downstream", "send")])
+def test_reset_evidence_requires_observed_reset_on_warmed_connection(direction, operation):
+    closed = dict(reset_connection(), end_direction=direction, end_operation=operation)
+    if operation == "send":
+        closed["reset_on_send"] = closed["events"].pop()
+    result = assert_reset_connection({"1": connection()}, {"1": closed}, "1", 2, 3)
     assert result["reset_after_start"] == pytest.approx(0.1)
     assert result["request_bytes"] == 100 and result["response_bytes"] == 200
 

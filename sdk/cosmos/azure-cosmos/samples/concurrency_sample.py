@@ -51,7 +51,7 @@ async def main():
         # For higher emulator throughput, pass offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000).
         db = await client.create_database(id=DB_ID)
         try:
-            container = await db.create_container_if_not_exists(CONT_ID, partition_key=pk)
+            container = await db.create_container(CONT_ID, partition_key=pk)
 
             # A: Sequential without batching
             timer = time.time()

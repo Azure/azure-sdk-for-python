@@ -4,47 +4,10 @@
 
 ### 5.0.0b1 (Unreleased)
 
-#### Features Added
-* First preview of vNext of `azure-cosmos`. Some APIs and options from version 4 have changed or been removed. See the [migration guide for 5.0.0b1](docs/migration-guide.md) for what changed and how to update your app.
-* `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
-* `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
-* Use `str(diagnostics)` to build a troubleshooting report, including for ordinary successes.
-  The report includes up to 16 request attempts and 16 regions and indicates when details are missing or truncated.
-  Use `CosmosDiagnostics` properties rather than parsing the report.
-  Timeouts, transport failures and cancellations carry diagnostics too.
-  Default database and container creation returns a proxy without `.diagnostics`, including the `if_not_exists`
-  variants. With `return_properties=True`, the properties carry diagnostics.
-* Pass `diagnostics_handler` to either client or its `from_connection_string` factory to inspect each
-  completed operation or page fetch independently of logging.
-* Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
-
-#### Breaking Changes
-* Removed `ConnectionRetryPolicy`. The client retries failed connections itself.
-* Removed the `ConnectionPolicy` fields `RequestTimeout`, `DBAConnectionTimeout`, `MaxBackoff`,
-  `EnableEndpointDiscovery`, `UseMultipleWriteLocations`, `ConnectionRetryConfiguration` and
-  `RetryNonIdempotentWrites`. Passing a policy with any of these fields set raises `TypeError`,
-  even if you set the field to its old default.
-* `RetryOptions` no longer accepts a fixed retry interval. Pass `max_wait_time_in_seconds` by name.
-* Removed `replace_throughput()` from database and container clients. Use `begin_replace_throughput()`
-  and call `result()` on the returned poller. On the async client, await both calls.
-* Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass
-  `logger` on the client. Failures log at `WARNING`. Cancellations and successes after a retry, throttling,
-  or a region switch log at `INFO`. Unlike legacy Python v4, v5 Python doesn't log each HTTP request and response at `INFO`.
-* Removed `read_all_items()` from the sync and async clients. To read every item in a container, use `container.query_items("SELECT * FROM c")`.
-* Removed `enable_cross_partition_query` from `query_items()`. Queries can now span partitions by default. To restrict a query to one logical partition, pass its partition key value, for example `container.query_items("SELECT * FROM c", partition_key="customer-1")`.
-* `query_items_change_feed` now returns change records in `LatestVersion` mode. Replace `item["id"]` with `change["current"]["id"]`.
-* A new change feed covers at most 100 physical partitions by default. Set `max_fan_out` to allow a wider feed. This limit does not apply when resuming from a continuation token.
-* Legacy Python v4 change-feed tokens cannot resume a v5 Python feed. Choose a new starting point when migrating. For `LatestVersion`, `"Beginning"` can replay changes, while `"Now"` can skip changes since your last poll.
-* `read_items` now limits a call to 100 physical partitions by default. Use `max_fan_out` to allow a wider read.
-* `execute_item_batch` no longer accepts Patch entries in this preview. Standalone `patch_item` remains supported.
-* `execute_item_batch` no longer requests write bodies by default. Per-operation statuses are still returned. Set `no_response=False` on the batch when you need item bodies, including a read body in a mixed batch.
-* `create_item` no longer accepts `enable_automatic_id_generation`. Set `body["id"]` to a non-empty string before calling. If you generate the ID yourself, reuse it when retrying the same create.
-* An increment or array append with `patch_item()` can now read and replace the item instead of sending a patch
-  directly to the service. This can cost more request units and add `_azsdkPatchTracking` to the stored item.
-  Use `patch_strategy="ServerSide"` to send the patch directly to the service without adding this field.
-  Cancelling an async `patch_item()` call does not confirm whether the change was saved. Do not rely on
-  a supplied tracking ID to prevent a duplicate change if the patch ran server-side.
-* `create_item`, `upsert_item`, and `replace_item` now return an empty `CosmosDict` by default. Response headers are still available through `get_response_headers()`. To return the saved item, pass `no_response=False` on the call or `no_response_on_write=False` when creating the client. `patch_item` still returns the updated item by default.
+* This is the first preview of `azure-cosmos` 5.0, built on the Rust driver.
+  **Some 4.x APIs and options have changed or are no longer supported.**
+  If you're upgrading from 4.x, read the [migration guide](docs/migration-guide.md) before installing the preview.
+  If you're new to `azure-cosmos`, start with [Getting started in the README](README.md#getting-started).
 
 ### 4.17.2 (Unreleased)
 

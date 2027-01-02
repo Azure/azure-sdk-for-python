@@ -6,8 +6,79 @@ import json
 
 import pytest
 
-from fault_injection._region_down import CASES, assert_fault_evidence, outage_rules
+from fault_injection._region_down import CASES, RouteHistory, assert_fault_evidence, outage_rules
 from fault_injection._regional_routing import READ_REGION, WRITE_REGION, expected_regions
+
+
+EAST = "https://127.0.0.1:8081/"
+WEST = "https://localhost:8081/"
+
+
+def attempt(endpoint, status, sub_status=0, request_sent="sent"):
+    return {"endpoint": endpoint, "status": status, "sub_status": sub_status, "request_sent": request_sent}
+
+
+TIMED_OUT = [attempt(EAST, 408), attempt(WEST, 200)]
+NOT_CONNECTED = [attempt(EAST, 503, 20003, "not_sent"), attempt(EAST, 503, 20003, "not_sent"), attempt(WEST, 200)]
+STARTS_WEST = [attempt(WEST, 200)]
+
+
+def test_control_accepts_preferred_region_and_recovery_after_service_timeout():
+    RouteHistory().check("upsert_item", [attempt(EAST, 201)], EAST, WEST)
+    RouteHistory().check("upsert_item", [attempt(EAST, 429), *TIMED_OUT], EAST, WEST)
+
+
+@pytest.mark.parametrize("records,alternate", [
+    (STARTS_WEST, WEST),
+    ([attempt(WEST, 408), attempt(EAST, 200)], WEST),
+    (TIMED_OUT, None),
+    ([attempt(EAST, 408), attempt("https://localhost:9999/", 200)], WEST),
+    ([attempt(EAST, 408), attempt(EAST, 429), attempt(WEST, 200)], WEST),
+    ([attempt(EAST, 409), attempt(WEST, 201)], WEST),
+    ([attempt(EAST, 200), attempt(WEST, 200)], WEST),
+    ([attempt(EAST, 408)], WEST),
+])
+def test_control_rejects_unexplained_routing_or_incomplete_recovery(records, alternate):
+    with pytest.raises(AssertionError):
+        RouteHistory().check("upsert_item", records, EAST, alternate)
+
+
+def test_failed_connection_moves_later_reads_and_writes():
+    history = RouteHistory()
+    history.check("upsert_item", NOT_CONNECTED, EAST, WEST)
+    history.check("read_item", STARTS_WEST, EAST, WEST)
+    history.check("upsert_item", STARTS_WEST, EAST, WEST)
+
+
+def test_reconnecting_in_the_same_region_does_not_move_later_requests():
+    history = RouteHistory()
+    history.check("upsert_item", [NOT_CONNECTED[0], attempt(EAST, 200)], EAST, WEST)
+    with pytest.raises(AssertionError, match="Wrong initial"):
+        history.check("read_item", STARTS_WEST, EAST, WEST)
+
+
+@pytest.mark.parametrize("operation,other,limit", [
+    ("upsert_item", "read_item", 5),
+    ("read_item", "upsert_item", 10),
+])
+def test_repeated_timeouts_move_only_the_same_kind_of_request(operation, other, limit):
+    history = RouteHistory()
+    for _ in range(limit - 1):
+        history.check(operation, TIMED_OUT, EAST, WEST)
+    with pytest.raises(AssertionError, match="Wrong initial"):
+        history.check(operation, STARTS_WEST, EAST, WEST)
+    history.check(operation, TIMED_OUT, EAST, WEST)
+    history.check(operation, STARTS_WEST, EAST, WEST)
+    with pytest.raises(AssertionError, match="Wrong initial"):
+        history.check(other, STARTS_WEST, EAST, WEST)
+
+
+def test_waiting_for_a_write_to_reach_a_region_does_not_move_later_reads():
+    history = RouteHistory()
+    for _ in range(10):
+        history.check("read_item", [attempt(EAST, 404, 1002), attempt(WEST, 200)], EAST, WEST)
+    with pytest.raises(AssertionError, match="Wrong initial"):
+        history.check("read_item", STARTS_WEST, EAST, WEST)
 
 
 @pytest.mark.parametrize("case", CASES)

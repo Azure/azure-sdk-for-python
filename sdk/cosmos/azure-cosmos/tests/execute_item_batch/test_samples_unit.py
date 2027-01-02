@@ -1,19 +1,64 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Execute file-based batch examples without service calls or sample configuration."""
+"""Execute batch examples without service calls or sample configuration."""
 
 import ast
 import asyncio
 from itertools import takewhile
 import json
 from pathlib import Path
+import runpy
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from azure.cosmos.exceptions import CosmosBatchOperationError
+
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("failed_call,status", [(2, 409), (1, 409), (2, 412)])
+def test_document_batch_handles_only_the_deliberate_conflict(asynchronous, failed_call, status, monkeypatch):
+    filename = "document_management_async.py" if asynchronous else "document_management.py"
+    settings = dict.fromkeys(("host", "master_key", "database_id", "container_id", "container_mh_id"), "")
+    with monkeypatch.context() as context:
+        context.setitem(sys.modules, "config", SimpleNamespace(settings=settings))
+        example = runpy.run_path(str(SAMPLES / filename))["execute_item_batch"]
+
+    error = CosmosBatchOperationError(
+        error_index=0, headers={}, status_code=status,
+        operation_responses=[{"statusCode": status}, {"statusCode": 424}],
+    )
+    mock = AsyncMock if asynchronous else Mock
+    batch = mock(side_effect=[error] if failed_call == 1 else [[], error])
+    response = SimpleNamespace(get_response_headers=lambda: {"etag": "original-version"})
+    container = SimpleNamespace(create_item=mock(return_value=response), execute_item_batch=batch)
+    database = SimpleNamespace(create_container=mock(return_value=container))
+
+    def run():
+        result = example(database)
+        if asynchronous:
+            asyncio.run(result)
+
+    if failed_call == 2 and status == 409:
+        run()
+    else:
+        with pytest.raises(CosmosBatchOperationError) as caught:
+            run()
+        assert caught.value is error
+
+    calls = batch.await_args_list if asynchronous else batch.call_args_list
+    assert len(calls) == failed_call
+    operations = calls[0].kwargs["batch_operations"]
+    assert [entry[0] for entry in operations] == ["create", "upsert", "read", "delete", "replace"]
+    assert operations[-1][2] == {"if_match_etag": "original-version"}
+    if failed_call == 2:
+        assert calls[1].args[0] == [operations[0], operations[0]]
+    assert all(call.kwargs["partition_key"] == "Account1" for call in calls)
 
 
 def _file_batch_example(filename, asynchronous):

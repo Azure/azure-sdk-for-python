@@ -172,6 +172,23 @@ def collect_conditions(kwargs: Mapping[str, Any], *, translate: bool = True) -> 
     return found
 
 
+def if_match_advice(operation: str) -> str:
+    """Return the advice added when a write that supports only If-Match receives If-None-Match.
+
+    :param str operation: Public method name, such as ``delete_database``.
+    :return: How to make the write conditional.
+    :rtype: str
+    """
+    if operation == "upsert_item":
+        # An upsert recreates a deleted item even when it has an ETag, so suggest replace_item instead.
+        return (
+            "To update only the version you read, use replace_item() and pass etag with "
+            "MatchConditions.IfNotModified. To create the item only if it does not exist, use create_item()."
+        )
+    verb, resource = operation.split("_")
+    return f"To {verb} only if the {resource} ETag still matches, pass etag with MatchConditions.IfNotModified."
+
+
 def _sources(pairs: list[tuple[str, str]]) -> str:
     """Join the distinct sources of some condition values, in the order given.
 
@@ -215,6 +232,8 @@ def check_conditions_for_call(
             f"{operation}() received different {kind} values from {_sources(found[kind])}; "
             "give the condition once."
         )
+    if kind == IF_NONE_MATCH and IF_MATCH in supported:
+        raise TypeError(f"{operation}() does not support {kind} conditions. {if_match_advice(operation)}")
     if kind not in supported:
         message = f"{operation}() does not support {kind} conditions; remove {_sources(found[kind])}."
         raise TypeError(f"{message} {hint}" if hint else message)
@@ -312,8 +331,6 @@ def _prepare_call(operation: str, kwargs: dict[str, Any], supported: tuple[str, 
 
 def resource_arguments(operation: str, *supported: str, **options: Any) -> dict[str, Any]:
     started = time.monotonic()
-    if "timeout_scope" in options and options["timeout_scope"] not in ("page", "operation"):
-        raise ValueError("timeout_scope must be 'page' or 'operation'.")
     arguments = call_options(**options)
     _prepare_call(operation, arguments, supported, "")
     arguments["_resource_started_at"] = started

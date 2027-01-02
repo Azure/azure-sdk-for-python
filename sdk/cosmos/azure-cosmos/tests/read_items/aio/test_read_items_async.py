@@ -66,7 +66,8 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             doc_id = f"{id_prefix}_{i}_{uuid.uuid4()}"
             item_ids.append(doc_id)
             items_to_read.append((doc_id, doc_id))
-            await container.create_item({'id': doc_id, 'data': i})
+            # Repeating a seed write after a lost response must leave the same item.
+            await container.upsert_item({'id': doc_id, 'data': i})
         return items_to_read, item_ids
 
     async def test_read_items_single_item_async(self):

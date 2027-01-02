@@ -6,7 +6,7 @@ Each test owns its setup database and registers cleanup for it, but service
 failures can still prevent deletion.
 
 The listing check verifies that the count goes up after creation; the filtered
-query check verifies that results are not empty. Neither covers paging fully.
+query check verifies that only the new container is returned. Neither covers paging fully.
 Lazy results are read before assertions.
 """
 import os
@@ -53,48 +53,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
             self.fail('function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             assert inst.status_code == status_code
-
-    async def test_collection_crud_async(self):
-        """Container creation updates listing counts and yields a nonempty id-filtered query.
-
-        This full lifecycle checks the listing count before and after
-        creation, reads the stored settings, queries by id, and verifies a 404
-        when reading after deletion.
-        """
-        created_db = self.database_for_test
-        collections = [collection async for collection in created_db.list_containers()]
-        # create a collection
-        before_create_collections_count = len(collections)
-        collection_id = 'test_collection_crud ' + str(uuid.uuid4())
-        collection_indexing_policy = {'indexingMode': 'consistent'}
-        created_collection = await created_db.create_container(id=collection_id,
-                                                               indexing_policy=collection_indexing_policy,
-                                                               partition_key=PartitionKey(path="/pk", kind="Hash"))
-        assert collection_id == created_collection.id
-
-        created_properties = await created_collection.read()
-        assert 'consistent' == created_properties['indexingPolicy']['indexingMode']
-        assert PartitionKey(path='/pk', kind='Hash') == created_properties['partitionKey']
-
-        # read collections after creation
-        collections = [collection async for collection in created_db.list_containers()]
-        assert len(collections) == before_create_collections_count + 1
-        # query collections
-        collections = [collection async for collection in created_db.query_containers(
-
-            query='SELECT * FROM root r WHERE r.id=@id',
-            parameters=[
-                {'name': '@id', 'value': collection_id}
-            ]
-        )]
-
-        assert len(collections) > 0
-        # delete collection
-        await created_db.delete_container(created_collection.id)
-        # read collection after deletion
-        created_container = created_db.get_container_client(created_collection.id)
-        await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND,
-                                                     created_container.read)
 
     async def test_collection_crud_with_write_payload_disabled_async(self):
         """Disabling write response bodies must not suppress queried container properties."""

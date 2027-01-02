@@ -5,8 +5,12 @@
 import random
 import uuid
 
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
+from azure.cosmos._routing.routing_range import Range
 from azure.cosmos.http_constants import HttpHeaders
+
+
+def _normalized_range(feed_range):
+    return Range.ParseFromDict(feed_range["Range"]).to_normalized_range()
 
 
 def create_split_ranges():
@@ -91,10 +95,7 @@ def create_items_logical_pk(container, target_pk_range, previous_session_token, 
         session_token = response.get_response_headers()[HttpHeaders.SessionToken]
         pk = item['pk'] if not hpk else [item['state'], item['city'], item['zipcode']]
         pk_range = container.feed_range_from_partition_key(pk)
-        pk_feed_range_epk = FeedRangeInternalEpk.from_json(pk_range)
-        target_feed_range_epk = FeedRangeInternalEpk.from_json(target_pk_range)
-        if (pk_feed_range_epk.get_normalized_range() ==
-                target_feed_range_epk.get_normalized_range()):
+        if _normalized_range(pk_range) == _normalized_range(target_pk_range):
             target_session_token = session_token
         previous_session_token = session_token
         feed_ranges_and_session_tokens.append((pk_range,
@@ -137,10 +138,7 @@ async def create_items_logical_pk_async(container, target_pk_range, previous_ses
         session_token = response.get_response_headers()[HttpHeaders.SessionToken]
         pk = item['pk'] if not hpk else [item['state'], item['city'], item['zipcode']]
         pk_feed_range = await container.feed_range_from_partition_key(pk)
-        pk_feed_range_epk = FeedRangeInternalEpk.from_json(pk_feed_range)
-        target_feed_range_epk = FeedRangeInternalEpk.from_json(target_pk_range)
-        if (pk_feed_range_epk.get_normalized_range() ==
-                target_feed_range_epk.get_normalized_range()):
+        if _normalized_range(pk_feed_range) == _normalized_range(target_pk_range):
             target_session_token = session_token
         previous_session_token = session_token
         feed_ranges_and_session_tokens.append((pk_feed_range,

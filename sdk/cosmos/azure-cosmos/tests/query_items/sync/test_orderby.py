@@ -200,6 +200,20 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
+    def _cross_partition_top_count(self):
+        # With /id as the partition key, each seeded ID belongs to exactly one physical range.
+        container = self.created_container
+        keys = [container.feed_range_from_partition_key(doc["id"]) for doc in self.document_definitions]
+        counts = [
+            sum(container.is_feed_range_subset(feed_range, key) for key in keys)
+            for feed_range in container.read_feed_ranges()
+        ]
+        self.assertEqual(sum(counts), len(keys))
+        self.assertGreaterEqual(sum(count > 0 for count in counts), 2, counts)
+        top = max(counts) + 1
+        self.assertLess(top, len(keys), counts)
+        return top
+
     def _check_unordered_top(self, query, count):
         expected = {doc["id"] for doc in self.document_definitions}
         pages = self.created_container.query_items(query, max_item_count=2).by_page()
@@ -213,13 +227,17 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.assertTrue(set(ids) <= expected)
 
     def test_top_query(self):
-        self._check_unordered_top({"query": "SELECT TOP 7 * FROM root r"}, 7)
+        count = self._cross_partition_top_count()
+        self._check_unordered_top({"query": f"SELECT TOP {count} * FROM root r"}, count)
 
     def test_top_query_as_string(self):
-        self._check_unordered_top("SELECT TOP 7 * FROM root r", 7)
+        count = self._cross_partition_top_count()
+        self._check_unordered_top(f"SELECT TOP {count} * FROM root r", count)
 
     def test_parametrized_top_query(self):
-        self._check_unordered_top({"query": "SELECT TOP @n * FROM root r", "parameters": [{"name": "@n", "value": 7}]}, 7)
+        count = self._cross_partition_top_count()
+        query = {"query": "SELECT TOP @n * FROM root r", "parameters": [{"name": "@n", "value": count}]}
+        self._check_unordered_top(query, count)
 
     def test_orderby_query_with_parametrized_top(self):
         # test an order by query combined with parametrized top

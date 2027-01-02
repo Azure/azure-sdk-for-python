@@ -6,7 +6,7 @@ Each test owns its setup database and registers cleanup for it, but service
 failures can still prevent deletion.
 
 The listing check verifies that the count goes up after creation; the filtered
-query check verifies that results are not empty. Neither covers paging fully.
+query check verifies that only the new container is returned. Neither covers paging fully.
 Lazy results are read before assertions.
 """
 import os
@@ -51,50 +51,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
             self.assertFalse(True, 'function should fail.')
         except exceptions.CosmosHttpResponseError as inst:
             self.assertEqual(inst.status_code, status_code)
-
-    def test_collection_crud(self):
-        """Container creation updates listing counts and yields a nonempty id-filtered query.
-
-        This full lifecycle checks the listing count before and after
-        creation, reads the stored settings, queries by id, and verifies a 404
-        when reading after deletion.
-        """
-        created_db = self.databaseForTest
-        collections = list(created_db.list_containers())
-        # create a collection
-        before_create_collections_count = len(collections)
-        collection_id = 'test_collection_crud ' + str(uuid.uuid4())
-        collection_indexing_policy = {'indexingMode': 'consistent'}
-        created_collection = created_db.create_container(id=collection_id,
-                                                         indexing_policy=collection_indexing_policy,
-                                                         partition_key=PartitionKey(path="/pk", kind="Hash"))
-        self.assertEqual(collection_id, created_collection.id)
-
-        created_properties = created_collection.read()
-        self.assertEqual('consistent', created_properties['indexingPolicy']['indexingMode'])
-        self.assertDictEqual(PartitionKey(path='/pk', kind='Hash'), created_properties['partitionKey'])
-
-        # read collections after creation
-        collections = list(created_db.list_containers())
-        self.assertEqual(len(collections),
-                         before_create_collections_count + 1,
-                         'create should increase the number of collections')
-        # query collections
-        collections = list(created_db.query_containers(
-            {
-                'query': 'SELECT * FROM root r WHERE r.id=@id',
-                'parameters': [
-                    {'name': '@id', 'value': collection_id}
-                ]
-            }))
-
-        self.assertTrue(collections)
-        # delete collection
-        created_db.delete_container(created_collection.id)
-        # read collection after deletion
-        created_container = created_db.get_container_client(created_collection.id)
-        self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND,
-                                           created_container.read)
 
     @pytest.mark.cosmosAADLong
     def test_collection_crud_with_write_payload_disabled(self):

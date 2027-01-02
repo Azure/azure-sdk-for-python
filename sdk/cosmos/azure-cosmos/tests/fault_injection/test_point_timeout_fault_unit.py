@@ -53,13 +53,13 @@ def test_point_timeout_accepts_bounded_expiry(elapsed):
     assert_point_timeout(exceptions.CosmosClientTimeoutError(), elapsed, 1)
 
 
-@pytest.mark.parametrize("budgets", [[], [None], [0], [-1], [1.01], [float("nan")], [float("inf")], [0.5, 0.5]])
+@pytest.mark.parametrize("budgets", [[], [None], [0], [-1], [1.000001], [1.01], [float("nan")], [float("inf")], [0.5, 0.5]])
 def test_point_timeout_requires_one_remaining_request_budget(budgets):
     with pytest.raises(AssertionError):
         assert_read_budget(budgets)
 
 
-@pytest.mark.parametrize("budget", [0.001, 0.9, OPERATION_TIMEOUT])
+@pytest.mark.parametrize("budget", [0.001, 0.9, OPERATION_TIMEOUT, 1.0000000000004547])
 def test_point_timeout_accepts_remaining_request_budget(budget):
     assert_read_budget([budget])
 

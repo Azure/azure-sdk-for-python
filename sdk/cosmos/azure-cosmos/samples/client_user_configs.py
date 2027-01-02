@@ -21,8 +21,10 @@ MASTER_KEY = config.settings['master_key']
 # 1. retry_throttle_total is the most times to retry a throttled request.
 #    Use an integer from 0 to 2**32 - 1. Pass 0 if throttled requests should not be retried.
 #
-# 2. throttle_retry_wait_threshold_seconds is the most total time, in seconds, to spend waiting
-#    between retries of a throttled request. It does not limit the whole operation; use timeout for that.
+# 2. throttle_retry_wait_threshold_seconds sets a threshold for the total time
+#    spent waiting between retries after HTTP 429 responses. If the next wait
+#    would exceed it and retries remain, the client can still wait longer and
+#    try once more. Use timeout to limit the whole operation.
 #
 # The SDK chooses how to retry connection failures and other errors itself. These keywords are not
 # supported and raise TypeError, even with None: retry_total, retry_connect, retry_read, retry_status,

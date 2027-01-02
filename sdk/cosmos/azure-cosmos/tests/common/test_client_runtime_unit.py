@@ -6,6 +6,7 @@ A runtime holds the connection settings that clients share. These tests create r
 runtimes, but replace the client calls that would reach Azure.
 """
 import asyncio
+from contextlib import nullcontext
 from dataclasses import FrozenInstanceError, asdict, replace
 import gc
 import inspect
@@ -14,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import weakref
 from unittest.mock import AsyncMock, MagicMock
@@ -24,6 +26,7 @@ import azure.cosmos
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.exceptions import CosmosClientTimeoutError
 
 try:
     from azure.cosmos import _rust
@@ -44,6 +47,30 @@ def close(client):
 def item_client(client):
     """Return the part of the client that sends item operations."""
     return client.client_connection.item_client
+
+
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient], ids=["sync", "async"])
+@pytest.mark.parametrize("close_fails", [False, True], ids=["success", "failure"])
+def test_close_after_context_exit_does_not_close_item_client_twice(monkeypatch, client_type, close_fails):
+    """Closing a client a second time does nothing, even if the first close failed."""
+    client = client_type("https://account.invalid", "ZmFrZQ==")
+    close_items = MagicMock(side_effect=RuntimeError("item close failed") if close_fails else None)
+    monkeypatch.setattr(item_client(client), "close", close_items)
+
+    async def exit_async():
+        async with client:
+            pass
+
+    with pytest.raises(RuntimeError, match="item close failed") if close_fails else nullcontext():
+        if client_type is AsyncCosmosClient:
+            asyncio.run(exit_async())
+        else:
+            with client:
+                pass
+
+    close_items.assert_called_once_with()
+    close(client)
+    close_items.assert_called_once_with()
 
 
 def test_connection_options_constructor_preserves_keyword_only_fields():
@@ -255,7 +282,8 @@ def test_client_network_settings_are_rejected(
 ):
     """Connection settings passed straight to the client are rejected with `TypeError`,
     even when the value is `None` or `0`. The message points to
-    `ConnectionPoolOptions` and `runtime=`, and no client setup starts.
+    `ConnectionPoolOptions`, and no client setup starts. Except for `request_timeout`,
+    which explains its replacement instead, the message also mentions `runtime=`.
     """
     factory = MagicMock(side_effect=AssertionError("client setup must not start"))
     monkeypatch.setattr(factory_path, factory)
@@ -270,23 +298,23 @@ def test_client_network_settings_are_rejected(
         else:
             client_type("https://runtime.invalid", "ZmFrZQ==", **kwargs)
     assert "ConnectionPoolOptions" in str(caught.value)
-    assert "runtime=" in str(caught.value)
+    if setting != "request_timeout":
+        assert "runtime=" in str(caught.value)
     factory.assert_not_called()
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_request_timeout_error_explains_conversion_to_seconds(client_type):
-    """The error for `request_timeout` explains that it is in milliseconds and shows
-    how to convert it to seconds for `ConnectionPoolOptions`.
+    """The error for `request_timeout` says what it limited, shows how to convert it to
+    seconds for `ConnectionPoolOptions`, and names the setting that limits an operation.
     """
     with pytest.raises(TypeError) as caught:
         client_type("https://runtime.invalid", "key", request_timeout=5000)
     message = str(caught.value)
-    assert "milliseconds" in message
-    assert "ConnectionPoolOptions(connection_timeout=value / 1000)" in message
-    assert "seconds" in message
-    assert "CosmosRuntime.create()/create_async()" in message
-    assert "runtime=" in message
+    assert "time to open a connection, in milliseconds" in message
+    assert "connection_timeout in seconds on ConnectionPoolOptions" in message
+    assert "request_timeout=3000 becomes connection_timeout=3." in message
+    assert "To limit a whole operation, use timeout." in message
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
@@ -308,9 +336,9 @@ def test_default_connection_policy_is_accepted(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-@pytest.mark.parametrize("timeout", [0.5, True, float("nan"), float("inf"), 2**64])
+@pytest.mark.parametrize("timeout", [-0.5, True, float("nan"), float("inf"), 2**64])
 def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
-    """The client `timeout` must be a finite number of seconds, at least 1 and below
+    """The client `timeout` must be a finite number of seconds, at least 0 and below
     2**64. A boolean is the wrong type and raises `TypeError`. Other bad values
     raise `ValueError`.
     """
@@ -320,11 +348,13 @@ def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_overall_timeout_does_not_require_custom_runtime(client_type):
-    """Setting `timeout` on the client works without creating a runtime."""
-    client = client_type("https://runtime.invalid", "key", timeout=30)
+@pytest.mark.parametrize("timeout", [0, 0.25, 1.5, 30])
+def test_overall_timeout_does_not_require_custom_runtime(client_type, timeout):
+    """The client keeps the timeout as given, as an individual operation does."""
+    client = client_type("https://runtime.invalid", "key", timeout=timeout)
     try:
         assert item_client(client)._runtime is None
+        assert item_client(client)._default_timeout == timeout
     finally:
         close(client)
 
@@ -364,6 +394,52 @@ def test_chosen_runtime_is_kept_alive_and_used_for_client_setup(client_type, use
         close(second)
     gc.collect()
     assert retained() is None
+
+
+@needs_extension
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient], ids=["sync", "async"])
+def test_call_that_timed_out_during_startup_is_not_kept_in_memory(client_type, monkeypatch):
+    """A read times out while the client is still starting. Once startup finishes, the
+    client works normally and keeps nothing from that read in memory.
+    """
+    finish = threading.Event()
+
+    def slow_startup(*_args, **_kwargs):
+        assert finish.wait(10), "client startup was not allowed to finish"
+        return "client-handle"
+
+    monkeypatch.setattr(_rust, "acquire_driver_handle", slow_startup)
+    monkeypatch.setattr(_rust, "release_driver_handle", MagicMock())
+
+    async def run():
+        client = client_type("https://runtime.invalid", "key")
+        container = client.get_database_client("db").get_container_client("orders")
+        try:
+            with pytest.raises(CosmosClientTimeoutError):
+                result = container.read_item("order-42", partition_key="customer-17", timeout=1)
+                if inspect.isawaitable(result):
+                    await result
+            _, pending = item_client(client)._acquire(client.client_connection, None)
+            assert not pending.done()
+            startup = weakref.ref(pending)
+            finish.set()
+            assert pending.result(timeout=5) == "client-handle"
+            del pending
+            # The startup thread and the event loop may need a moment to finish with it.
+            deadline = time.monotonic() + 5
+            while startup() is not None and time.monotonic() < deadline:
+                await asyncio.sleep(0.01)
+                gc.collect()
+            assert startup() is None
+            _, ready = item_client(client)._acquire(client.client_connection, None)
+            assert ready.result(timeout=0) == "client-handle"
+        finally:
+            finish.set()
+            result = client.close()
+            if inspect.isawaitable(result):
+                await result
+
+    asyncio.run(run())
 
 
 @needs_extension
@@ -411,10 +487,10 @@ from azure.cosmos import _rust
 # _runtime_configuration() returns None until the default runtime is built.
 assert _rust._runtime_configuration() is None
 for config in (None, SimpleNamespace(operation_timeout_seconds=2)):
-    assert _rust._validate_runtime_configuration(config) is None
+    assert _rust._reject_unsupported_client_settings(config) is None
     assert _rust._runtime_configuration() is None
 try:
-    _rust._validate_runtime_configuration(SimpleNamespace(proxy_allowed=True))
+    _rust._reject_unsupported_client_settings(SimpleNamespace(proxy_allowed=True))
 except ValueError as error:
     assert "CosmosRuntime" in str(error)
 else:
@@ -471,6 +547,41 @@ def test_each_client_sends_its_own_runtime(client_type, first_proxy, connect_sec
     finally:
         close(first)
         close(second)
+
+
+@needs_extension
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
+def test_read_retries_after_setup_thread_fails_to_start(monkeypatch, client_type):
+    """A failed start must not leave a pending handle or pin an async credential to its loop."""
+    asynchronous = client_type is AsyncCosmosClient
+    credential = SimpleNamespace(get_token=AsyncMock()) if asynchronous else "key"
+    acquire = MagicMock(return_value="handle")
+    release = MagicMock()
+    read = (AsyncMock if asynchronous else MagicMock)(return_value=(200, 0, {}, b'{"id":"item"}', None))
+    monkeypatch.setattr(_rust, "acquire_driver_handle", acquire)
+    monkeypatch.setattr(_rust, "release_driver_handle", release)
+    monkeypatch.setattr(_rust, "read_item_async" if asynchronous else "read_item", read)
+    client = client_type("https://runtime.invalid", credential)
+    container = client.get_database_client("db").get_container_client("coll")
+
+    def read_item():
+        result = container.read_item("item", partition_key="key", timeout=5)
+        return asyncio.run(result) if asynchronous else result
+
+    try:
+        thread = MagicMock()
+        thread.return_value.start.side_effect = RuntimeError("cannot start worker")
+        with monkeypatch.context() as patch:
+            patch.setattr("azure.cosmos._backend.item_client.Thread", thread)
+            with pytest.raises(RuntimeError, match="cannot start worker"):
+                read_item()
+        acquire.assert_not_called()
+        assert read_item()["id"] == "item"
+        acquire.assert_called_once()
+        read.assert_called_once()
+    finally:
+        close(client)
+    release.assert_called_once_with("handle")
 
 
 @needs_extension

@@ -3,8 +3,9 @@
 import asyncio
 import os
 
-from azure.cosmos import PartitionKey, ThroughputProperties
+from azure.cosmos import PartitionKey, ThroughputProperties, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncClient
+from azure.cosmos.http_constants import SubStatusCodes
 
 from workload_configs import (
     COSMOS_CONTAINER,
@@ -37,9 +38,27 @@ async def run_workload(client_id: str):
     # operations using the dataplane sdk is not supported.
     async with AsyncClient(COSMOS_URI, COSMOS_KEY, preferred_locations=PREFERRED_LOCATIONS,
                            logger=logger, user_agent_suffix=get_user_agent_suffix(client_id)) as client:
-        db = await client.create_database_if_not_exists(COSMOS_DATABASE)
-        cont = await db.create_container_if_not_exists(COSMOS_CONTAINER, PartitionKey("/" + PARTITION_KEY),
-                                                       offer_throughput=ThroughputProperties(int(throughput)))
+        try:
+            db = await client.create_database(COSMOS_DATABASE)
+        except exceptions.CosmosResourceExistsError:
+            db = client.get_database_client(COSMOS_DATABASE)
+        key = PartitionKey("/" + PARTITION_KEY)
+        try:
+            cont = await db.create_container(
+                COSMOS_CONTAINER, key, offer_throughput=ThroughputProperties(int(throughput))
+            )
+        except exceptions.CosmosResourceExistsError:
+            cont = db.get_container_client(COSMOS_CONTAINER)
+            for attempt in range(10):
+                try:
+                    properties = await cont.read()
+                    break
+                except exceptions.CosmosResourceNotFoundError as error:
+                    if error.sub_status != SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS or attempt == 9:
+                        raise
+                    await asyncio.sleep(min(0.1 * 2**attempt, 1))
+            if properties["partitionKey"]["paths"] != key["paths"]:
+                raise ValueError(f"Unexpected partition key for {COSMOS_CONTAINER}")
         await asyncio.sleep(1)
 
         try:

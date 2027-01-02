@@ -11,7 +11,7 @@ use super::{
     deadline::{parse_remaining_timeout, with_deadline},
     driver_runner::{async_task_error, block_on_with_signals},
     errors::catch_operation_panic,
-    request::{build_operation_options, parse_container_link},
+    request::{parse_container_link, RequestHeadersAndOptions},
     response::tuple_from_result,
     AbortOnDrop,
 };
@@ -236,16 +236,12 @@ pub(super) fn refresh_used_container(
     timeout: Option<Duration>,
     excluded: Option<ExcludedRegions>,
 ) -> impl Future<Output = bool> + Send + 'static {
-    let options = build_operation_options(
-        None,
-        excluded,
-        timeout.map(EndToEndOperationLatencyPolicy::new),
-        None,
-        None,
-        None,
-        None,
-        Default::default(),
-    );
+    let options = RequestHeadersAndOptions {
+        excluded_regions: excluded,
+        configured_timeout_policy: timeout.map(EndToEndOperationLatencyPolicy::new),
+        ..Default::default()
+    }
+    .into_operation_options(None);
     let refresh = async move {
         let Some(previous) = used_container(&driver, &database, &container) else {
             return false;

@@ -51,11 +51,15 @@ def test_read_item_uses_client_headers_and_call_headers(
     asynchronous = ".aio." in client_module.__name__
     # The headers the compiled module received, one entry per request.
     headers_received = []
-    response_headers = {"x-ms-request-charge": "2.5", "x-ms-activity-id": "read-activity"}
+    responses = [
+        {"x-ms-request-charge": "2.5", "x-ms-activity-id": "first-read"},
+        {"x-ms-request-charge": "3.5", "x-ms-activity-id": "second-read"},
+    ]
 
     def fake_read_item(_handle, request, **_kwargs):
         headers_received.append(CaseInsensitiveDict(request.headers))
-        return 200, 0, response_headers.copy(), b'{"id":"order-42","customerId":"customer-17"}', None
+        headers = responses[len(headers_received) - 1].copy()
+        return 200, 0, headers, b'{"id":"order-42","customerId":"customer-17"}', None
 
     async def fake_read_item_async(*args, **kwargs):
         return fake_read_item(*args, **kwargs)
@@ -110,10 +114,9 @@ def test_read_item_uses_client_headers_and_call_headers(
     assert headers_received[1]["x-alpha-run"] == "normal"
     assert "x-call-only" not in headers_received[1]
     assert call_headers == {"X-ALPHA-RUN": "comparison", "x-call-only": "once", "x-call-number": 5}
-    for result in (first_read, second_read):
-        assert result.get_response_headers()["x-ms-request-charge"] == "2.5"
-        assert result.get_response_headers()["x-ms-activity-id"] == "read-activity"
-    assert first_read.get_response_headers() is not second_read.get_response_headers()
+    assert first_read.get_response_headers() == responses[0]
+    assert second_read.get_response_headers() == responses[1]
+    assert not hasattr(client.client_connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("name", [5, None, b"x-customer"])

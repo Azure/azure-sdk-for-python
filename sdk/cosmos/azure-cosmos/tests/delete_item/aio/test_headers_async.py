@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from config.clients import create_data_client_async, create_setup_client_async
+from config.resources import try_delete_database_with_id_async
 
 from azure.cosmos import PartitionKey, _rust
 
@@ -41,19 +42,13 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         self._db_id = "delete_headers_async_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self._delete_owned_database)
+        self.addAsyncCleanup(try_delete_database_with_id_async, self.key_client, self._db_id)
         self.container = await self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         self.data_database = self.client.get_database_client(self._db_id)
         self.data_container = self.data_database.get_container_client(self._container_id)
-
-    async def _delete_owned_database(self):
-        try:
-            await self.key_client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
 
     async def test_container_delete_item_throughput_bucket_async(self):
         created_item = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False)

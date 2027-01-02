@@ -1,14 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Invalid ids, incomplete hierarchical partition keys and text cases used by the create tests."""
+"""Invalid ids and text cases used by the create tests."""
 
 import json
 import uuid
 
 import pytest
-
-from azure.cosmos import PartitionKey
-from azure.cosmos.http_constants import SubStatusCodes
 
 # The strings keep their original text: "back/slash" contains a forward slash
 # and "forward_slashes" contains a backslash. Each id names the character the
@@ -27,21 +24,6 @@ INVALID_IDS = [
     pytest.param("ID_with_trailing_spaces   ", id="trailing-spaces"),
 ]
 
-INCOMPLETE_KEYS = [
-    pytest.param(
-        PartitionKey(path=["/address/state/city", "/address/city/state"], kind="MultiHash"),
-        {"id": "document1", "address": {
-            "street": "1 Microsoft Way", "city": "Redmond", "state": "WA", "zip code": 98052,
-        }},
-        id="missing-nested-components",
-    ),
-    pytest.param(
-        PartitionKey(path=["/city", "/zipcode"], kind="MultiHash"),
-        {"id": "document3", "key": "value3", "city": "Vancouver"},
-        id="missing-second-component",
-    ),
-]
-
 EMOJI_CASES = [
     pytest.param(False, "celebration \U0001f389\U0001f38a \u2014 caf\u00e9 \u65e5\u672c \U0001f30d", id="point-read"),
     pytest.param(True, "query \U0001f389 \u2014 caf\u00e9 \u65e5\u672c", id="query"),
@@ -49,12 +31,6 @@ EMOJI_CASES = [
 COMPACT_CONTENT = "create caf\u00e9 \u65e5\u672c \U0001f389"
 AAD_CONTENT = "\u65e5\u672c\U0001f389"
 MEBIBYTE = 1024 * 1024
-
-
-def assert_bad_hierarchical_key(error, create_call):
-    assert error.status_code == 400
-    assert error.sub_status == SubStatusCodes.PARTITION_KEY_MISMATCH
-    create_call.assert_called_once()
 
 
 def assert_create_body(create_call, body, *, compact):

@@ -13,19 +13,15 @@ import uuid
 from unittest.mock import patch
 
 from azure.core.exceptions import ServiceResponseError
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._routing.routing_range import Range
 from azure.cosmos.cosmos_client import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import StatusCodes, HttpHeaders
-from azure.cosmos.partition_key import (PartitionKey, _PartitionKeyKind, _PartitionKeyVersion, _Undefined,
-                                        NonePartitionKeyValue)
 from azure.cosmos import ContainerProxy, DatabaseProxy, documents, exceptions
 from devtools_testutils.azure_recorded_testcase import get_credential
 from devtools_testutils.helpers import is_live
-from typing import Sequence, Type, Union
 
-from _account_discovery import read_account
+from config import resources
+from config.account_discovery import read_account
 
 try:
     import urllib3
@@ -38,7 +34,7 @@ SPLIT_TIMEOUT = 60*10  # timeout test at 10 minutes
 
 # The shared run ID, database names and container names come from config.settings, so tests
 # that use either module work with the same shared database and containers.
-from config.settings import RESOURCE_PREFIX, RUN_ID, TestSettings as _SharedSettings, unique_database_id  # noqa: E402,F401
+from config.settings import TestSettings as _SharedSettings, unique_database_id  # noqa: E402,F401
 
 
 def set_environment_variables(**overrides):
@@ -128,26 +124,6 @@ async def retry_control_plane_async(operation, *args, **kwargs):
 _CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
 
 
-def wait_for_change_feed_access(database_id, container_id):
-    """Wait for a new container to accept the test's data credential."""
-    if TestConfig.data_auth_mode != "aad" or TestConfig.is_emulator:
-        return
-    with TestConfig.create_data_client() as client:
-        container = client.get_database_client(database_id).get_container_client(container_id)
-        deadline = time.monotonic() + 30
-        while True:
-            try:
-                pages = container.query_items_change_feed(partition_key="aad-readiness", start_time="Beginning",
-                                                          max_item_count=1, timeout=5).by_page()
-                next(pages, None)
-                return
-            except CosmosHttpResponseError as error:
-                remaining = deadline - time.monotonic()
-                if (error.status_code, error.sub_status) not in ((403, 5302), (404, 1013)) or remaining <= 0:
-                    raise
-                time.sleep(min(2, remaining))
-
-
 def create_change_feed_test_item(container, item, partition_key):
     """Retry only timed-out creates. Never upsert: it would add another feed event."""
     for delay in _CHANGE_FEED_RETRY_DELAYS:
@@ -173,22 +149,6 @@ def create_change_feed_test_item(container, item, partition_key):
                 raise
 
 
-async def delete_change_feed_test_item_async(container, item, partition_key):
-    """A missing fixture item is expected only if an earlier delete timed out."""
-    for delay in _CHANGE_FEED_RETRY_DELAYS:
-        if delay:
-            await asyncio.sleep(delay)
-        try:
-            return await container.delete_item(item=item, partition_key=partition_key)
-        except exceptions.CosmosResourceNotFoundError:
-            if delay:
-                return
-            raise
-        except CosmosHttpResponseError as error:
-            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
-                raise
-
-
 class TestConfig(object):
     local_host = 'https://localhost:8081/'
     # [SuppressMessage("Microsoft.Security", "CS002:SecretInNextLine", Justification="Cosmos DB Emulator Key")]
@@ -198,7 +158,7 @@ class TestConfig(object):
     connection_str = os.getenv('ACCOUNT_CONNECTION_STR', 'AccountEndpoint={};AccountKey={};'.format(host, masterKey))
 
     connectionPolicy = documents.ConnectionPolicy()
-    is_emulator = host == local_host
+    is_emulator = _SharedSettings.is_emulator
     is_live._cache = True if not is_emulator else False
     credential = masterKey if is_emulator else get_credential()
     credential_async = masterKey if is_emulator else get_credential(is_async=True)
@@ -352,54 +312,27 @@ class TestConfig(object):
     @classmethod
     def create_database_if_not_exist(cls, client):
         # type: (CosmosClient) -> DatabaseProxy
-        test_database = retry_control_plane(client.create_database_if_not_exists,
-                                            cls.TEST_DATABASE_ID,
-                                            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return test_database
+        return resources.create_database_if_not_exist(client, settings=cls)
 
     @classmethod
-    def create_single_partition_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_SINGLE_PARTITION_CONTAINER_ID,
-            partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash'),
-            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return document_collection
+    def create_single_partition_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_single_partition_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_multi_partition_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_MULTI_PARTITION_CONTAINER_ID,
-            partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash'),
-            offer_throughput=cls.THROUGHPUT_FOR_5_PARTITIONS)
-        return document_collection
+    def create_multi_partition_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_multi_partition_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_single_partition_prefix_pk_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID,
-            partition_key=PartitionKey(path=cls.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind='MultiHash'),
-            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return document_collection
+    def create_single_partition_prefix_pk_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_single_partition_prefix_pk_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_multi_partition_prefix_pk_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID,
-            partition_key=PartitionKey(path=cls.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind='MultiHash'),
-            offer_throughput=cls.THROUGHPUT_FOR_5_PARTITIONS)
-        return document_collection
+    def create_multi_partition_prefix_pk_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_multi_partition_prefix_pk_container_if_not_exist(database, settings=cls)
 
     @classmethod
     def try_delete_database(cls, client):
@@ -555,46 +488,6 @@ def get_test_item():
     }
     return test_item
 
-def pre_split_hook(response):
-    request_headers = response.http_request.headers
-    session_token = request_headers.get('x-ms-session-token')
-    assert len(session_token) <= 20
-    assert session_token.startswith('0')
-    assert session_token.count(':') == 1
-    assert session_token.count(',') == 0
-
-def post_split_hook(response):
-    request_headers = response.http_request.headers
-    session_token = request_headers.get('x-ms-session-token')
-    assert len(session_token) > 30
-    assert len(session_token) < 60 # should only be 0-1 or 0-2, not 0-1-2
-    assert session_token.startswith('0') is False
-    assert session_token.count(':') == 2
-    assert session_token.count(',') == 1
-
-class FakeResponse:
-    def __init__(self, headers):
-        self.headers = headers
-        self.reason = "foo"
-        self.status_code = "bar"
-
-
-class FakePipelineResponse:
-    def __init__(self, headers=None, status_code=200, message="test-message"):
-        self.http_response = FakeHttpResponse(headers, status_code, message)
-
-
-class FakeHttpResponse:
-    def __init__(self, headers=None, status_code=200, message="test-message"):
-        if headers is None:
-            headers = {}
-        self.headers = headers
-        self.status_code = status_code
-        self.reason = message
-
-    def body(self):
-        return None
-
 
 @contextmanager
 def expect_read_item_session_token(token, *, asynchronous=False):
@@ -606,31 +499,6 @@ def expect_read_item_session_token(token, *, asynchronous=False):
         yield
     assert read.call_args_list
     assert all(call.args[1].settings.session_token == token for call in read.call_args_list)
-
-
-def hash_partition_key_value(
-        pk_value: Sequence[Union[None, bool, int, float, str, _Undefined, Type[NonePartitionKeyValue]]],
-        kind: str = _PartitionKeyKind.HASH,
-        version: int = _PartitionKeyVersion.V2,
-    ):
-    return PartitionKey._get_hashed_partition_key_string(
-        pk_value=pk_value,
-        kind=kind,
-        version=version,
-    )
-
-def create_range(range_min: str, range_max: str, is_min_inclusive: bool = True, is_max_inclusive: bool = False):
-    if range_max == range_min:
-        range_max += "FF"
-    return Range(
-        range_min=range_min,
-        range_max=range_max,
-        isMinInclusive=is_min_inclusive,
-        isMaxInclusive=is_max_inclusive,
-    )
-
-def create_feed_range_in_dict(feed_range):
-    return FeedRangeInternalEpk(feed_range).to_dict()
 
 
 class MockHandler(logging.Handler):

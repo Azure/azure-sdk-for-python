@@ -511,6 +511,43 @@ def test_internal_emulator_matrix_covers_public_python_versions(checks):
     assert actual_versions == expected_versions
 
 
+@pytest.mark.parametrize("matrix", ["public", "internal"])
+def test_http11_runs_once_alongside_the_default_emulator_job(matrix):
+    jobs = yaml.safe_load(
+        (PACKAGE.parent / f"cosmos-emulator-{matrix}-matrix.json").read_text()
+    )["matrix"]["EmulatorConfig"].values()
+    [forced] = [job for job in jobs if job.get("CosmosForceHttp11") == "true"]
+    assert forced["ChecksOverride"] == "whl"
+    assert any(job["PythonVersion"] == forced["PythonVersion"] and job["ChecksOverride"] == "whl,sdist"
+               for job in jobs)
+    steps = yaml.safe_load((PACKAGE.parent / "templates" / "emulator-probe-tests.yml").read_text())["steps"]
+    functional = next(step["pwsh"] for step in steps if "--mark_arg=\"cosmosEmulator and not" in step.get("pwsh", ""))
+    assert functional.index("$env:COSMOSFORCEHTTP11") < functional.index(
+        "$env:AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED = 'false'"
+    ) < functional.index("dispatch_checks.py")
+    assert "not(skipped or error or failure)" in functional
+    assert "property[@name='partition_delete_http' and @value='http11']" in functional
+    assert "'test_delete_all_items_by_partition_key_none_options'" in functional
+    assert "'test_delete_all_items_by_partition_key_none_options_async'" in functional
+
+
+def test_linux_build_runs_native_queue_and_installed_wheel_checks():
+    ci = yaml.safe_load((PACKAGE.parent / "ci.yml").read_text())
+    template = "/sdk/cosmos/templates/linux-completion-tests.yml"
+    assert {"template": template} in ci["extends"]["parameters"]["BeforePublishSteps"]
+    step, = yaml.safe_load((PACKAGE.parents[2] / template.lstrip("/")).read_text())["steps"]
+    assert "eq(variables['System.JobName'], 'Build_Linux')" in step["condition"]
+    assert "eq(variables['ENABLE_EXTENSION_BUILD'], 'true')" in step["condition"]
+    script = step["bash"]
+    assert "run_ci_tests.py native --native-variant default" in script
+    assert "unset AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED" in script
+    assert "python -I tests/common/check_async_completion.py queue" in script
+    assert (
+        "AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED=0 "
+        "python -I tests/common/check_async_completion.py bridge"
+    ) in script
+
+
 def test_pipeline_wires_toxiproxy_through_existing_central_hook():
     """The CI pipeline runs the extra test templates, including the network tests,
     through the shared after-test hook. The network template fails on errors and
@@ -622,6 +659,10 @@ def test_supplemental_checks_require_built_wheel_and_save_results():
     assert f"--results '{results}/unit'" in unit["pwsh"]
     assert "exit $LASTEXITCODE" in unit["pwsh"]
     assert unit["env"]["COSMOSDBCONNECTIONSTRING"] == ""
+    # The packaging tests also run from the source archive.
+    archive_check = unit["pwsh"].partition("azure_cosmos-*.tar.gz")[2]
+    for name in ("test_query_plan_packaging_unit.py", "test_wheel_attributions_unit.py"):
+        assert f"$package/tests/common/{name}" in archive_check
     assert publish["task"] == "PublishTestResults@2"
     assert publish["inputs"]["testResultsFiles"] == f"{results}/unit/pytest.xml"
     assert publish["inputs"]["failTaskOnFailedTests"] is True
@@ -673,10 +714,11 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage(
         assert script.index("Remove-Item") < script.index("dispatch_checks.py") < script.index("Copy-Item")
         assert "$PSNativeCommandUseErrorActionPreference = $false" in script
         assert "--max-parallel=1" in script
-        assert step["condition"] == "succeededOrFailed()"
+        assert step["condition"] == publish["condition"]
         assert f"/{folder}/test-junit-*.xml" in publish["inputs"]["testResultsFiles"]
         assert publish["inputs"]["failTaskOnFailedTests"] is True
         assert publish["inputs"]["failTaskOnMissingResultsFile"] is True
+    assert faults["condition"] == "and(succeededOrFailed(), ne(variables['CosmosForceHttp11'], 'true'))"
     assert "Where-Object { $_ -ne 'import_all' }" in faults["pwsh"]
     assert '--checks="$checks"' in faults["pwsh"]
     assert '--mark_arg="cosmosEmulator and cosmosSdkFaultInjection and not cosmosToxiproxy"' in faults["pwsh"]

@@ -138,7 +138,10 @@ def container_create_upsert_and_delete_item_throughput_bucket(client):
 
 def run_sample():
     client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY} )
-    client.create_database_if_not_exists(id=DATABASE_ID)
+    try:
+        client.create_database(id=DATABASE_ID)
+    except exceptions.CosmosResourceExistsError:
+        client.get_database_client(DATABASE_ID).read()
     try:
         # creates client
         create_client_with_throughput_bucket()

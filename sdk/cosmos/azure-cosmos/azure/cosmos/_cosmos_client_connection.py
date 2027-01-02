@@ -34,7 +34,6 @@ from . import http_constants
 from ._availability_strategy_config import CrossRegionHedgingStrategy, validate_client_hedging_strategy
 from ._backend.item_client import ItemOperationClient
 from ._diagnostic_logging import DiagnosticLogging
-from ._inference_service import _InferenceService
 from .documents import ConnectionPolicy
 
 
@@ -102,14 +101,11 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         priority = kwargs.pop("priority", None)
         if priority:
             self.default_headers[http_constants.HttpHeaders.PriorityLevel] = priority
-        # The headers of the latest response from the service.
-        self.last_response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
         self._user_agent: str = _utils.get_user_agent(kwargs.pop("user_agent_suffix", None))
         self._diagnostic_logging = DiagnosticLogging(
             kwargs.pop("logger", None), kwargs.pop("diagnostics_handler", None)
         )
-        self._inference_service: Optional[_InferenceService] = None
-        self._inference_service_lock = threading.Lock()
+        self._close_lock = threading.Lock()
         self._closed = False
 
     @property
@@ -134,28 +130,10 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         else:
             self.__container_properties_cache[container_link] = {}
 
-    def _get_inference_service(self) -> Optional[_InferenceService]:
-        """Create the semantic reranking service on first use.
-
-        :returns: The service, or None when the client uses an account key.
-        :rtype: Optional[_InferenceService]
-        """
-        with self._inference_service_lock:
-            if self._closed:
-                raise RuntimeError("The Cosmos client is closed.")
-            if self._inference_service is None and self.aad_credentials:
-                self._inference_service = _InferenceService(self)
-            return self._inference_service
-
     def close(self) -> None:
-        """Release the item client and any semantic reranking service created by this connection."""
-        with self._inference_service_lock:
+        """Release the item client."""
+        with self._close_lock:
             if self._closed:
                 return
             self._closed = True
-            service, self._inference_service = self._inference_service, None
-        try:
-            self.item_client.close()
-        finally:
-            if service is not None:
-                service.close()
+        self.item_client.close()

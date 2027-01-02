@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from config.clients import create_data_client_async, create_setup_client_async
+from config.resources import try_delete_database_with_id_async
 
 from azure.cosmos import PartitionKey
 
@@ -32,19 +33,13 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         self._db_id = "upsert_none_opts_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = await self.key_client.create_database(self._db_id)
-        self.addAsyncCleanup(self._delete_owned_database)
+        self.addAsyncCleanup(try_delete_database_with_id_async, self.key_client, self._db_id)
         self.key_container = await key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
-
-    async def _delete_owned_database(self):
-        try:
-            await self.key_client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
 
     async def test_upsert_item_none_options_async(self):
         """Verify the async upsert_item accepts None for supported optional kwargs and returns headers without an item body.

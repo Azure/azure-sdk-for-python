@@ -3,16 +3,16 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import asyncio
 import json
 import random
 import uuid
+from contextlib import AsyncExitStack
 from typing import Dict, Any
 
-from azure.cosmos import PartitionKey
+from azure.core import MatchConditions
 from azure.cosmos.aio import CosmosClient
-import azure.cosmos.exceptions as exceptions
 
-import asyncio
 import config
 from azure.identity.aio import DefaultAzureCredential
 from azure.cosmos.http_constants import HttpHeaders
@@ -36,17 +36,15 @@ from azure.cosmos.http_constants import HttpHeaders
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
-# Running this sample will create (and delete) multiple Containers on your account.
-# Each time a Container is created the account will be billed for 1 hour of usage based on
-# the provisioned throughput (RU/s) of that account.
+# Configure an existing database and container partitioned by /pk in config.py.
+# The Microsoft Entra identity needs permission to read metadata and create and delete items.
 # ----------------------------------------------------------------------------------------------------------
 
 HOST = config.settings['host']
-CREDENTIAL = DefaultAzureCredential()
 DATABASE_ID = config.settings['database_id']
 CONTAINER_ID = config.settings['container_id']
 
-async def storing_session_tokens_pk(container):
+async def storing_session_tokens_pk(container, cleanup):
     print('1. Storing session tokens in a cache by feed range from the partition key.')
 
 
@@ -64,13 +62,17 @@ async def storing_session_tokens_pk(container):
             'pk': 'A' + str(random.randint(1, 10))
         }
         target_feed_range = await container.feed_range_from_partition_key(item['pk'])
-        await perform_create_item_with_cached_session_token(cache, container, item, target_feed_range)
+        await perform_create_item_with_cached_session_token(cache, container, item, target_feed_range, cleanup)
 
-async def perform_create_item_with_cached_session_token(cache, container, item, target_feed_range):
+async def perform_create_item_with_cached_session_token(cache, container, item, target_feed_range, cleanup):
     # Serialize the target range so it can be used as a dictionary key.
     target_range_key = json.dumps(target_feed_range)
     session_token = cache.get(target_range_key)
-    response = await container.create_item(item, session_token=session_token)
+    response = await container.create_item(item, session_token=session_token, no_response=False)
+    cleanup.push_async_callback(
+        container.delete_item, item=item["id"], partition_key=item["pk"],
+        etag=response["_etag"], match_condition=MatchConditions.IfNotModified,
+    )
     response_session_token = response.get_response_headers()[HttpHeaders.SessionToken]
     feed_ranges_and_session_tokens = [(json.loads(key), token) for key, token in cache.items()]
     feed_ranges_and_session_tokens.append((target_feed_range, response_session_token))
@@ -78,7 +80,7 @@ async def perform_create_item_with_cached_session_token(cache, container, item, 
     cache[target_range_key] = latest_session_token
 
 
-async def storing_session_tokens_container_feed_ranges(container):
+async def storing_session_tokens_container_feed_ranges(container, cleanup):
     print('2. Storing session tokens in a cache by feed range from the container.')
 
     # The cache is a dictionary here for simplicity but in a real-world scenario, it would be some service.
@@ -101,25 +103,19 @@ async def storing_session_tokens_container_feed_ranges(container):
             if await container.is_feed_range_subset(feed_range, feed_range_from_pk):
                 target_feed_range = feed_range
                 break
-        await perform_create_item_with_cached_session_token(cache, container, item, target_feed_range)
+        await perform_create_item_with_cached_session_token(cache, container, item, target_feed_range, cleanup)
 
 
 async def run_sample():
-    async with CosmosClient(HOST, CREDENTIAL) as client:
-        db = await client.create_database(id=DATABASE_ID)
-        try:
-            container = await db.create_container_if_not_exists(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
+    async with DefaultAzureCredential() as credential, CosmosClient(HOST, credential) as client:
+        container = client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
+        properties = await container.read()
+        if properties["partitionKey"]["paths"] != ["/pk"]:
+            raise ValueError(f"Container {CONTAINER_ID} must be partitioned by /pk.")
 
-            # example of storing session tokens in cache by feed range from the partition key
-            await storing_session_tokens_pk(container)
-
-            # example of storing session tokens in cache by feed range from the container
-            await storing_session_tokens_container_feed_ranges(container)
-        finally:
-            try:
-                await client.delete_database(db)
-            except exceptions.CosmosResourceNotFoundError:
-                pass
+        async with AsyncExitStack() as cleanup:
+            await storing_session_tokens_pk(container, cleanup)
+            await storing_session_tokens_container_feed_ranges(container, cleanup)
 
     print("\nrun_sample done")
 

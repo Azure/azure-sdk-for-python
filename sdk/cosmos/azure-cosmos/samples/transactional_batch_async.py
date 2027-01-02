@@ -115,8 +115,8 @@ async def run_sample():
         db = await client.create_database(id=DATABASE_ID)
         try:
             # setup container for this sample
-            container = await db.create_container_if_not_exists(id="batch_container",
-                                                              partition_key=PartitionKey(path='/account_number'))
+            container = await db.create_container(id="batch_container",
+                                                  partition_key=PartitionKey(path='/account_number'))
             print('Container with id \'{0}\' created'.format(CONTAINER_ID))
 
             await execute_item_batch(db, container)

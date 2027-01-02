@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from azure.core.exceptions import ServiceRequestError
 
+from _failover_test_gateway import failover_gateway
 from _item_feed_fixture import scripted_feed
 from _resource_fixture import CONTAINER, DATABASE, OFFER, ResourceCase
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
@@ -171,6 +172,166 @@ def test_request_charge_distinguishes_missing_from_zero(headers, expected):
     assert case.database.read().diagnostics.request_charge == expected
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("operation,first_charge,expected", [
+    ("read_item", "1.5", 2.25),
+    ("read_item", None, 0.75),
+    ("read_items", "1.5", 3.75),
+    ("read_items", "0", 2.25),
+    ("read_items", None, None),
+    ("list_databases", "1.5", 3.75),
+])
+async def test_retry_charge_is_counted_once_per_response(aio, operation, first_charge, expected):
+    calls = []
+    reports = []
+
+    def reply(kind, headers):
+        calls.append(headers.get("x-ms-continuation"))
+        if len(calls) == 1:
+            return 429, {"message": "wait"}, {"x-ms-retry-after-ms": "1", "x-ms-request-charge": "0.75"}
+        first = len(calls) == 2
+        charge = first_charge if first else "1.5"
+        response_headers = {} if charge is None else {"x-ms-request-charge": charge}
+        if kind == "read":
+            return 200, {"id": "item", "pk": "pk"}, response_headers
+        if first:
+            response_headers["x-ms-continuation"] = "second"
+        if kind == "databases":
+            rows = [] if first else [{"id": "db"}]
+            return 200, {"Databases": rows, "_count": len(rows)}, response_headers
+        return 200, {"Documents": [{"id": "a" if first else "b", "pk": "pk"}], "_count": 1}, response_headers
+
+    with failover_gateway(200, regions=("East US",), data_reply=reply) as (options, _, _):
+        client = (AsyncClient if aio else CosmosClient)(**options, diagnostics_handler=reports.append)
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            if operation == "list_databases":
+                result = client.list_databases()
+                pages = result.by_page()
+                if aio:
+                    await anext(pages)
+                else:
+                    next(pages)
+            else:
+                read = (container.read_item("item", partition_key="pk") if operation == "read_item"
+                        else container.read_items([("a", "pk"), ("b", "pk")]))
+                result = await read if aio else read
+            assert calls == ([None, None] if operation == "read_item" else [None, None, "second"])
+            header = result.get_response_headers().get("x-ms-request-charge")
+            expected_header = {"read_item": first_charge, "list_databases": 3.0}.get(operation, expected)
+            assert (float(header) if header is not None else None) == (
+                float(expected_header) if expected_header is not None else None
+            )
+            assert result.diagnostics.request_charge == reports[-1].request_charge == expected
+            assert json.loads(str(result.diagnostics))["summary"]["ru"] == expected
+        finally:
+            if aio:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("feed", ["query", "LatestVersion", "AllVersionsAndDeletes"])
+@pytest.mark.parametrize("charge", ["1.5", "0", None])
+async def test_page_header_preserves_driver_charge_while_diagnostics_include_other_requests(aio, feed, charge):
+    calls = []
+    header = "x-ms-request-charge"
+
+    def reply(operation, _):
+        calls.append(operation)
+        if len(calls) == 1:
+            if feed == "AllVersionsAndDeletes":
+                return 304, b"", {"ETag": '"1"', header: "0.75"}
+            return 429, {"message": "wait"}, {"x-ms-retry-after-ms": "1", header: "0.75"}
+        response = {"ETag": '"2"'}
+        if charge is not None:
+            response[header] = charge
+        return 200, {"Documents": [{"id": "order-42"}], "_count": 1}, response
+
+    with failover_gateway(200, regions=("East US",), data_reply=reply) as (options, _, _):
+        client = (AsyncClient if aio else CosmosClient)(**options)
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            if feed == "query":
+                pager = container.query_items("SELECT * FROM c", partition_key="pk")
+            else:
+                pager = container.query_items_change_feed(mode=feed)
+            pages = pager.by_page()
+            if aio:
+                await anext(pages)
+            else:
+                next(pages)
+            assert calls == ["query" if feed == "query" else "change_feed"] * 2
+            actual = pager.get_response_headers().get(header)
+            assert (float(actual) if actual is not None else None) == (float(charge) if charge is not None else None)
+            assert pager.diagnostics.request_charge == 0.75 + float(charge or 0)
+        finally:
+            if aio:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("kind", ["database", "container"])
+@pytest.mark.parametrize("replace,final_charge,expected", [
+    (False, "1.5", 3.75),
+    (False, None, None),
+    (True, "1.5", 5.25),
+    (True, "0", 3.75),
+    (True, None, None),
+])
+async def test_throughput_counts_charged_retries_only_with_complete_responses(
+    monkeypatch, aio, kind, replace, final_charge, expected
+):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    calls = []
+    reports = []
+    header = "x-ms-request-charge"
+
+    def reply(operation, _):
+        calls.append(operation)
+        if operation == "offers":
+            return 200, {"Offers": [OFFER], "_count": 1}, {header: "1.5"}
+        if operation == "replace_offer":
+            return 202, b"", {header: "1.5"}
+        if calls.count("read_offer") == 1:
+            return 429, {"message": "wait"}, {"x-ms-retry-after-ms": "1", header: "0.75"}
+        return 200, OFFER, {header: final_charge} if final_charge is not None else {}
+
+    with failover_gateway(200, regions=("East US",), data_reply=reply) as (options, _, _):
+        client = (AsyncClient if aio else CosmosClient)(**options, diagnostics_handler=reports.append)
+        try:
+            database = client.get_database_client("db")
+            database._properties = DATABASE
+            owner = database
+            if kind == "container":
+                owner = database.get_container_client("coll")
+                client.client_connection._container_properties_cache[owner.container_link] = CONTAINER
+            if replace:
+                begin = owner.begin_replace_throughput(800)
+                poller = await begin if aio else begin
+                result = await poller.result() if aio else poller.result()
+                assert poller.get_response_headers() == result.get_response_headers()
+                assert reports[-1].request_charge == (None if final_charge is None else 0.75 + float(final_charge))
+            else:
+                read = owner.get_throughput()
+                result = await read if aio else read
+                assert reports[-1].request_charge == expected
+            assert calls == ["offers"] + (["replace_offer"] if replace else []) + ["read_offer", "read_offer"]
+            charge = result.get_response_headers().get(header)
+            assert (float(charge) if charge is not None else None) == result.diagnostics.request_charge == expected
+        finally:
+            if aio:
+                await client.close()
+            else:
+                client.close()
+
+
 def test_throughput_does_not_use_partial_snapshot_charge():
     seen = []
     case = ResourceCase(False)
@@ -232,9 +393,11 @@ def test_throughput_diagnostics_use_all_pages_and_keep_final_etag(
     body = {"Offers": [OFFER]} if status == 200 else {"message": "denied"}
     charge = str(lookup_charge) if lookup_charge is not None else None
     raw = (status, 0, headers, json.dumps(body).encode(), (3, None, snapshot, None, charge))
-    case.backend._send_raw = Mock(return_value=raw)
-    case.backend._send_raw_async = AsyncMock(return_value=raw)
+    current = (200, 0, {"x-ms-request-charge": "1", "etag": "current"}, json.dumps(OFFER).encode(), (1, None))
+    case.backend._send_raw = Mock(side_effect=[raw, current])
+    case.backend._send_raw_async = AsyncMock(side_effect=[raw, current])
     if status == 200:
+        lookup_charge = None if lookup_charge is None else lookup_charge + 1
         result = case.call(case.container.get_throughput())
         reported = result.get_response_headers()
         details = result.diagnostics
@@ -243,8 +406,9 @@ def test_throughput_diagnostics_use_all_pages_and_keep_final_etag(
             case.call(case.container.get_throughput())
         reported = caught.value.headers
         details = caught.value.diagnostics
-    assert reported["etag"] == "page-3"
-    assert reported.get("x-ms-request-charge") == charge
+    assert reported["etag"] == ("current" if status == 200 else "page-3")
+    total = reported.get("x-ms-request-charge")
+    assert (None if total is None else float(total)) == lookup_charge
     assert headers["x-ms-request-charge"] == "3"
     assert json.loads(str(details))["summary"]["ru"] == lookup_charge
     record, = caplog.records
@@ -268,9 +432,10 @@ def test_throughput_combines_header_only_metadata_with_all_offer_pages(asynchron
         poller = case.call(case.container.begin_replace_throughput(800))
         result = case.call(poller.result())
     else:
+        case.reply(OFFER, headers={"x-ms-request-charge": "1"})
         result = case.call(case.container.get_throughput())
-    assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 8)
-    assert result.get_response_headers()["x-ms-request-charge"] == ("12" if replace else "8")
+    assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 9)
+    assert result.get_response_headers()["x-ms-request-charge"] == ("12" if replace else "9")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -339,8 +504,8 @@ def test_root_warning_receives_summary_and_child_level_only_mutes_summaries(capl
         caplog.set_level(logging.WARNING)
         with pytest.raises(exceptions.CosmosResourceNotFoundError):
             container.read_item("item", "key")
-        logging.getLogger("azure.cosmos._response_decoding").warning("unrelated")
-    assert [record.name for record in caplog.records] == ["azure.cosmos.diagnostics", "azure.cosmos._response_decoding"]
+        logging.getLogger("azure.cosmos.container").warning("unrelated")
+    assert [record.name for record in caplog.records] == ["azure.cosmos.diagnostics", "azure.cosmos.container"]
 
 
 def test_no_logging_configuration_does_not_use_last_resort_handler(monkeypatch, capsys):
@@ -995,15 +1160,20 @@ async def test_cancelled_async_read_reaches_saved_log(monkeypatch):
         ) as client:
             monkeypatch.setattr(client.client_connection.item_client, "_send_raw_async", wait_for_response)
             container = client.get_database_client("db").get_container_client("orders")
-            task = asyncio.create_task(container.read_item("private-item", "private-key"))
+            # Python 3.10 can replace CancelledError when it crosses a task boundary.
+            async def read():
+                with pytest.raises(asyncio.CancelledError) as caught:
+                    await container.read_item("private-item", "private-key")
+                return caught.value.diagnostics
+
+            task = asyncio.create_task(read())
             await asyncio.wait_for(started.wait(), timeout=5)
             task.cancel()
-            with pytest.raises(asyncio.CancelledError) as caught:
-                await task
+            details = await task
         output.seek(0)
         line, = output.read().splitlines()
     assert "cancelled" in line and "evidence_incomplete" not in line
-    report = json.loads(str(caught.value.diagnostics))
+    report = json.loads(str(details))
     assert report["summary"]["reason"] == "cancelled" and report["summary"]["outcome"] == "unknown"
     assert report["summary"]["final_response_received"] is False
     assert report["summary"]["evidence_incomplete"] and "private-" not in line
@@ -1372,7 +1542,7 @@ async def test_partition_delete_reports_operation_timeout_with_cold_and_warm_cac
             client.close()
 
 
-@pytest.mark.parametrize("timeout,effective", [(3, 3), (0.25, 1)])
+@pytest.mark.parametrize("timeout,effective", [(3, 3), (0.5, 0.5)])
 def test_disabled_logging_and_missing_driver_details_preserve_service_facts(timeout, effective):
     snapshot = _snapshot()
     snapshot.take.return_value = None
@@ -1460,7 +1630,7 @@ def test_multi_response_totals_survive_sampling(monkeypatch, caplog, enabled):
     with CosmosClient("https://localhost:8081", "a2V5") as client:
         with diagnostics.operation_logging(client, "read_items") as summary:
             for snapshot in snapshots:
-                diagnostics.record_response(200, 0, {}, 16, snapshot)
+                diagnostics.record_response(200, 0, {"x-ms-request-charge": "2.5"}, 16, snapshot)
             summary.finish(result)
     assert not any(snapshot.attempts.called for snapshot in snapshots)
     assert len(caplog.records) == int(enabled)

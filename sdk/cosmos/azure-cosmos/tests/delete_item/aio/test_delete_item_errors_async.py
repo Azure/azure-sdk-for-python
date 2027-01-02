@@ -44,6 +44,22 @@ async def test_delete_missing_id_raises_not_found_async(database):
 
 
 @pytest.mark.asyncio
+async def test_delete_by_dictionary_id_uses_explicit_partition_key_async(database):
+    """Async version of test_delete_by_dictionary_id_uses_explicit_partition_key."""
+    _, owned = database
+    orders = await owned.create_container("orders", partition_key=PartitionKey(path="/pk"))
+    target = {"id": "101", "pk": "A"}
+    await orders.create_item(target)
+    await orders.create_item({"id": "101", "pk": "B"})
+
+    await orders.delete_item(target, partition_key="B")
+
+    with pytest.raises(CosmosResourceNotFoundError):
+        await orders.read_item("101", partition_key="B")
+    assert (await orders.read_item("101", partition_key="A"))["pk"] == "A"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("self_link_only", [False, True], ids=["item_dict", "self_link_only"])
 async def test_delete_through_stale_item_address_leaves_recreated_container_item_async(
         database, self_link_only):

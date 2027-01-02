@@ -108,11 +108,7 @@ async def test_creation_diagnostics_belong_to_properties_and_misses_sample_host_
         container, props = await _call(db.create_container("orders", key, return_properties=True))
         assert db_props.diagnostics.operation_name == "create_database"
         assert props.diagnostics.operation_name == "create_container"
-        existing_db, db_props = await _call(client.create_database_if_not_exists("db", return_properties=True))
-        existing, props = await _call(db.create_container_if_not_exists("orders", key, return_properties=True))
-        assert db_props.diagnostics.operation_name == "create_database_if_not_exists"
-        assert props.diagnostics.operation_name == "create_container_if_not_exists"
-        assert all(not hasattr(proxy, "diagnostics") for proxy in (db, container, existing_db, existing))
+        assert all(not hasattr(proxy, "diagnostics") for proxy in (db, container))
         before = _rust._debug_diagnostics_json_count()
         for count in range(1, 11):
             with pytest.raises(CosmosResourceNotFoundError) as caught:
@@ -132,6 +128,7 @@ def test_throughput_keeps_only_the_basic_summary(ordinary, aio, kind):
     owner, props = (case.database, DATABASE) if kind == "database" else (case.container, CONTAINER)
     case.reply(props)
     case.reply({"Offers": [OFFER]})
+    case.reply(OFFER)
     _basic(case.call(owner.get_throughput()))
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})

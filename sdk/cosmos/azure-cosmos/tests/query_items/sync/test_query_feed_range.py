@@ -23,7 +23,7 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
-from query_items import _feed_range_helpers as test_config
+from common import feed_ranges as test_config
 
 SINGLE_PARTITION_CONTAINER_ID = "single"
 MULTI_PARTITION_CONTAINER_ID = "multi"
@@ -66,7 +66,7 @@ def setup():
         print(f"\nOwned feed-range query database: {database_id}")
         try:
             for container_id, offer_throughput in zip(TEST_CONTAINERS_IDS, TEST_OFFER_THROUGHPUTS):
-                database.create_container_if_not_exists(
+                database.create_container(
                     id=container_id,
                     partition_key=PartitionKey(path='/' + PARTITION_KEY, kind='Hash'),
                     offer_throughput=offer_throughput)
@@ -522,6 +522,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -542,6 +543,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_order_by_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -564,6 +566,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_count_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -594,6 +597,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_sum_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)

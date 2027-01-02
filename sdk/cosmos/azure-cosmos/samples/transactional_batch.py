@@ -114,8 +114,8 @@ def run_sample():
         db = client.create_database(id=DATABASE_ID)
         try:
             # setup container for this sample
-            container = db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                            partition_key=PartitionKey(path='/account_number'))
+            container = db.create_container(id=CONTAINER_ID,
+                                            partition_key=PartitionKey(path='/account_number'))
             execute_item_batch(db, container)
         finally:
             try:

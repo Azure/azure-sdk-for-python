@@ -132,6 +132,7 @@ fn host_metrics(summary: &str) -> Option<HostMetrics> {
 pub(super) struct LogDiagnostics {
     driver_wall_ms: Option<f64>,
     context: Option<Arc<DiagnosticsContext>>,
+    #[pyo3(get)]
     pub(super) charge: Option<f64>,
 }
 
@@ -427,23 +428,23 @@ impl LogDiagnostics {
 }
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
-/// region, pipeline, transport, status, and which fault rules were checked and
-/// applied. It has full endpoint URLs, so only test builds include it.
+/// region, pipeline, transport, status, whether the request was sent, and which
+/// fault rules were checked and applied. It has full endpoint URLs, so only test builds include it.
 #[cfg(any(test, feature = "test-probes"))]
 pub(super) fn fault_payload<'py>(
     py: Python<'py>,
     diagnostics: &DiagnosticsContext,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let payload = PyDict::new_bound(py);
+    let payload = PyDict::new(py);
     payload.set_item("activity_id", diagnostics.activity_id().to_string())?;
     payload.set_item("request_count", diagnostics.request_count())?;
     payload.set_item(
         "retained_request_count",
         diagnostics.retained_request_count(),
     )?;
-    let requests = PyList::empty_bound(py);
+    let requests = PyList::empty(py);
     for request in diagnostics.requests().iter() {
-        let row = PyDict::new_bound(py);
+        let row = PyDict::new(py);
         row.set_item("endpoint", request.endpoint())?;
         row.set_item("region", request.region().map(|region| region.as_str()))?;
         row.set_item("pipeline", request.pipeline_type().as_str())?;
@@ -457,9 +458,10 @@ pub(super) fn fault_payload<'py>(
                 .map(|status| status.value())
                 .unwrap_or(0),
         )?;
-        let evaluations = PyList::empty_bound(py);
+        row.set_item("request_sent", request.request_sent().as_str())?;
+        let evaluations = PyList::empty(py);
         for evaluation in request.fault_injection_evaluations() {
-            let entry = PyDict::new_bound(py);
+            let entry = PyDict::new(py);
             entry.set_item("rule_id", evaluation.rule_id())?;
             entry.set_item("applied", evaluation.was_applied())?;
             evaluations.append(entry)?;
@@ -529,6 +531,20 @@ pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String
     count_attempts(&diagnostics);
     let requests = diagnostics.requests();
     let mut summary = diagnostics.to_string();
+    if diagnostics.operation_name() == Some("begin_delete_by_partition_key") {
+        for request in requests.iter().filter(|request| {
+            request.pipeline_type().is_data_plane()
+                && request.status().status_code().is_success()
+                && !request.request_sent().definitely_not_sent()
+                && !request
+                    .fault_injection_evaluations()
+                    .iter()
+                    .any(|rule| rule.was_applied())
+        }) {
+            summary.push_str(" partition_delete_http=");
+            summary.push_str(request.transport_http_version().as_str());
+        }
+    }
     append_transport_summary(
         &mut summary,
         requests.iter().map(|request| {

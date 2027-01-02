@@ -299,8 +299,8 @@ def patch_item(container, doc_id):
 
 def execute_item_batch(database, *, file_path=None):
     print('\n1.11 Executing Batch Item operations\n')
-    container = database.create_container_if_not_exists(id="batch_container",
-                                                        partition_key=PartitionKey(path='/account_number'))
+    container = database.create_container(id="batch_container",
+                                          partition_key=PartitionKey(path='/account_number'))
     # We create three items to use for the sample.
     container.create_item(get_sales_order("read_item"))
     container.create_item(get_sales_order("delete_item"))
@@ -529,8 +529,8 @@ def run_sample():
         db = client.create_database(id=DATABASE_ID)
         try:
             # setup container for this sample
-            container = db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                          partition_key=PartitionKey(path='/id', kind='Hash'))
+            container = db.create_container(id=CONTAINER_ID,
+                                            partition_key=PartitionKey(path='/id', kind='Hash'))
 
             create_items(container)
             read_item(container, 'SalesOrder1')
@@ -550,7 +550,7 @@ def run_sample():
             query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
 
             # setup MultiHash samples
-            container_multi_hash = db.create_container_if_not_exists(
+            container_multi_hash = db.create_container(
                 id=CONTAINER_MH_ID,
                 partition_key=PartitionKey(path=['/account_number', '/purchase_order_number'], kind="MultiHash"))
 

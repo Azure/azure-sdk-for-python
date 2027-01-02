@@ -4,17 +4,15 @@
 //! Functions that create, read, delete,
 //! replace, list and query containers.
 //!
-//! Most take a prepared request whose `container_link` names the database and,
-//! when needed, the container, for example `"dbs/sales/colls/orders"`.
-//! `create_container` reads the database name from `item_id`.
+//! Create, list and query use a database link such as `"dbs/sales"`.
+//! Read, replace and delete use a container link such as `"dbs/sales/colls/orders"`.
 //! Each operation has a sync form and an async form. The async form returns an awaitable.
 
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 use crate::wire::{
-    extract_body_bytes, extract_container_feed_prepared_inputs,
-    extract_container_point_prepared_inputs, extract_database_prepared_inputs,
+    extract_body_bytes, extract_container_point_prepared_inputs, extract_database_link_inputs,
     run_create_container_operation, run_create_container_operation_async,
     run_delete_container_operation, run_delete_container_operation_async,
     run_list_containers_operation, run_list_containers_operation_async,
@@ -23,11 +21,8 @@ use crate::wire::{
     run_replace_container_operation, run_replace_container_operation_async,
 };
 
-const CREATE_CONTAINER_DATABASE_REQUIRED: &str =
-    "create_container: item_id is required (the id of the database to create the container in)";
-
 /// Create a container from the JSON in `body_bytes`, in the
-/// database named in `item_id`. The response body is the new
+/// database named in `container_link`. The response body is the new
 /// container record. It is always requested, even if the request settings ask
 /// for no response content.
 #[pyfunction]
@@ -39,13 +34,12 @@ pub(crate) fn create_container<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "create_container")?;
-    let (database_id, modifiers) =
-        extract_database_prepared_inputs(prepared, CREATE_CONTAINER_DATABASE_REQUIRED)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_create_container_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         body_bytes,
         "create_container",
@@ -63,13 +57,12 @@ pub(crate) fn create_container_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "create_container")?;
-    let (database_id, modifiers) =
-        extract_database_prepared_inputs(prepared, CREATE_CONTAINER_DATABASE_REQUIRED)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_create_container_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         body_bytes,
         "create_container_async",
@@ -90,11 +83,12 @@ pub(crate) fn read_container<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_container")?;
-    let (database_id, container_id, modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    let (database_id, container_id, request_settings) =
+        extract_container_point_prepared_inputs(prepared)?;
     run_read_container_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         container_id,
         "read_container",
@@ -112,11 +106,12 @@ pub(crate) fn read_container_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_container")?;
-    let (database_id, container_id, modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    let (database_id, container_id, request_settings) =
+        extract_container_point_prepared_inputs(prepared)?;
     run_read_container_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         container_id,
         "read_container_async",
@@ -135,17 +130,16 @@ pub(crate) fn delete_container<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "delete_container")?;
-    let (database_id, container_id, mut modifiers) =
+    let (database_id, container_id, request_settings) =
         extract_container_point_prepared_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_delete_container_operation(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        driver_handle,
+        request_settings,
         database_id,
         container_id,
         "delete_container",
+        timeout_seconds,
     )
 }
 
@@ -159,17 +153,16 @@ pub(crate) fn delete_container_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "delete_container")?;
-    let (database_id, container_id, mut modifiers) =
+    let (database_id, container_id, request_settings) =
         extract_container_point_prepared_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_delete_container_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        driver_handle,
+        request_settings,
         database_id,
         container_id,
         "delete_container_async",
+        timeout_seconds,
     )
 }
 
@@ -186,19 +179,17 @@ pub(crate) fn replace_container<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_container")?;
-    let (database_id, container_id, mut modifiers) =
+    let (database_id, container_id, request_settings) =
         extract_container_point_prepared_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_replace_container_operation(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        driver_handle,
+        request_settings,
         database_id,
         container_id,
         body_bytes,
-        "replace_container",
+        timeout_seconds,
     )
 }
 
@@ -212,19 +203,17 @@ pub(crate) fn replace_container_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_container")?;
-    let (database_id, container_id, mut modifiers) =
+    let (database_id, container_id, request_settings) =
         extract_container_point_prepared_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_replace_container_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        driver_handle,
+        request_settings,
         database_id,
         container_id,
         body_bytes,
-        "replace_container_async",
+        timeout_seconds,
     )
 }
 
@@ -241,11 +230,11 @@ pub(crate) fn list_containers<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "list_containers")?;
-    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     run_list_containers_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "list_containers",
         timeout_seconds,
@@ -262,11 +251,11 @@ pub(crate) fn list_containers_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "list_containers")?;
-    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     run_list_containers_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "list_containers_async",
         timeout_seconds,
@@ -285,12 +274,12 @@ pub(crate) fn query_containers<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "query_containers")?;
-    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_query_containers_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         body_bytes,
         "query_containers",
@@ -308,12 +297,12 @@ pub(crate) fn query_containers_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "query_containers")?;
-    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let (database_id, request_settings) = extract_database_link_inputs(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     run_query_containers_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         body_bytes,
         "query_containers_async",

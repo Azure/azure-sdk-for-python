@@ -10,7 +10,7 @@ from typing import ClassVar, Optional
 from uuid import UUID
 
 from .._base import _get_match_headers, _validate_resource
-from ._item_request import binding_partition_key, check_conditions, item_settings, normalized_key
+from ._item_request import binding_partition_key, check_conditions, item_settings, normalized_key, resolve_item_target
 from ._write_body import (
     build_create_document, build_patch_operations_payload, require_item_body, serialize_body_to_bytes,
     serialize_document,
@@ -48,6 +48,26 @@ _UNSUPPORTED = frozenset({
 })
 
 
+def _check_write_content_type(op, value):
+    # The gateway can interpret a write body as a query based on the media type alone.
+    if str(value).partition(";")[0].strip().lower() in ("application/query+json", "application/sql"):
+        raise TypeError(f"{op}() does not support a query content type. Omit content_type or Content-Type.")
+
+
+def _collect_write_headers(op, headers, conditions):
+    if not isinstance(headers, Mapping):
+        raise TypeError("initial_headers must be a mapping.")
+    for key, value in headers.items():
+        if not isinstance(key, str):
+            raise TypeError("Request header names must be strings.")
+        reject_unsupported_header(key, supports_read_consistency=False)
+        name = key.lower()
+        if name == "content-type":
+            _check_write_content_type(op, value)
+        elif name in ("if-match", "if-none-match") and value is not None:
+            conditions.append((name, value))
+
+
 def validate_write_options(op, kwargs):
     """Check feed_options even when request_options is given.
 
@@ -57,16 +77,6 @@ def validate_write_options(op, kwargs):
     :param dict kwargs: The keyword arguments passed to the write operation.
     """
     conditions = []
-
-    def collect_headers(headers):
-        if not isinstance(headers, Mapping):
-            raise TypeError("initial_headers must be a mapping.")
-        for key, value in headers.items():
-            if not isinstance(key, str):
-                raise TypeError("Request header names must be strings.")
-            reject_unsupported_header(key, supports_read_consistency=False)
-            if key.lower() in ("if-match", "if-none-match") and value is not None:
-                conditions.append((key.lower(), value))
 
     def collect_condition(condition, source):
         if condition is not None:
@@ -86,6 +96,8 @@ def validate_write_options(op, kwargs):
             raise TypeError(f"{op}() options must be a mapping.")
         for key in opts:
             reject_trigger_option(key)
+            if key in ("content_type", "contentType") and opts[key] is not None:
+                _check_write_content_type(op, opts[key])
             if key in _UNSUPPORTED or (
                 op in _DELETES and key in ("no_response", "responsePayloadOnWriteDisabled")
             ) or (
@@ -99,9 +111,9 @@ def validate_write_options(op, kwargs):
                 raise TypeError(f"{op}() does not support option {public!r}.")
         for name in ("initial_headers", "initialHeaders"):
             if opts.get(name) is not None:
-                collect_headers(opts[name])
+                _collect_write_headers(op, opts[name], conditions)
         if opts is not kwargs:
-            collect_headers(opts)
+            _collect_write_headers(op, opts, conditions)
             collect_condition(opts.get("accessCondition"), "accessCondition")
     collect_condition(kwargs.pop("access_condition", None), "access_condition")
     for key in ("if_match", "if_none_match"):
@@ -158,6 +170,8 @@ def _patch_options(kwargs, options):
     nested_predicate = options.pop("filterPredicate", None)
     if predicate is None:
         predicate = nested_predicate
+    if isinstance(predicate, str) and predicate == "":
+        predicate = None
     if strategy == "ClientSide" and predicate is not None:
         raise ValueError("ClientSide patch_strategy does not support filter_predicate.")
     return operations, predicate, strategy, tracking_id
@@ -187,13 +201,9 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     if op == "create_item" and "accessCondition" in options:
         raise TypeError("create_item() does not support request option 'accessCondition'.")
     body = kwargs.pop("body") if op in ("create_item", "upsert_item", "replace_item") else None
-    target = kwargs.pop("item") if op in ("replace_item", "patch_item", "delete_item") else None
-    item_id = target if isinstance(target, str) else None
-    link = None
-    if op in ("replace_item", "patch_item", "delete_item") and item_id is None:
-        link = target["_self"]
-        if not isinstance(link, str):
-            raise TypeError(f"{op} target _self must be a string.")
+    item_id = link = None
+    if op in ("replace_item", "patch_item", "delete_item"):
+        item_id, link = resolve_item_target(kwargs.pop("item"))
     pk = kwargs.pop("partition_key", _EXTRACT)
     pk = normalized_key(pk)
     key = BindingPartitionKey("extract") if pk is _EXTRACT else binding_partition_key(pk)
@@ -223,12 +233,12 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     body_bytes = b""
     if op == "patch_item":
         payload = build_patch_operations_payload(operations, filter_predicate=predicate)
-        body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact, allow_nan=False)
+        body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact)
     elif op not in _DELETES:
-        require_item_body(body, op)
         if op == "create_item":
             body = build_create_document(body)
-        elif isinstance(body, Mapping):
+        else:
+            require_item_body(body, op)
             body = dict(body)
             _validate_resource(body)
             if op == "upsert_item" and body.get("id", "") == "":

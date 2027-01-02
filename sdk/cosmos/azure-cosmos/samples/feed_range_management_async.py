@@ -360,7 +360,11 @@ async def get_session_token_for_feed_range(container):
 
     # Step 4: Get the latest session token for the target feed range
     latest_token = await container.get_latest_session_token(feed_ranges_and_tokens, target_feed_range)
-    print('Session token ready for the next read.')
+
+    # Step 5: This client tracks session tokens automatically. Pass the token explicitly
+    # as you would if a different client needed to see the write.
+    read_back = await container.read_item(item=item['id'], partition_key=pk_value, session_token=latest_token)
+    print('Read item {} using the latest session token.'.format(read_back['id']))
 
 
 async def resumable_change_feed_with_continuation(container):

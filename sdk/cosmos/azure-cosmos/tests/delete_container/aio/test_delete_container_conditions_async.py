@@ -115,7 +115,10 @@ async def test_delete_container_with_if_none_match_condition_is_rejected_async(o
     owned_database.create_container(name, PartitionKey(path="/id"))
 
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
-        with pytest.raises(TypeError, match=r"delete_container\(\) does not support If-None-Match conditions"):
+        with pytest.raises(TypeError, match=(
+            r"delete_container\(\) does not support If-None-Match conditions\. "
+            r"To delete only if the container ETag still matches, pass etag with MatchConditions\.IfNotModified\."
+        )):
             await client.get_database_client(owned_database.id).delete_container(name, **options)
 
     assert owned_database.get_container_client(name).read()["id"] == name

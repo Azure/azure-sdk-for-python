@@ -17,10 +17,8 @@ import uuid
 import pytest
 
 from azure.cosmos import PartitionKey
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
-
-
+from common.feed_ranges import create_feed_range_in_dict
 from config.clients import create_data_client, create_setup_client
 
 
@@ -88,8 +86,8 @@ class TestFeedRange:
         Inclusive and exclusive bounds are varied deliberately, since that is
         where an off-by-one at the boundary shows up.
         """
-        epk_parent_feed_range = FeedRangeInternalEpk(parent_feed_range).to_dict()
-        epk_child_feed_range = FeedRangeInternalEpk(child_feed_range).to_dict()
+        epk_parent_feed_range = create_feed_range_in_dict(parent_feed_range)
+        epk_child_feed_range = create_feed_range_in_dict(child_feed_range)
         assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range) == is_subset
 
     def test_feed_range_is_subset_from_pk(self, setup):
@@ -103,6 +101,6 @@ class TestFeedRange:
         also confirms a freshly built range is in a shape the comparison
         understands.
         """
-        epk_parent_feed_range = FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()
+        epk_parent_feed_range = create_feed_range_in_dict(Range("", "FF", True, False))
         epk_child_feed_range = setup.feed_range_from_partition_key("1")
         assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range)

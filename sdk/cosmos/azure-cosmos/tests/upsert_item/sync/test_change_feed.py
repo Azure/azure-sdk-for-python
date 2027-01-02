@@ -52,15 +52,15 @@ def round_time():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    def test_query_change_feed_with_start_time(self, setup):
+    def test_query_change_feed_with_start_time(self, setup, request):
         # start_time must select only changes at or after that instant; a future time
         # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
         # start-position bugs would slip through.
-        created_collection_ref = setup["key_db"].create_container_if_not_exists(
-            "query_change_feed_start_time_test",
-            PartitionKey(path="/pk"))
-        created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
-        wait_for_container_aad(setup["data_db"].id, created_collection_ref.id, change_feed=True)
+        container_id = "query_change_feed_start_time_test_" + str(uuid.uuid4())
+        setup["key_db"].create_container(container_id, PartitionKey(path="/pk"))
+        request.addfinalizer(lambda: setup["key_db"].delete_container(container_id))
+        created_collection = setup["data_db"].get_container_client(container_id)
+        wait_for_container_aad(setup["data_db"].id, container_id, change_feed=True)
         batchSize = 50
 
         def create_random_items(container, batch_size):
@@ -115,8 +115,6 @@ class TestChangeFeed:
         change_feed_iter = list(created_collection.query_items_change_feed(start_time=not_utc_time))
         change_feed_non_utc_ids = {item['current']['id'] for item in change_feed_iter}
         assert change_feed_non_utc_ids == change_feed_ids
-
-        setup["key_db"].delete_container(created_collection.id)
 
 
 if __name__ == "__main__":

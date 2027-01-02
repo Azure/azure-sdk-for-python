@@ -1,0 +1,29 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+
+steps:
+  - bash: |
+      set -euo pipefail
+      wheels=("$BUILD_ARTIFACTSTAGINGDIRECTORY"/azure-cosmos/azure_cosmos-*-manylinux*x86_64.whl)
+      if [[ ${#wheels[@]} != 1 || ! -f "${wheels[0]}" ]]; then
+        echo "Expected one Linux x86_64 azure-cosmos wheel" >&2
+        exit 1
+      fi
+      python -m venv "$AGENT_TEMPDIRECTORY/cosmos-linux"
+      source "$AGENT_TEMPDIRECTORY/cosmos-linux/bin/activate"
+      python -m pip install "${wheels[0]}" pytest
+      export PYO3_PYTHON="$VIRTUAL_ENV/bin/python"
+      results="$AGENT_TEMPDIRECTORY/cosmos-native"
+      python -I scripts/run_ci_tests.py native --native-variant default --results "$results"
+      grep -E '^test .*batched_completion::tests::failed_wake_delivers_the_result_and_allows_later_completions \.\.\. ok$' "$results/cargo-test.log"
+      unset AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED
+      python -I tests/common/check_async_completion.py queue
+      AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED=0 python -I tests/common/check_async_completion.py bridge
+    displayName: Test Unix async completion and the installed Linux wheel
+    workingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
+    condition: and(succeeded(), eq(variables['System.JobName'], 'Build_Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+    env:
+      AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED: 'false'
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)

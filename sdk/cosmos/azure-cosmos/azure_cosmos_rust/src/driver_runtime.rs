@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(feature = "test-probes")]
+use azure_data_cosmos_driver::in_memory_emulator::InMemoryEmulatorHttpClient;
 use azure_data_cosmos_driver::{driver::CosmosDriverRuntime, options::ConnectionPoolOptions};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use tokio::sync::OnceCell;
@@ -33,17 +35,51 @@ static FAIL_NEXT_RUNTIME_BUILD: AtomicBool = AtomicBool::new(false);
 pub(crate) struct RuntimeHandle {
     /// The driver runtime. Copies of this handle share it.
     pub(crate) driver_runtime: Arc<CosmosDriverRuntime>,
+    #[cfg(feature = "test-probes")]
+    emulator: Option<Arc<InMemoryEmulatorHttpClient>>,
 }
 
 impl RuntimeHandle {
     /// Wraps a driver runtime.
     pub(crate) fn new(driver_runtime: Arc<CosmosDriverRuntime>) -> Self {
-        Self { driver_runtime }
+        Self {
+            driver_runtime,
+            #[cfg(feature = "test-probes")]
+            emulator: None,
+        }
     }
 }
 
 #[pymethods]
 impl RuntimeHandle {
+    #[cfg(feature = "test-probes")]
+    fn _split_partition(
+        &self,
+        py: Python<'_>,
+        database: &str,
+        container: &str,
+        parent: u32,
+    ) -> PyResult<()> {
+        let emulator = self.emulator.as_ref().ok_or_else(|| {
+            PyValueError::new_err("Splitting a partition requires an in-memory emulator runtime")
+        })?;
+        let store = emulator.store();
+        py.detach(|| {
+            runtime_context().tokio_rt.block_on(async {
+                store.split_partition(database, container, parent, Duration::ZERO);
+                store.drain_pending_control_plane().await;
+            });
+        });
+        if store
+            .child_partition_ids(database, container, &[parent])
+            .len()
+            != 2
+        {
+            return Err(PyValueError::new_err("Expected two child partitions"));
+        }
+        Ok(())
+    }
+
     /// The connect, data request, and metadata request timeouts, in seconds.
     #[getter]
     fn timeouts(&self) -> (f64, f64, f64) {
@@ -149,7 +185,7 @@ pub(crate) fn create_runtime(
 ) -> PyResult<RuntimeHandle> {
     let options = connection_pool_options(options)?;
     let context = runtime_context();
-    py.allow_threads(|| context.tokio_rt.block_on(build_runtime(options)))
+    py.detach(|| context.tokio_rt.block_on(build_runtime(options)))
 }
 
 /// Async form of `create_runtime`. The options are checked right away. The
@@ -166,7 +202,7 @@ pub(crate) fn create_runtime_async<'py>(
     runtime_context();
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let runtime = build_runtime(options).await?;
-        Python::with_gil(|py| Py::new(py, runtime))
+        Python::attach(|py| Py::new(py, runtime))
     })
 }
 
@@ -178,9 +214,7 @@ pub(crate) fn create_in_memory_emulator_runtime(
     py: Python<'_>,
     endpoint: &str,
 ) -> PyResult<RuntimeHandle> {
-    use azure_data_cosmos_driver::in_memory_emulator::{
-        InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
-    };
+    use azure_data_cosmos_driver::in_memory_emulator::{VirtualAccountConfig, VirtualRegion};
     let url = url::Url::parse(endpoint)
         .map_err(|error| PyValueError::new_err(format!("Invalid endpoint: {error}")))?;
     let config = VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url)])
@@ -188,7 +222,7 @@ pub(crate) fn create_in_memory_emulator_runtime(
     let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
     let context = runtime_context();
     let driver_runtime = py
-        .allow_threads(|| {
+        .detach(|| {
             context
                 .tokio_rt
                 .block_on(emulator.runtime_builder().build())
@@ -198,7 +232,10 @@ pub(crate) fn create_in_memory_emulator_runtime(
                 "The SDK could not create the emulator runtime: {error}"
             ))
         })?;
-    Ok(RuntimeHandle::new(driver_runtime))
+    Ok(RuntimeHandle {
+        driver_runtime,
+        emulator: Some(emulator),
+    })
 }
 
 #[cfg(test)]
@@ -208,14 +245,14 @@ mod tests {
     #[test]
     fn runtime_preserves_all_explicit_connection_pool_options() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                "from types import SimpleNamespace\n\
+                c"from types import SimpleNamespace\n\
                  options = SimpleNamespace(connection_timeout=2, \
                  data_http_request_timeout=8, metadata_http_request_timeout=20)",
-                "runtime_options.py",
-                "runtime_options",
+                c"runtime_options.py",
+                c"runtime_options",
             )
             .unwrap();
             let options = module.getattr("options").unwrap();
@@ -290,10 +327,10 @@ mod tests {
                 .await
                 .err()
                 .expect("runtime build failure must reach the caller");
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 assert!(error.is_instance_of::<pyo3::exceptions::PyRuntimeError>(py));
                 assert_eq!(
-                    error.value_bound(py).to_string(),
+                    error.value(py).to_string(),
                     "injected runtime build failure"
                 );
             });

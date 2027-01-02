@@ -18,8 +18,8 @@ import uuid
 import pytest
 
 from azure.cosmos import PartitionKey
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
+from common.feed_ranges import create_feed_range_in_dict
 from config.clients import create_data_client_async, create_setup_client_async
 
 
@@ -50,6 +50,6 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         so this also confirms a freshly built range is in a shape the
         comparison understands.
         """
-        parent_feed_range = FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()
+        parent_feed_range = create_feed_range_in_dict(Range("", "FF", True, False))
         child_feed_range = await self.container.feed_range_from_partition_key("1")
         self.assertTrue(await self.container.is_feed_range_subset(parent_feed_range, child_feed_range))

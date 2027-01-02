@@ -36,6 +36,18 @@ def ready(settings):
     return settings.offer_throughput >= REQUIRED_RU_PER_SECOND
 
 
+def change_options(current):
+    if current is not None and current.is_replace_pending:
+        if not CHECKPOINT.exists():
+            raise RuntimeError("A throughput change is already pending. Rerun after it finishes.")
+        return {"continuation_token": CHECKPOINT.read_text(encoding="utf-8")}
+
+    # Another administrator may have completed a different change since we saved the token.
+    can_import = ready(current)
+    CHECKPOINT.unlink(missing_ok=True)
+    return None if can_import else {"throughput": REQUIRED_RU_PER_SECOND}
+
+
 def finished(poller):
     if poller.done():
         return True
@@ -50,7 +62,6 @@ def finished(poller):
 def check_result(result):
     # This total already includes the events above. Resuming starts a new total.
     print(f"Throughput poller total for this run: {result.diagnostics.request_charge} RU")
-    # Another administrator may have changed throughput since the original request.
     if not ready(result):
         raise RuntimeError("Import blocked: the container needs at least 500 RU/s.")
     CHECKPOINT.unlink(missing_ok=True)
@@ -61,14 +72,11 @@ def run_sample():
     with CosmosClient(settings["host"], settings["master_key"], diagnostics_handler=show_charge) as client:
         database = client.get_database_client(settings["database_id"])
         container = database.get_container_client(settings["container_id"])
-        if CHECKPOINT.exists():
-            token = CHECKPOINT.read_text(encoding="utf-8")
-            poller = container.begin_replace_throughput(continuation_token=token)
-        elif ready(container.get_throughput()):
+        options = change_options(container.get_throughput())
+        if options is None:
             return True
-        else:
-            poller = container.begin_replace_throughput(REQUIRED_RU_PER_SECOND)
 
+        poller = container.begin_replace_throughput(**options)
         poller.wait(timeout=30)
         if not finished(poller):
             return False
@@ -81,14 +89,11 @@ async def run_sample_async():
     async with AsyncCosmosClient(settings["host"], settings["master_key"], diagnostics_handler=show_charge) as client:
         database = client.get_database_client(settings["database_id"])
         container = database.get_container_client(settings["container_id"])
-        if CHECKPOINT.exists():
-            token = CHECKPOINT.read_text(encoding="utf-8")
-            poller = await container.begin_replace_throughput(continuation_token=token)
-        elif ready(await container.get_throughput()):
+        options = change_options(await container.get_throughput())
+        if options is None:
             return True
-        else:
-            poller = await container.begin_replace_throughput(REQUIRED_RU_PER_SECOND)
 
+        poller = await container.begin_replace_throughput(**options)
         await poller.wait(timeout=30)
         if not finished(poller):
             return False

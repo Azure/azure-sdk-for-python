@@ -41,7 +41,7 @@ async def fault_rule_hit_count_async(client, rule_id: str) -> int:
     return int(counter(_client_handle(client), rule_id))
 
 
-def _binding_operation_count() -> int:
+def _extension_operation_count() -> int:
     """Return how many operations the compiled extension has started in this process."""
     try:
         from azure.cosmos import _rust

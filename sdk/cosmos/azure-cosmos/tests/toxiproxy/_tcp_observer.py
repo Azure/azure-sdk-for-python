@@ -12,6 +12,12 @@ import time
 CANCEL_MAX_BYTES = 64
 CANCEL_GRACE_SECONDS = 0.05
 
+# The same proxy socket receives requests and sends responses.
+PROXY_RESETS = (
+    ("ConnectionResetError", "upstream", "recv"),
+    ("ConnectionResetError", "downstream", "send"),
+)
+
 
 class TcpObserver:
     def __init__(self, upstream_port):
@@ -136,6 +142,11 @@ class TcpObserver:
                         del payload
                         with self.lock:
                             self.connections[identity]["events"].append(event)
+                    except ConnectionResetError:
+                        # The observer received these bytes but cannot confirm how many it forwarded.
+                        with self.lock:
+                            self.connections[identity]["reset_on_send"] = event
+                        raise
                     finally:
                         with self.changed:
                             self.forwarding.remove(identity)
@@ -282,12 +293,14 @@ def assert_response_exchange(before, after, identity, started, finished, allow_l
 def assert_reset_connection(before, after, identity, started, finished):
     events = exchange_events(before, after, identity)
     closed = after[identity]
-    assert (closed["end_reason"], closed["end_direction"], closed["end_operation"]) == (
-        "ConnectionResetError",
-        "upstream",
-        "recv",
-    ), "Expected a TCP reset received from Toxiproxy, not EOF"
+    assert (closed["end_reason"], closed["end_direction"], closed["end_operation"]) in PROXY_RESETS, (
+        "Expected a TCP reset from Toxiproxy, not EOF"
+    )
     assert started <= closed["closed_at"] <= finished, "Reset outside the measured read"
+    if closed["end_operation"] == "send":
+        response = closed["reset_on_send"]
+        assert response["direction"] == "downstream" and response["bytes"] > 0
+        events.append(response)
     assert all(started <= event["at"] <= closed["closed_at"] for event in events)
     assert {event["direction"] for event in events} == {
         "upstream",

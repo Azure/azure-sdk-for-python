@@ -26,15 +26,13 @@ import config
 #
 # 1. Create Database
 #    1.1 - Basic Create Database
-#    1.2 - Create Database if not previously existing
-#    1.3 - Database Read
-#    1.4 - Database Replace Throughput
+#    1.2 - Database Read
+#    1.3 - Database Replace Throughput
 #
 # 2. Create Container
 #    2.1 - Basic Create Container
-#    2.2 - Create container if not previously existing
-#    2.3 - Container Read
-#    2.4 - Container Replace Throughput
+#    2.2 - Container Read
+#    2.3 - Container Replace Throughput
 #
 # ----------------------------------------------------------------------------------------------------------
 # Note -
@@ -50,25 +48,13 @@ DATABASE_ID = config.settings['database_id'] + str(uuid.uuid4())
 CONTAINER_ID = config.settings['container_id'] + str(uuid.uuid4())
 
 
-async def create_db_if_not_exists(client, id):
-    print("\n1.2 Create Database if not exists")
-
-    try:
-        response_properties = await client.create_database_if_not_exists(id=id, return_properties=True)
-        print('Database with id \'{0}\' created or retrieved'.format(id))
-        print(response_properties[1].get_response_headers())
-    except exceptions.CosmosHttpResponseError as e:
-        print('Error creating database: {0}'.format(e.message))
-        raise
-
-
 def observe_read(details):
     if details.operation_name == "read_database":
         print(f"Database read: status={details.status_code}, duration={details.duration_ms} ms")
 
 
 async def read_db(client, id):
-    print("\n1.3 Read Database")
+    print("\n1.2 Read Database")
 
     try:
         database = client.get_database_client(id)
@@ -84,7 +70,7 @@ async def read_db(client, id):
 
 
 async def replace_throughput_db(client, id):
-    print("\n1.4 Replace Database Throughput")
+    print("\n1.3 Replace Database Throughput")
 
     database = None
     try:
@@ -119,21 +105,8 @@ async def create_container(db, id):
         print('A container with id \'{0}\' already exists'.format(id))
 
 
-async def create_container_if_not_exists(db, id):
-    print("\n2.2 Create Container if not exists")
-
-    partition_key = PartitionKey(path='/id', kind='Hash')
-    try:
-        response_properties = await db.create_container_if_not_exists(id=id, partition_key=partition_key, return_properties=True)
-        print('Container with id \'{0}\' created or retrieved'.format(id))
-        print(response_properties[1].get_response_headers())
-    except exceptions.CosmosHttpResponseError as e:
-        print('Error creating container: {0}'.format(e.message))
-        raise
-
-
 async def read_container(db, id):
-    print("\n2.3 Get a Container by id")
+    print("\n2.2 Get a Container by id")
 
     try:
         container = db.get_container_client(id)
@@ -144,7 +117,7 @@ async def read_container(db, id):
 
 
 async def replace_throughput_container(db, id):
-    print("\n2.4 Replace Container Throughput")
+    print("\n2.3 Replace Container Throughput")
 
     container = None
     try:
@@ -176,9 +149,6 @@ async def run_sample():
             print(f"Database with id '{db.id}' created")
             print(properties.get_response_headers())
 
-            # Retrieve the database this run just created.
-            await create_db_if_not_exists(client, db.id)
-
             # read from database
             await read_db(client, DATABASE_ID)
             await read_db(client, DATABASE_ID + "_missing")
@@ -191,9 +161,6 @@ async def run_sample():
 
             # create a container
             await create_container(db, CONTAINER_ID)
-
-            # create container if not exists
-            await create_container_if_not_exists(db, CONTAINER_ID + "_demo")
 
             # get a container using its id
             await read_container(db, CONTAINER_ID)

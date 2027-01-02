@@ -4,6 +4,7 @@ from typing import Optional, Dict, Any
 from multiprocessing.pool import ThreadPool
 from azure.core import MatchConditions
 from azure.cosmos import exceptions, PartitionKey
+from azure.cosmos.http_constants import SubStatusCodes
 
 class ConflictWorker(object):
     def __init__(self, database_name, basic_collection_name, lww_collection_name):
@@ -20,7 +21,10 @@ class ConflictWorker(object):
 
     def initialize_async(self):
         create_client, _ = self.clients[0]
-        database = create_client.create_database_if_not_exists(self.database_name)
+        try:
+            database = create_client.create_database(self.database_name)
+        except exceptions.CosmosResourceExistsError:
+            database = create_client.get_database_client(self.database_name)
 
         self.create_document_collection(database, self.basic_collection_name, None)
 
@@ -30,9 +34,24 @@ class ConflictWorker(object):
 
 
     def create_document_collection (self, database, collection_id, conflict_resolution_policy):
-        read_collection = database.create_container_if_not_exists(id=collection_id, partition_key=PartitionKey(path="/id"),
-                                                                  conflict_resolution_policy=conflict_resolution_policy)
-        return read_collection
+        try:
+            return database.create_container(
+                id=collection_id, partition_key=PartitionKey(path="/id"),
+                conflict_resolution_policy=conflict_resolution_policy,
+            )
+        except exceptions.CosmosResourceExistsError:
+            container = database.get_container_client(collection_id)
+            for attempt in range(10):
+                try:
+                    properties = container.read()
+                    break
+                except exceptions.CosmosResourceNotFoundError as error:
+                    if error.sub_status != SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS or attempt == 9:
+                        raise
+                    time.sleep(min(0.1 * 2**attempt, 1))
+            if properties["partitionKey"]["paths"] != ["/id"]:
+                raise ValueError(f"Unexpected partition key for {collection_id}")
+            return container
 
     def run_LWW_conflict_async(self):
         print("\r\nInsert Conflict\r\n")

@@ -8,9 +8,8 @@ separate backend object. A throughput read that works on the sync path proves
 nothing about the async path. Customers running async apps read a database's
 shared RU/s the same way, and must get the same number there.
 
-Calling ``create_database_if_not_exists`` with 6000 RU/s must leave an existing
-5000 RU/s database unchanged. An explicit throughput change from 1000 to
-2000 RU/s must be visible on the next read.
+After throughput increases from 1000 to 2000 RU/s, the next call to
+``get_throughput`` must return 2000 RU/s.
 
 Self-contained: it creates and deletes its own database.
 
@@ -72,11 +71,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_client.delete_database(created_db.id)
         read_db = self.key_client.get_database_client(created_db.id)
         await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND, read_db.read)
-        database_proxy = await self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
-        assert database_id == database_proxy.id
-        db_throughput = await database_proxy.get_throughput()
-        assert 5000 == db_throughput.offer_throughput
-        database_proxy = await self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
+        database_proxy = await self.key_client.create_database(id=database_id, offer_throughput=5000)
         assert database_id == database_proxy.id
         db_throughput = await database_proxy.get_throughput()
         assert 5000 == db_throughput.offer_throughput

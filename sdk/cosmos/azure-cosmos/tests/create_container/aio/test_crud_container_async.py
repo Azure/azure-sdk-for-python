@@ -57,9 +57,10 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         created_db = self.database_for_test
         consistent_coll = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         created_container = created_db.get_container_client(container=consistent_coll)
-        await created_container.read(populate_quota_info=True)
-        assert HttpHeaders.LazyIndexingProgress not in created_db.client_connection.last_response_headers
-        assert HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers
+        properties = await created_container.read(populate_quota_info=True)
+        headers = properties.get_response_headers()
+        assert HttpHeaders.LazyIndexingProgress not in headers
+        assert HttpHeaders.IndexTransformationProgress in headers
 
         none_coll = await created_db.create_container(
             id='test_index_progress_headers none_coll ' + str(uuid.uuid4()),
@@ -70,9 +71,10 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
             partition_key=PartitionKey(path="/id", kind='Hash')
         )
         created_container = created_db.get_container_client(container=none_coll)
-        await created_container.read(populate_quota_info=True)
-        assert HttpHeaders.LazyIndexingProgress not in created_db.client_connection.last_response_headers
-        assert HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers
+        properties = await created_container.read(populate_quota_info=True)
+        headers = properties.get_response_headers()
+        assert HttpHeaders.LazyIndexingProgress not in headers
+        assert HttpHeaders.IndexTransformationProgress in headers
 
         await created_db.delete_container(none_coll)
 

@@ -17,7 +17,7 @@ from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import CosmosAccessConditionFailedError, CosmosResourceNotFoundError
 from common._operation_checks import run_operation_async
-from config.diagnostics import _binding_operation_count
+from config.diagnostics import _extension_operation_count
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -109,8 +109,8 @@ async def test_delete_with_etag_but_no_match_condition_raises_value_error_before
     item_id = uuid.uuid4().hex
     await orders.create_item({"id": item_id, "pk": "a"})
 
-    before = _binding_operation_count()
+    before = _extension_operation_count()
     with pytest.raises(ValueError):
         await orders.delete_item(item_id, partition_key="a", etag="x")
-    assert _binding_operation_count() == before, "the request must be rejected before any I/O"
+    assert _extension_operation_count() == before, "the request must be rejected before any I/O"
     assert (await orders.read_item(item_id, partition_key="a"))["id"] == item_id

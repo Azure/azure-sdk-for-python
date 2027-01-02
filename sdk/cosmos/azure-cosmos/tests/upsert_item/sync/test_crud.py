@@ -8,7 +8,7 @@ Tests that use unique item IDs reuse the session's single-partition container.
 """
 
 import pytest
-from common.partition_delete import assert_remaining_items
+from common.partition_delete import assert_remaining_items, partition_delete_enabled
 import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -219,18 +219,9 @@ class TestCRUDOperations(unittest.TestCase):
         # Reuse an ID from partition key 1, so the delete must match on the partition key and not the ID.
         pk2_item = created_collection.upsert_item(dict(id="item1", pk=partition_key2), no_response=False)
 
-        try:
+        with partition_delete_enabled():
             # delete all items for partition key 1
             assert created_collection.delete_all_items_by_partition_key(partition_key1) == {}
-        except exceptions.CosmosHttpResponseError as e:
-            error_text = " ".join(
-                message for message in (getattr(e, "http_error_message", None), str(e))
-                if message
-            ).lower()
-            if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
-                self._delete_container_for_test(created_collection)
-                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
-            raise
 
         assert_remaining_items(lambda: created_collection.query_items("SELECT * FROM c"), [pk2_item])
 

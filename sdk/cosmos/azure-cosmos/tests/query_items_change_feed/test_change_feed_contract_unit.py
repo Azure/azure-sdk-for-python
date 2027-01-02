@@ -3,6 +3,7 @@
 """Offline tests for query_items_change_feed, with scripted pages and no account."""
 
 import asyncio
+import base64
 from copy import deepcopy
 import importlib.util
 from concurrent.futures import Future
@@ -14,8 +15,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError, ServiceRequestError
 
-from azure.cosmos import exceptions
+from azure.cosmos import CosmosClient, exceptions
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from _failover_test_gateway import failover_gateway
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey as RequestPartitionKey
@@ -23,7 +27,7 @@ from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
-from azure.cosmos.partition_key import NonePartitionKeyValue
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 
 CHANGE = {"current": {"id": "a", "pk": "p1"}, "metadata": {"lsn": 42, "crts": 1700000000}}
 LOWER_HALF = {"Range": {"min": "", "max": "7F", "isMinInclusive": True, "isMaxInclusive": False}}
@@ -72,7 +76,7 @@ def feed(request):
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
     backend = ItemOperationClient({})
-    connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
+    connection = SimpleNamespace(item_client=backend, default_headers={})
     handle = Future()
     handle.set_result(object())
     backend._acquire = Mock(return_value=(driver, handle))
@@ -141,9 +145,10 @@ def _body(prepared):
 
 
 def test_pages_are_read_only_when_iterated(feed):
-    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning", session_capturing_disabled=True)
     assert feed.calls == []
     assert feed.read_pages(pager) == [[CHANGE], []]
+    assert all(page.settings.session_capturing_disabled is True for page, _ in feed.calls)
     prepared, _ = feed.calls[0]
     assert prepared.op == "query_items_change_feed"
     assert prepared.settings.query.continuation is None
@@ -172,13 +177,270 @@ def _collect(feed, pager):
     return asyncio.run(collect()) if feed.async_mode else list(pager)
 
 
+@pytest.mark.parametrize("retryable", [True, False])
+def test_direct_iteration_after_setup_failure(feed, retryable):
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    original = fetch.side_effect
+
+    def fail_once(handle, prepared, cursor, **options):
+        cursor.can_retry_setup = retryable
+        fetch.side_effect = original
+        raise ServiceRequestError("Setup failed")
+
+    fetch.side_effect = fail_once
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    with pytest.raises(ServiceRequestError, match="Setup failed"):
+        _collect(feed, pager)
+    fetch.assert_called_once()
+
+    if retryable:
+        assert _collect(feed, pager) == [CHANGE]
+    else:
+        with pytest.raises(RuntimeError, match="Change feed pager failed"):
+            _collect(feed, pager)
+        fetch.assert_called_once()
+    feed.driver._ItemFeedCursor.assert_called_once()
+
+
+def test_direct_iteration_does_not_hide_a_failed_second_page(feed):
+    feed.pages = [(200, [CHANGE]), (503, []), (304, [])]
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    assert (asyncio.run(pager.__anext__()) if feed.async_mode else next(pager)) == CHANGE
+    with pytest.raises(exceptions.CosmosHttpResponseError):
+        _collect(feed, pager)
+    with pytest.raises(RuntimeError, match="Start a new change feed"):
+        _collect(feed, pager)
+    assert len(feed.calls) == 2
+
+
 def test_direct_iteration_stops_after_a_complete_empty_round(feed):
     feed.pages = [(200, [CHANGE]), (304, []), (200, [CHANGE])]
     pager = feed.proxy.query_items_change_feed()
 
     assert _collect(feed, pager) == [CHANGE]
+    assert _collect(feed, pager) == []
     assert len(feed.calls) == 2
     assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.2")
+
+
+@pytest.mark.parametrize("start, pages", [
+    # The second range has a change, but its first page is empty.
+    (datetime(2024, 1, 2, tzinfo=timezone.utc),
+     [(304, []), (200, []), (304, []), (200, [CHANGE]), (304, []), (304, [])]),
+    # The first range has no changes at first, then an empty page, then a change.
+    ("Beginning",
+     [(304, []), (200, []), (200, []), (304, []), (200, [CHANGE]), (304, []), (304, [])]),
+], ids=["empty_page_first", "empty_page_after_no_changes"])
+def test_direct_iteration_continues_after_an_empty_page_with_status_200(feed, start, pages):
+    """Only status 304 means a range has no more changes. A 200 page can be empty while changes remain."""
+    feed.pages = pages + [(200, [{"current": {"id": "unexpected"}}])]
+    feed.scope, feed.ranges = ("", "FF"), [("", "80"), ("80", "FF")] * 4
+    assert _collect(feed, feed.proxy.query_items_change_feed(start_time=start)) == [CHANGE]
+    assert len(feed.calls) == len(pages)
+
+
+def test_direct_iteration_fails_when_the_range_it_read_is_unknown(feed):
+    """Iteration must raise an error, not end as if every range had been read."""
+    feed.pages = [(304, []), (200, [CHANGE])]
+    feed.scope, feed.ranges = ("", "FF"), [None, None]
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+
+    with pytest.raises(RuntimeError, match="Cannot determine which range"):
+        _collect(feed, pager)
+    assert len(feed.calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("pages_read, subranges, pending_etag", [
+    (2, [("", "80"), ("80", "FF")], '"2"'),
+    (3, [("80", "FF"), ("", "80")], '"1"'),
+], ids=["resume_at_first", "resume_at_second"])
+async def test_direct_iteration_resumes_both_subranges_after_merge(
+        asynchronous, pages_read, subranges, pending_etag):
+    """The subrange read first has no changes. Iteration must still find the change in the other one."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    polls = []
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+
+    def reply(operation, headers):
+        physical = headers[range_id]
+        response = {range_id: physical, "ETag": f'"{physical}"'}
+        if physical == "3":
+            polls.append((headers.get("x-ms-start-epk"), headers.get("x-ms-end-epk")))
+            if polls[-1] == subranges[1] and headers.get("If-None-Match") == pending_etag:
+                return 200, {"Documents": [{"id": "pending"}], "_count": 1}, response
+        return 304, b"", response
+
+    def changes(client, **kwargs):
+        return client.get_database_client("db").get_container_client("coll").query_items_change_feed(**kwargs)
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            pages = changes(client, start_time="Beginning").by_page()
+            for _ in range(pages_read):
+                assert list(next(pages)) == []
+            token = pages.continuation_token
+
+        ranges[:] = [{"id": "3", "minInclusive": "", "maxExclusive": "FF", "parents": ["1", "2"]}]
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                rows = [row async for row in changes(client, continuation=token)]
+        else:
+            with CosmosClient(**options) as client:
+                rows = list(changes(client, continuation=token))
+
+    assert rows == [{"current": {"id": "pending"}}]
+    assert polls == subranges * 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("other_status", [None, 304, 200], ids=["one_range", "caught_up_range", "same_etag"])
+async def test_direct_iteration_stops_at_a_stalled_range_and_can_resume(asynchronous, other_status):
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "FF"}]
+    if other_status is not None:
+        ranges[0]["maxExclusive"] = "80"
+        ranges.append({"id": "2", "minInclusive": "80", "maxExclusive": "FF"})
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+    resuming = False
+
+    def reply(operation, headers):
+        physical = headers[range_id]
+        polls.append((physical, headers.get("If-None-Match")))
+        response = {range_id: physical, "ETag": '"1"'}
+        if len(polls) > 8 or (physical == "2" and (resuming or other_status == 304)):
+            return 304, b"", response
+        rows = [{"id": "pending"}] if resuming else []
+        return 200, {"Documents": rows, "_count": len(rows)}, response
+
+    async def read(pager):
+        return await pager.__anext__() if asynchronous else next(pager, None)
+
+    async def exercise(client):
+        nonlocal resuming
+        container = client.get_database_client("db").get_container_client("coll")
+        pager = container.query_items_change_feed(start_time="Beginning")
+        with pytest.raises(DecodeError, match="no progress") as caught:
+            await read(pager)
+        expected = ["1"] * 3 if other_status is None else ["1", "2", "1", "2", "1"]
+        assert [physical for physical, _ in polls] == expected
+        token = caught.value.continuation_token
+        assert token and token == pager.get_response_headers()["x-ms-continuation"]
+        with pytest.raises(RuntimeError, match="Start a new change feed"):
+            await read(pager)
+        resuming = True
+        assert await read(container.query_items_change_feed(continuation=token)) == {"current": {"id": "pending"}}
+        assert polls[-1] == ("1", '"1"')
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                await exercise(client)
+        else:
+            with CosmosClient(**options) as client:
+                await exercise(client)
+
+
+def test_direct_iteration_allows_advancing_empty_pages(feed):
+    feed.etag_name = "ETag"
+    feed.pages = [(200, [])] * 6 + [(200, [CHANGE]), (304, [])]
+    assert _collect(feed, feed.proxy.query_items_change_feed(start_time="Beginning")) == [CHANGE]
+
+
+def test_each_change_feed_page_reads_only_one_range():
+    """A page that combined ranges could hide an empty 200 page behind another range's 304."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], "ETag": '"now"'}
+        if headers[range_id] == "1":
+            return 200, {"Documents": [], "_count": 0}, response
+        return 304, b"", response
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            pages = container.query_items_change_feed(start_time="Beginning").by_page()
+            for count in range(1, 7):
+                assert list(next(pages)) == []
+                assert polls == (["1", "2"] * 3)[:count]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_direct_iteration_resumes_older_token_from_its_saved_position(asynchronous):
+    """An older token keeps the next position in another field. Resuming must still read every range."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], "ETag": '"now"'}
+        if polls == ["1", "2", "1"]:
+            return 200, {"Documents": [{"id": "pending"}], "_count": 1}, response
+        return 304, b"", response
+
+    def changes(client, **kwargs):
+        return client.get_database_client("db").get_container_client("coll").query_items_change_feed(**kwargs)
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            pages = changes(client, start_time="Beginning").by_page()
+            assert list(next(pages)) == []
+            prefix, saved = pages.continuation_token.split("c2.")
+        state = json.loads(base64.urlsafe_b64decode(saved + "=" * (-len(saved) % 4)))
+        state["cfn"] = state["root"].pop("next_poll_min_epk")
+        assert state["cfn"] == "80"
+        token = prefix + "c2." + base64.urlsafe_b64encode(json.dumps(state).encode()).decode().rstrip("=")
+
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                rows = [row async for row in changes(client, continuation=token)]
+        else:
+            with CosmosClient(**options) as client:
+                rows = list(changes(client, continuation=token))
+
+    assert rows == [{"current": {"id": "pending"}}]
+
+
+@pytest.mark.parametrize("boundary, scope, etag, expected", [
+    ("80", None, None, ["1", "2"]),
+    ("80", ("8000", "FF"), '"now"', ["2"]),
+    ("80", ("", "8000"), '"now"', ["1"]),
+    ("8000", ("80", "FF"), '"now"', ["2"]),
+], ids=["no_etag", "padded_start", "padded_end", "padded_partition"])
+def test_direct_iteration_polls_each_empty_range_once(boundary, scope, etag, expected):
+    """Iteration ends when the reply has no ETag or a range boundary has extra trailing zeros."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": boundary},
+              {"id": "2", "minInclusive": boundary, "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], **({"ETag": etag} if etag else {})}
+        if len(polls) > len(expected):
+            return 200, {"Documents": [{"id": "unexpected"}], "_count": 1}, response
+        return 304, b"", response
+
+    options = {"start_time": "Beginning"}
+    if scope:
+        options["feed_range"] = {"Range": {"min": scope[0], "max": scope[1],
+                                           "isMinInclusive": True, "isMaxInclusive": False}}
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (settings, _, _):
+        with CosmosClient(**settings) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            assert next(iter(container.query_items_change_feed(**options)), None) is None
+    assert polls == expected
 
 
 def test_direct_iteration_covers_split_ranges_since_last_change(feed):
@@ -256,6 +518,7 @@ def test_scoped_checkpoint_restores_key_and_mode(feed, source):
 @pytest.mark.parametrize("original,conflict", [
     ({"partition_key": "a"}, {"partition_key": "b"}),
     ({"partition_key": False}, {"partition_key": 0}),
+    ({"partition_key": ["a", NonePartitionKeyValue]}, {"partition_key": ["a", None]}),
     ({"partition_key": None}, {"feed_range": LOWER_HALF}),
     ({"feed_range": LOWER_HALF}, {"feed_range": {"Range": {"min": "7F", "max": "FF"}}}),
     ({}, {"partition_key": None}),
@@ -350,6 +613,8 @@ def test_all_versions_and_deletes_returns_change_records(feed):
     ({"is_start_from_beginning": True, "start_time": "Now"}, ValueError, "exclusive"),
     ({"partition_key": "p1", "partition_key_range_id": "0"}, ValueError, "exclusive"),
     ({"mode": "AllVersionsAndDeletes", "start_time": "Beginning"}, ValueError, "must start from 'Now'"),
+    ({"mode": "AllVersionsAndDeletes", "start_time": datetime(2024, 1, 2, 9, tzinfo=timezone.utc)},
+     ValueError, "must start from 'Now'"),
     ({"partition_key": [1, 2, 3, 4]}, ValueError, "one to three"),
     ({"max_item_count": 0}, ValueError, None),
 ])
@@ -381,6 +646,16 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
     assert caught[0].filename == __file__
 
 
+@pytest.fixture
+def page_clock(monkeypatch):
+    clock = SimpleNamespace(now=1000.0)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(_feed_paging, "time", clock)
+    monkeypatch.setattr(item_client_module, "time", clock)
+    return clock
+
+
+@pytest.mark.usefixtures("page_clock")
 @pytest.mark.parametrize("kwargs,limit", [
     ({"timeout": 5}, 5),
 ])
@@ -388,36 +663,33 @@ def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(**kwargs))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 0 < sent <= limit
-    assert sent > limit - 1
+    assert sent == limit
 
 
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_timeout_below_one_second_is_raised_to_one_second(feed, timeout):
+@pytest.mark.usefixtures("page_clock")
+def test_short_timeout_is_kept(feed):
+    """A fraction of a second is used as given."""
     feed.pages = [(304, [])]
-    feed.read_pages(feed.proxy.query_items_change_feed(timeout=timeout))
-    assert 0.5 < feed.calls[0][0].settings.timeout_seconds <= 1
+    feed.read_pages(feed.proxy.query_items_change_feed(timeout=0.25))
+    assert feed.calls[0][0].settings.timeout_seconds == 0.25
 
 
+@pytest.mark.usefixtures("page_clock")
 def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(timeout=None))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 16 < sent <= 17
+    assert sent == 17
 
 
-def test_time_limit_applies_to_each_page(feed, monkeypatch):
-    clock = SimpleNamespace(now=1000.0)
-    clock.monotonic = lambda: clock.now
-    monkeypatch.setattr(_feed_paging, "time", clock)
-    monkeypatch.setattr(item_client_module, "time", clock)
+def test_time_limit_applies_to_each_page(feed, page_clock):
     feed.pages = [(200, [CHANGE]), (200, [CHANGE]), (304, [])]
     pager = feed.proxy.query_items_change_feed(timeout=5)
     iterator, read = feed.page_iterator(pager)
     for _ in feed.pages:
         read()
-        clock.now += 60
+        page_clock.now += 60
     assert [prepared.settings.timeout_seconds for prepared, _ in feed.calls] == [5, 5, 5]
 
 
@@ -443,7 +715,7 @@ def test_page_headers_get_the_resumable_token(feed):
     assert headers["x-ms-continuation"].endswith(".c1.1")
     assert headers["x-ms-continuation"] == iterator.continuation_token
     assert float(headers["x-ms-request-charge"]) == 1
-    assert feed.connection.last_response_headers["x-ms-continuation"] == headers["x-ms-continuation"]
+    assert not hasattr(feed.connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("kwargs,saved", [
@@ -479,12 +751,25 @@ def test_invalid_feed_range_fails_before_any_request(feed, feed_range, error, me
 
 
 def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
-    feed.connection.item_client._config["headers"] = {"x-client": "2"}
+    feed.connection.item_client._config["headers"] = {"x-client": "2", "X-Ms-DocumentDB-PartitionKeyRangeId": "77"}
     pager = feed.proxy.query_items_change_feed(initial_headers={"x-custom": "1"})
     iterator, read = feed.page_iterator(pager)
     read()
     assert feed.calls[0][0].headers == {"x-client": "2", "x-custom": "1"}
     assert iterator.continuation_token.endswith(".c1.1")
+
+
+def test_malformed_change_feed_page_does_not_advance_checkpoint(feed):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(start_time="Beginning"))
+    read()
+    token = iterator.continuation_token
+    assert token
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    fetch.side_effect = [(200, 0, {"x-ms-continuation": "c1.2"}, b'{"Documents":', None)]
+    with pytest.raises(DecodeError) as caught:
+        read()
+    assert caught.value.response.body() == b'{"Documents":'
+    assert iterator.continuation_token == token
 
 
 def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):
@@ -565,8 +850,6 @@ def test_change_feed_samples_resume_where_the_last_read_stopped(feed, scenario, 
     rows = [[], [created], [], [deleted], []] if all_versions else [[{"current": {"id": "old"}}], [], [created], []]
     feed.pages = [(200, page) if page else (304, []) for page in rows]
     feed.resume_from_token = True
-    # A stale ETag on the connection must not be used to resume.
-    feed.connection.last_response_headers = {"etag": '"stale"'}
     mock = AsyncMock if feed.async_mode else MagicMock
     monkeypatch.setattr(sample, "create_items", mock())
     monkeypatch.setattr(sample, "clean_up", mock())
@@ -605,14 +888,21 @@ def _key_text(prepared):
     return repr(prepared.partition_key.values)
 
 
-_POINTS = {
-    "11622DAA78F835834610ABE56EFF5CB5": ["11622DAA78F835834610ABE56EFF5CB5", "11622DAA78F835834610ABE56EFF5CB6"],
-    "00FF": ["00FF", "0100"],
-}
+@pytest.mark.parametrize("low,high", [("2928", "2928"), ("292800", "2928")])
+def test_change_feed_resumes_point_range_in_either_form(feed, low, high):
+    """A one-key range keeps the same request range whether its ends are equal or the end is excluded."""
+    point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": False}}
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(feed_range=point))
+    read()
+    point = {"Range": {"min": low, "max": low, "isMinInclusive": True, "isMaxInclusive": True}}
+    _read_one_page(feed, feed.proxy.query_items_change_feed(
+        feed_range=point, continuation=iterator.continuation_token,
+    ))
+    assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [[low, high]] * 2
 
 
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
-@pytest.mark.parametrize("point", sorted(_POINTS))
+@pytest.mark.parametrize("point", ["11622DAA78F835834610ABE56EFF5CB5", "00FF"])
 @pytest.mark.parametrize("by_page", [False, True])
 def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode, point, by_page):
     reply = {"Range": {"min": point, "max": point, "isMinInclusive": True, "isMaxInclusive": True}}
@@ -629,7 +919,7 @@ def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode
     pager = feed.proxy.query_items_change_feed(mode=mode, feed_range=feed_range, continuation=None if by_page else token)
     feed.page_iterator(pager, token if by_page else None)[1]()
     assert feed.calls[-1][0].settings.query.continuation == "c1.1"
-    assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [_POINTS[point]] * 2
+    assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [[point, point]] * 2
     assert feed_range == original
     lookup.assert_called_once()
 
@@ -638,6 +928,10 @@ def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode
 @pytest.mark.parametrize("key,values", [
     (None, (None,)), (False, (False,)), (0, (0,)), ("", ("",)),
     (["a", 0, None], ("a", 0, None)), (NonePartitionKeyValue, (Ellipsis,)),
+    (["a", NonePartitionKeyValue], ("a", Ellipsis)),
+    (["a", _Undefined()], ("a", Ellipsis)),
+    (["a", NullPartitionKeyValue], ("a", None)),
+    ((NonePartitionKeyValue, "a", NullPartitionKeyValue), (Ellipsis, "a", None)),
 ])
 def test_partition_key_resumes_in_both_modes(feed, mode, key, values):
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(mode=mode, partition_key=key))
@@ -747,6 +1041,25 @@ def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, ne
 def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
     with pytest.raises(TypeError, match=next(iter(kwargs))):
         feed.proxy.query_items_change_feed(**kwargs)
+    assert not feed.calls
+
+
+@pytest.mark.parametrize("name,value", [
+    ("X-Ms-Start-Epk", "00"),
+    ("x-ms-end-epk", "01"),
+    ("X-MS-READ-KEY-TYPE", "EffectivePartitionKeyRange"),
+    ("X-Ms-DocumentDB-PartitionKeyRangeId", "77"),
+])
+def test_range_routing_headers_are_rejected_before_paging(feed, name, value):
+    with pytest.raises(TypeError, match=name.lower()):
+        feed.proxy.query_items_change_feed(initial_headers={name: value})
+    feed.connection.item_client._acquire.assert_not_called()
+    assert not feed.calls
+
+
+def test_container_id_header_is_rejected(feed):
+    with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+        feed.proxy.query_items_change_feed(initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})
     assert not feed.calls
 
 

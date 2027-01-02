@@ -32,10 +32,17 @@ from contextlib import AsyncExitStack
 import pytest
 
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos import PartitionKey
+from azure.cosmos import PartitionKey, exceptions
 
 from auth._token_credentials import make_async_token_credential, skip_unless_token_auth
 from test_config import TestConfig
+
+
+async def _setup_database(client):
+    try:
+        return await client.create_database(TestConfig.TEST_DATABASE_ID)
+    except exceptions.CosmosResourceExistsError:
+        return client.get_database_client(TestConfig.TEST_DATABASE_ID)
 
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosAADCredential,
               skip_unless_token_auth()]
@@ -88,7 +95,7 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop():
             setup_client = await stack.enter_async_context(
                 CosmosClient(host, os.environ["ACCOUNT_KEY"])
             )
-            db = await setup_client.create_database_if_not_exists(TestConfig.TEST_DATABASE_ID)
+            db = await _setup_database(setup_client)
             container_name = "auth_aio_share_" + uuid.uuid4().hex[:8]
             await db.create_container(id=container_name, partition_key=PartitionKey(path="/pk"))
             try:
@@ -148,7 +155,7 @@ def test_separate_async_credentials_get_separate_wrappers():
             setup_client = await stack.enter_async_context(
                 CosmosClient(host, os.environ["ACCOUNT_KEY"])
             )
-            db = await setup_client.create_database_if_not_exists(TestConfig.TEST_DATABASE_ID)
+            db = await _setup_database(setup_client)
             container_name = "auth_aio_distinct_" + uuid.uuid4().hex[:8]
             await db.create_container(id=container_name, partition_key=PartitionKey(path="/pk"))
             try:

@@ -11,17 +11,17 @@ import json
 import math
 import warnings
 
+from azure.core.exceptions import DecodeError
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import item_settings, normalize_key_component
+from .._backend._item_request import binding_partition_key, item_settings, normalize_key_component
 from .._backend._request_validation import max_fan_out
 from .._backend.item_client import _remaining
-from .._backend.partition_key_input import BindingPartitionKey
+from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
 from .._diagnostic_logging import PageLogging
-from .._response_decoding import decode_response_body
-from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
+from .._routing.routing_range import canonical_epk
 from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
@@ -32,6 +32,7 @@ _CHANGE_FIELDS = frozenset({"current", "previous", "metadata"})
 _SETTINGS = ("mode", "start_time", "partition_key", "feed_range", "partition_key_range_id", "is_start_from_beginning")
 _OPTIONS = {
     "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket", "excludedLocations", "timeout",
+    "session_capturing_disabled",
     "read_consistency_strategy", "utf8DecodingMode",
 }
 _NOT_A_QUERY = "The change feed does not use a SQL query."
@@ -72,20 +73,12 @@ def _key_components(key):
     :return: Its components in order.
     :rtype: list
     """
-    if key is NullPartitionKeyValue:
-        key = None
-    if key is NonePartitionKeyValue:
-        key = _Undefined()
-    components = list(key) if isinstance(key, (list, tuple)) else [key]
-    if any(not (value is None or isinstance(value, (str, int, float, bool, _Empty, _Undefined)))
-           for value in components):
-        raise TypeError("partition_key components must be JSON scalar values.")
+    components = key if isinstance(key, (list, tuple)) else [key]
     if not 1 <= len(components) <= 3 or any(
         isinstance(value, float) and not math.isfinite(value) for value in components
     ):
         raise ValueError("partition_key must contain one to three JSON scalar components.")
-    return [{} if isinstance(value, _Undefined) else None if isinstance(value, _Empty) else value
-            for value in components]
+    return [{} if value is UNDEFINED_PARTITION_KEY else value for value in map(normalize_key_component, components)]
 
 
 def _settings(values):
@@ -171,7 +164,7 @@ def _resume(token, requested, explicit_mode):
         if "partition_key" in scope:
             if not isinstance(scope["partition_key"], list):
                 raise ValueError(invalid)
-            values["partition_key"] = [_Undefined() if part == {} else part for part in scope["partition_key"]]
+            values["partition_key"] = scope["partition_key"]
         if "feed_range" in scope:
             if not isinstance(scope["feed_range"], list):
                 raise ValueError(invalid)
@@ -191,6 +184,11 @@ def _resume(token, requested, explicit_mode):
     for name in ("partition_key", "feed_range", "range_id"):
         # JSON booleans and numbers are distinct partition keys, unlike False and 0 in Python.
         if requested.get(name) is not None and json.dumps(requested[name]) != json.dumps(saved.get(name)):
+            if name == "feed_range" and saved.get(name):
+                low, high = requested[name]
+                if canonical_epk(low, name) == canonical_epk(high, name) == canonical_epk(saved[name][0], name):
+                    # The same point can be written in more than one form. The binding compares the exact ranges.
+                    continue
             raise ValueError("Change-feed continuation does not match the requested scope.")
     return saved, position
 
@@ -275,26 +273,54 @@ class ChangeFeedPageState(FeedPageState):
         super().__init__(config, headers, token)
         self.feed, self.token = config.initial if token == config.token else config.resolve(token)
         body = dict(self.feed)
+        requested = config.requested["feed_range"]
+        if requested is not None and requested != self.feed["feed_range"]:
+            body["requested_range"] = requested
         key = body.pop("partition_key")
         if body["feed_range"] is not None:
             body.pop("range_id", None)
         self.prepared = replace(
             config.prepared, body_bytes=json.dumps(body, separators=(",", ":")).encode(),
             partition_key=BindingPartitionKey("cross_partition") if key is None
-            else BindingPartitionKey("components", tuple(map(normalize_key_component, key))),
+            else binding_partition_key(key),
         )
         self.prefix = None
         # A timestamp's first empty response can just establish the starting position.
         self.empty_ranges = None if self.token is None and self.feed["start"] not in ("Now", "Beginning") else []
+        self.no_changes = False
+        self.empty_positions = None
 
     def page_request(self):
         return self.prepared, self.token
+
+    def start_progress_check(self):
+        self.empty_positions = {}
+
+    def _check_progress(self, response, position):
+        _, covered = self.cursor.change_feed_ranges()
+        if response.status_code == 304:
+            self.empty_positions.pop(covered, None)
+            return
+        # The whole-feed continuation can change just because the cursor rotated to another range.
+        marker = response.headers.get("etag") if covered is not None else None
+        marker = marker or position
+        previous, count = self.empty_positions.get(covered, (None, 0))
+        count = count + 1 if marker == previous else 1
+        if count >= 3:
+            raise DecodeError(
+                message="The change feed made no progress after three empty pages at the same range position. "
+                        "Start a new change feed with continuation=error.continuation_token.",
+                response=response,
+            )
+        self.empty_positions[covered] = marker, count
 
     def caught_up(self):
         if self.done:
             return True
         if self.empty_ranges is None:
             self.empty_ranges = []
+            return False
+        if not self.no_changes:
             return False
         scope, covered = self.cursor.change_feed_ranges()
         if covered is None:
@@ -326,7 +352,7 @@ class ChangeFeedPageState(FeedPageState):
             raise ValueError("The change-feed response did not include a continuation token.")
         body, rows = {}, []
         if response.status_code != 304:
-            body = json.loads(decode_response_body(response.body(), operation_context=OPERATION))
+            body = response.json()
             rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("The change feed response did not contain a valid list of items.")
@@ -342,14 +368,18 @@ class ChangeFeedPageState(FeedPageState):
                 bounds, _ = self.cursor.change_feed_ranges()
                 scope = dict(scope, feed_range=list(bounds))
             self.prefix = _scope_prefix(scope)
-        headers["x-ms-continuation"] = self.prefix + position
         _remaining(deadline)
+        if not rows and self.empty_positions is not None and self.cursor.has_more:
+            self._check_progress(response, position)
+        headers["x-ms-continuation"] = self.prefix + position
         self.capture(headers, body)
         self.headers.clear()
         self.headers.update(self.page.headers)
         self.token = position
         self.delivered = headers["x-ms-continuation"]
-        if rows:
+        # Only 304 means no more changes. A 200 page can be empty while changes remain.
+        self.no_changes = response.status_code == 304
+        if not self.no_changes:
             self.empty_ranges = []
         self.done = not self.cursor.has_more
         if self.done:
@@ -364,9 +394,9 @@ class ChangeFeedPageIterator(FeedPageIterator):
 
     def __next__(self):
         state = self.state
-        if state.done:
-            raise StopIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopIteration
             rows = _FETCH[OPERATION](state, deadline, **state.config.tracing)
         return iter(rows)
 
@@ -376,22 +406,27 @@ class ChangeFeedPageIterator(FeedPageIterator):
 class _ChangeFeedItems(CosmosItemPaged):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._items = None
-
-    @staticmethod
-    def _read_items(pages):
-        for page in pages:
-            empty = True
-            for row in page:
-                empty = False
-                yield row
-            if empty and pages.state.caught_up():
-                return
+        self._pages = None
+        self._items = iter(())
+        self._finished = False
 
     def __next__(self):
-        if self._items is None:
-            self._items = self._read_items(self.by_page())
-        return next(self._items)
+        if self._finished:
+            raise StopIteration
+        if self._pages is None:
+            self._pages = self.by_page()
+        for row in self._items:
+            return row
+        self._pages.state.start_progress_check()
+        for page in self._pages:
+            self._items = page
+            for row in self._items:
+                return row
+            if self._pages.state.caught_up():
+                break
+        self._finished = True
+        self._pages = None
+        raise StopIteration
 
     next = __next__
 

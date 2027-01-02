@@ -10,13 +10,6 @@ import pytest
 from azure.cosmos import _rust
 
 
-def needs_python_transport(*case):
-    return pytest.param(*case, marks=pytest.mark.skip(
-        reason="Queries and the change feed do not accept a custom transport, so this test cannot make "
-               "one region fail."
-    ))
-
-
 def regional_endpoint(endpoint, region):
     """Return the account URL for one region, for example contoso-eastus for East US."""
     url = urlsplit(endpoint)

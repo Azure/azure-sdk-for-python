@@ -1,6 +1,9 @@
 # Compiled extension and build output for this package.
 # Cargo.lock is tracked on purpose: builds use locked dependencies.
 /target/
+/.queryplaninterop-wheel.lock
+/.queryplaninterop-staging.json
+/.queryplaninterop-staging.json.tmp
 /azure/cosmos/*.pdb
 /azure/cosmos/_rust*.so
 /azure/cosmos/_rust*.pyd

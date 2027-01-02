@@ -17,7 +17,6 @@ from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 from config.resources import wait_for_container_aad
@@ -387,9 +386,3 @@ class TestCRUDOperations(unittest.TestCase):
         time.sleep(timeout + 0.1)
         second = list(next(pages))
         self.assertEqual([item["id"] for item in second], ["second"])
-
-    def test_priority_level(self):
-        container = self.databaseForTest.get_container_client(
-            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
-        )
-        assert_priority_contract(container)

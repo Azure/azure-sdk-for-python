@@ -69,7 +69,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(collection_definition.get('partitionKey').get('kind'),
                          created_collection_properties['partitionKey']['kind'])
         self.assertIsNotNone(created_collection_properties.get("statistics"))
-        self.assertIsNotNone(created_db.client_connection.last_response_headers.get("x-ms-resource-usage"))
+        self.assertIsNotNone(created_collection_properties.get_response_headers().get("x-ms-resource-usage"))
         expected_offer = created_collection.get_throughput()
         self.assertIsNotNone(expected_offer)
         self.assertEqual(expected_offer.offer_throughput, offer_throughput)

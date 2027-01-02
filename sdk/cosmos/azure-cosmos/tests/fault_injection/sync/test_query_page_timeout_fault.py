@@ -10,7 +10,7 @@ import pytest
 from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import CosmosClient, exceptions
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from fault_injection._query_page_timeout import (
     BETWEEN_PAGES_DELAY, PAGE_TIMEOUT, assert_control_page, assert_page_call,
@@ -42,13 +42,13 @@ def test_query_page_timeout(owned_target, monkeypatch, inject):
         container.read(timeout=30)
         assert fault_rule_hit_count(client, rule_id) == 0
         calls = capture_page_calls(monkeypatch)
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         pager = container.query_items(
             "SELECT * FROM c", partition_key=partition, max_item_count=1, timeout=PAGE_TIMEOUT,
         )
         pages = pager.by_page()
         assert not calls and pages.state.cursor is None
-        assert _binding_operation_count() == before
+        assert _extension_operation_count() == before
         error, rows = None, None
         start = time.perf_counter()
         try:
@@ -57,7 +57,7 @@ def test_query_page_timeout(owned_target, monkeypatch, inject):
                 ServiceResponseError, TimeoutError) as caught:
             error = caught
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = fault_rule_hit_count(client, rule_id)
         emit("query_page_timeout", surface="sync", database_id=database_id, inject=inject,
              rule_id=rule_id, elapsed=elapsed, hits=hits, page_calls=list(calls),
@@ -76,7 +76,7 @@ def test_query_page_timeout(owned_target, monkeypatch, inject):
             with pytest.raises(RuntimeError, match="Query pager failed"):
                 next(pages)
             assert len(calls) == 1
-            assert _binding_operation_count() == after
+            assert _extension_operation_count() == after
             assert fault_rule_hit_count(client, rule_id) == hits
             emit("failed_query_reuse", surface="sync", database_id=database_id,
                  error_type="RuntimeError", additional_page_requests=0, cursor_released=True)
@@ -90,7 +90,7 @@ def test_query_page_timeout(owned_target, monkeypatch, inject):
             assert second_start - (start + elapsed) > PAGE_TIMEOUT
             second = list(next(pages))
             second_elapsed = time.perf_counter() - second_start
-            second_after = _binding_operation_count()
+            second_after = _extension_operation_count()
             assert_route(after, second_after)
             assert len(calls) == 2
             assert_page_call(calls[1:])
@@ -103,7 +103,7 @@ def test_query_page_timeout(owned_target, monkeypatch, inject):
             with pytest.raises(StopIteration):
                 next(pages)
             assert pages.state.cursor is None
-            completion_after = _binding_operation_count()
+            completion_after = _extension_operation_count()
             assert completion_after - second_after == len(calls) - 2
             for call in calls[2:]:
                 assert_page_call([call])

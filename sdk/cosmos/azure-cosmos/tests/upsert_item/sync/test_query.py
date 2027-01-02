@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common.feed_ranges import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 from config.settings import TestSettings, unique_database_id

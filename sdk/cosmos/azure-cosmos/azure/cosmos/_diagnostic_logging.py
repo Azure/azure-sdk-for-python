@@ -104,6 +104,9 @@ class _Snapshot(Protocol):
 
 
 class _LogDiagnostics(Protocol):
+    @property
+    def charge(self) -> Optional[float]: ...
+
     def last_reply(self, status: int) -> Optional[tuple[Optional[str], Optional[bool]]]: ...
 
     def take(self, previous: Optional[_Snapshot]) -> tuple[_LogDiagnostics, _Snapshot, bool, bool, bool]: ...
@@ -339,14 +342,8 @@ def _format_report(fields: Mapping[str, Any]) -> str:
         summary["evidence_incomplete"] = True
     if count is not None and count > shown:
         report["routing"]["attempts_omitted"] = count - shown
-    if fields["operation_type"] == "semantic_rerank":
-        summary.pop("driver_version")
-        timing = report["timing"]
-        timing.pop("driver_wall_ms")
-        timeout = timing.pop("timeout_seconds")
-        timing.update(connection_timeout_seconds=timeout, read_timeout_seconds=timeout)
     if fields["configuration"]:
-        report.update(fields["configuration"].for_operation(fields["operation_type"]))
+        report.update(fields["configuration"].render())
     if fields["overrides"]:
         report["request_overrides"] = fields["overrides"]
     return _compact_json(report)
@@ -464,7 +461,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         self.last_response_status: Optional[int] = None
         self.last_response_activity: Optional[str] = None
         self.last_failure: Optional[tuple[int, Optional[str], Optional[bool], Optional[str | float]]] = None
-        self.charge: Optional[str | float] = None
+        self.charge: Optional[float] = None
         self.server_duration_ms: Optional[str | float] = None
         self.pager: Optional[ref[_DiagnosticsMixin]] = None
         self.status: Optional[int] = None
@@ -500,15 +497,18 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             state["snapshot"] = _PortableSnapshot(self.snapshot)
         return None, state
 
-    def add_snapshot(self, snapshot: Optional[_LogDiagnostics]) -> None:
+    def add_snapshot(self, snapshot: Optional[_LogDiagnostics]) -> Optional[float]:
         self._latest = None
         if snapshot is None:
             self.missing = True
-            return
+            return None
         try:
             self._latest, self.snapshot, self.throttled, self.failed_over, self.retried = snapshot.take(self.snapshot)
+            # Only this response's total is new. The merged snapshot includes earlier responses.
+            return _number(self._latest.charge)
         except _logging_errors():
             self.missing = True
+            return None
 
     def recover_reply(self, status: int) -> None:
         # Only consult this response's context, never an earlier page or retry.
@@ -525,13 +525,25 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
+    def _requires_complete_charge(self) -> bool:
+        # A retry charge cannot stand in for a missing response charge.
+        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
+            return True
+        return self.operation == "read_items" and self.status is not None and 200 <= self.status < 300
+
+    def record_charge(self, header: Optional[float], total: Optional[float]) -> Optional[float]:
+        current = total if total is not None else header
+        if header is None and self._requires_complete_charge():
+            current = None
+        if self.responses == 1:
+            self.charge = current
+        elif self.charge is not None:
+            self.charge = self.charge + current if current is not None else None
+        return current
+
     def _request_charge(self) -> Optional[float]:
         charge = _number(self.charge)
-        # For throughput operations, the diagnostics total adds up only the charges it knows,
-        # so it can't be used as the total when a response had no charge.
-        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
-            return charge
-        if charge is not None or self.snapshot is None or self.missing:
+        if charge is not None or self._requires_complete_charge() or self.snapshot is None or self.missing:
             return charge
         try:
             return _number(_Facts(*self.snapshot.facts()).charge)
@@ -589,8 +601,9 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         cosmos_error = error if isinstance(error, _DiagnosticsMixin) else None
         if isinstance(error, CosmosHttpResponseError) and error.status_code != self.status:
             # A metadata refresh can succeed before the original offer error is re-raised.
-            if self.last_failure is not None and self.last_failure[0] == error.status_code:
-                _, self.activity_id, self.received, self.server_duration_ms = self.last_failure
+            status, activity_id, received, duration = self.last_failure or (None, None, False, None)
+            if status is not None and status == error.status_code:
+                self.activity_id, self.received, self.server_duration_ms = activity_id, received, duration
             else:
                 self.activity_id = self.server_duration_ms = None
                 self.received = False
@@ -608,8 +621,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             TimeoutError, asyncio.CancelledError, KeyboardInterrupt
         ):
             # Do not invoke customer-defined attribute hooks or replace their diagnostics during error handling.
-            attributes = BaseException.__dict__["__dict__"].__get__(result)
-            attributes.setdefault("diagnostics", details)
+            attach_diagnostics(BaseException.__dict__["__dict__"].__get__(result), details)
         settings, self.settings = self.settings, None
         latest, self._latest = self._latest, None
         self.pager = None
@@ -676,6 +688,26 @@ def record_no_requests() -> None:
         summary.requests = 0
 
 
+def attach_diagnostics(attributes: dict[str, Any], details: CosmosDiagnostics) -> None:
+    """Add diagnostics to an error that has none, and remember that they came from this client.
+
+    :param dict[str, Any] attributes: The error's own attribute dictionary.
+    :param ~azure.cosmos.CosmosDiagnostics details: The operation's diagnostics.
+    """
+    if "diagnostics" not in attributes:
+        attributes["diagnostics"] = attributes["_cosmos_attached_diagnostics"] = details
+
+
+def discard_attached_diagnostics(attributes: dict[str, Any]) -> None:
+    """Remove diagnostics that an earlier operation added. Diagnostics from any other source are kept.
+
+    :param dict[str, Any] attributes: The error's own attribute dictionary.
+    """
+    attached = attributes.pop("_cosmos_attached_diagnostics", None)
+    if attached is not None and attributes.get("diagnostics") is attached:
+        del attributes["diagnostics"]
+
+
 def record_transport_failure(
     count: Optional[int], snapshot: Optional[_LogDiagnostics] = None,
     offer_metrics: Optional[tuple[Optional[str], int]] = None,
@@ -688,27 +720,22 @@ def record_transport_failure(
 def record_response(
     status: Optional[int], sub_status: Optional[int], headers: Mapping[str, Any], count: Optional[int],
     snapshot: Optional[_LogDiagnostics] = None, received: Optional[bool] = None,
-) -> None:
+) -> Optional[float]:
+    # Return a charge only when retries make the total differ from the one in the headers.
     summary = _CURRENT.get()
     if summary is None:
-        return
+        return None
     summary.status = status
     summary.responses += 1
     summary.sub_status = sub_status
     summary.received = received
     summary.server_duration_ms = headers.get("x-ms-request-duration-ms")
-    charge = headers.get("x-ms-request-charge")
-    current = _number(charge)
-    if summary.responses == 1:
-        summary.charge = charge
-    else:
-        previous = _number(summary.charge)
-        summary.charge = previous + current if previous is not None and current is not None else None
+    current = _number(headers.get("x-ms-request-charge"))
+    contribution = summary.record_charge(current, summary.add_snapshot(snapshot))
     if summary.responses == 1:
         summary.requests = count
     elif summary.requests is not None:
         summary.requests = summary.requests + count if count is not None else None
-    summary.add_snapshot(snapshot)
     activity = headers.get("x-ms-activity-id")
     summary.activity_id = activity if isinstance(activity, str) else None
     # A buffered query page can carry a zero charge without a new service request.
@@ -726,11 +753,13 @@ def record_response(
         summary.last_response_activity = summary.activity_id
     if status is not None and status >= 400:
         summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
+    return contribution if current is not None and contribution != current else None
 
 
 def _is_argument_error(error: Exception, summary: _Summary) -> bool:
     if isinstance(error, ValueError):
-        return summary.status is None
+        # A credential can also raise ValueError, after the operation has recorded its requests.
+        return summary.status is None and not summary.responses
     # Query argument validation can raise an HTTP 400 without a service response.
     return (
         isinstance(error, CosmosHttpResponseError) and error.status_code == 400
@@ -762,7 +791,7 @@ def operation_logging(
 ) -> ContextManager[_Summary]:
     connection = getattr(owner, "client_connection", None)
     settings = getattr(connection, "_diagnostic_logging", None)
-    if timeout is None and operation != "semantic_rerank":
+    if timeout is None:
         timeout = getattr(getattr(connection, "item_client", None), "_default_timeout", None)
     if not isinstance(settings, DiagnosticLogging):
         settings = None

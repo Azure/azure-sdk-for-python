@@ -13,9 +13,11 @@ import uuid
 
 import pytest
 
+from common.partition_delete import partition_delete_enabled
 from config.clients import create_data_client, create_setup_client
+from config.resources import try_delete_database_with_id
 
-from azure.cosmos import PartitionKey, _rust, exceptions
+from azure.cosmos import PartitionKey, _rust
 
 
 # The throughput bucket each request asks for.
@@ -31,25 +33,19 @@ class TestHeaders(unittest.TestCase):
         # The key client provisions, the data
         # client (which uses Microsoft Entra ID when the tests are set up for it) runs the tested operations.
         cls.key_client = create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
         cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
         cls._db_id = "upsert_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
         cls.database = cls.key_client.create_database(cls._db_id)
+        cls.addClassCleanup(try_delete_database_with_id, cls.key_client, cls._db_id)
         cls.container = cls.database.create_container(
             id=cls._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         cls.data_database = cls.client.get_database_client(cls._db_id)
         cls.data_container = cls.data_database.get_container_client(cls._container_id)
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.key_client.delete_database(cls._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        cls.client.close()
-        cls.key_client.close()
 
     def test_container_upsert_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
@@ -83,19 +79,12 @@ class TestHeaders(unittest.TestCase):
 
         try:
             # delete all items for partition key 1
-            with patch.object(_rust, "delete_all_items_by_partition_key",
-                              wraps=_rust.delete_all_items_by_partition_key) as operation:
+            with partition_delete_enabled(), patch.object(
+                _rust, "delete_all_items_by_partition_key", wraps=_rust.delete_all_items_by_partition_key,
+            ) as operation:
                 data_collection.delete_all_items_by_partition_key(
                     partition_key1,
                     throughput_bucket=request_throughput_bucket_number)
             self.assertEqual(operation.call_args.args[1].settings.throughput_bucket, request_throughput_bucket_number)
-        except exceptions.CosmosHttpResponseError as e:
-            error_text = " ".join(
-                message for message in (getattr(e, "http_error_message", None), str(e))
-                if message
-            ).lower()
-            if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
-                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
-            raise
         finally:
             self.database.delete_container(created_collection_ref.id)

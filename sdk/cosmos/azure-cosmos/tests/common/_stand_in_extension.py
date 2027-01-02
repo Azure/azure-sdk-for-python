@@ -53,7 +53,6 @@ PUBLIC_OPERATIONS = [
     ("container", "create_item", ({"id": "order-42", "customerId": "customer-17"},)),
     ("database", "read", ()),
     ("client", "create_database", ("sales",)),
-    ("client", "create_database_if_not_exists", ("sales",)),
     ("container", "query_items", ("SELECT * FROM c",)),
     ("container", "query_items_change_feed", ()),
     ("client", "list_databases", ()),

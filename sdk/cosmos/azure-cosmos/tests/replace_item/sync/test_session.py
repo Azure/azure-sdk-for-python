@@ -39,8 +39,8 @@ class TestSession:
                 ], "customer")
                 batch_token = batch.get_response_headers()[HttpHeaders.SessionToken]
                 assert batch_token and batch_token != token
-                orders.delete_item("order", "customer")
-                delete_token = orders.client_connection.last_response_headers[HttpHeaders.SessionToken]
+                deleted = orders.delete_item("order", "customer")
+                delete_token = deleted.get_response_headers()[HttpHeaders.SessionToken]
                 assert delete_token and delete_token != batch_token
             finally:
                 setup.delete_database(db.id)

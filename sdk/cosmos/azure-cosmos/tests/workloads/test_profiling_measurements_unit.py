@@ -29,8 +29,12 @@ STAMP = "20260919-120000000"
 
 
 @pytest.fixture
-def modules(monkeypatch):
+def workload_path(monkeypatch):
     monkeypatch.syspath_prepend(str(WORKLOADS))
+
+
+@pytest.fixture
+def modules(workload_path):
     return {name: importlib.import_module(name) for name in (
         "perf_stats", "perf_results", "perf_validate", "latency_report",
         "mixed_report", "coldstart_report", "client_service_duration_report", "perf_reporter",
@@ -1885,6 +1889,8 @@ def test_bounded_query_lifecycle_preserves_point_option(
         "WORKLOAD_OPERATIONS": {"query"},
         "WORKLOAD_QUERY_MANIFEST": str(path),
         "WORKLOAD_QUERY_SCENARIO": "aggregate",
+        "CONCURRENT_REQUESTS": 1,
+        "WORKLOAD_ARRIVAL_RATE": 0,
         "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True,
         "WORKLOAD_LOOP_LAG_MONITOR": False,
         "_install_async_stop": lambda event: None,
@@ -3419,6 +3425,50 @@ def test_latency_report_closes_results_client(modules, monkeypatch, outcome):
     assert events == ["enter", "close"]
 
 
+@pytest.mark.parametrize("name,workload", [
+    ("mixed_report", "mixed-blend-driver"),
+    ("coldstart_report", "cold-read-driver"),
+])
+@pytest.mark.parametrize("latest", [True, False])
+def test_report_queries_use_open_results_client(modules, monkeypatch, name, workload, latest):
+    """The mixed and cold-start reports open the results client, run their queries, then
+    close it. This works both when the report finds the latest run itself and when
+    `--stamp` names the run. Only the client is fake; the connection helper is real.
+    """
+    workload_id = f"{workload}-{STAMP}"
+    row = measurement(modules, workload_id=workload_id, cold_first_ms=1, cold_first_n_ms=[1, 2])
+    events = []
+
+    class Client:
+        def __enter__(self):
+            events.append("open")
+            return self
+
+        def __exit__(self, *_):
+            events.append("close")
+
+        def get_database_client(self, _):
+            return self
+
+        def get_container_client(self, _):
+            return self
+
+        def query_items(self, *args, **kwargs):
+            events.append("query")
+            if latest and events.count("query") == 1:
+                return [workload_id]
+            return [row]
+
+    monkeypatch.setenv("RESULTS_COSMOS_URI", "https://example.invalid")
+    monkeypatch.setenv("RESULTS_COSMOS_KEY", "test-key")
+    monkeypatch.setattr(modules["latency_report"], "CosmosClient", lambda uri, key: Client())
+    monkeypatch.setattr(sys, "argv", [name] if latest else [name, "--stamp", STAMP])
+    with pytest.raises(SystemExit) as result:
+        modules[name].main()
+    assert result.value.code == 0
+    assert events == ["open"] + ["query"] * (2 if latest else 1) + ["close"]
+
+
 @pytest.mark.parametrize("kind, has_counters, passes", [
     ("probe", True, True),
     ("probe", False, False),
@@ -3448,6 +3498,7 @@ def test_build_check_matches_requested_build_kind(monkeypatch, kind, has_counter
     ((), "customer"),
     (("_debug_operation_count",), "unknown"),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_binding_build_kind_follows_counter_exports(monkeypatch, names, kind):
     import types
     import azure.cosmos as sdk
@@ -4376,7 +4427,7 @@ def test_credentials_file_cannot_replace_experiment_configuration(tmp_path, rate
 
 
 @pytest.mark.parametrize("force_seed", [False, True])
-@pytest.mark.parametrize("readback_rc", [0, 1, 3, 4])
+@pytest.mark.parametrize("readback_rc", [0, 1, 3, 4, 5])
 def test_seed_requires_full_readback(tmp_path, force_seed, readback_rc):
     script = "profiling_prepare_test_items.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
@@ -4403,7 +4454,7 @@ def test_seed_requires_full_readback(tmp_path, force_seed, readback_rc):
         ["seeded", "checked"] if force_seed else ["checked", "seeded", "checked"])
 
 
-@pytest.mark.parametrize("check_rc", [0, 1, 3])
+@pytest.mark.parametrize("check_rc", [0, 1, 3, 5])
 def test_seed_does_not_write_when_probe_passes_or_crashes(tmp_path, check_rc):
     script = "profiling_prepare_test_items.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
@@ -4423,12 +4474,26 @@ def test_seed_does_not_write_when_probe_passes_or_crashes(tmp_path, check_rc):
                             capture_output=True, text=True, timeout=15)
     assert (result.returncode == 0) == (check_rc == 0), result.stdout + result.stderr
     assert (tmp_path / "calls.txt").read_text().splitlines() == ["checked"]
+    if check_rc == 5:
+        assert "PROFILING_FORCE_SEED=1" in result.stderr
 
 
-@pytest.mark.parametrize("profile,prefix", [("default", "test"), ("orders", "order")])
+def _run_seed_probe(monkeypatch, client_factory, partition, max_index):
+    import azure.cosmos as sdk
+
+    monkeypatch.setattr(sdk, "CosmosClient", client_factory)
+    for name, value in {"URI": "https://test.invalid", "KEY": "synthetic-key",
+                        "DATABASE": "db", "CONTAINER": "items", "PARTITION_KEY": partition,
+                        "MAX_ITEM_INDEX": str(max_index)}.items():
+        monkeypatch.setenv("COSMOS_" + name, value)
+    with pytest.raises(SystemExit) as exc:
+        exec(compile(embedded_python("profiling_prepare_test_items.sh"), "data-probe", "exec"), {})
+    return exc.value.code
+
+
+@pytest.mark.parametrize("profile,prefix", [("default", "test"), ("orders", "order"), ("large", "test")])
 @pytest.mark.parametrize("outcome,expected_rc", [("present", 0), ("missing", 4), ("permission", 3)])
 def test_data_probe_distinguishes_missing_items_from_failure(modules, monkeypatch, outcome, expected_rc, profile, prefix):
-    import azure.cosmos as sdk
     from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 
     monkeypatch.setattr(modules["workload_utils"], "WORKLOAD_DOC_PROFILE", profile)
@@ -4453,20 +4518,51 @@ def test_data_probe_distinguishes_missing_items_from_failure(modules, monkeypatc
                     raise CosmosResourceNotFoundError(status_code=404, message="missing item")
                 if outcome == "permission":
                     raise CosmosHttpResponseError(status_code=403, message="forbidden")
+            return {**modules["workload_utils"].create_seed_item(len(calls) - 1), "_etag": "etag", "_ts": 123}
 
         def close(self):
             closed.append(True)
 
-    monkeypatch.setattr(sdk, "CosmosClient", Client)
-    for name, value in {"URI": "https://test.invalid", "KEY": "synthetic-key",
-                        "DATABASE": "db", "CONTAINER": "items", "PARTITION_KEY": "id",
-                        "MAX_ITEM_INDEX": "2"}.items():
-        monkeypatch.setenv("COSMOS_" + name, value)
-    with pytest.raises(SystemExit) as exc:
-        exec(compile(embedded_python("profiling_prepare_test_items.sh"), "data-probe", "exec"), {})
-    assert exc.value.code == expected_rc
+    assert _run_seed_probe(monkeypatch, Client, "id", 2) == expected_rc
     assert calls == [f"{prefix}-{i}" for i in range(2 if outcome == "permission" else 3)]
     assert closed == [True]
+
+
+@pytest.mark.parametrize("stored,requested", [("default", "large"), ("large", "default"), ("default", "nested")])
+@pytest.mark.parametrize("partition", ["id", "pk"])
+def test_seed_profile_mismatch_blocks_repair_even_after_missing_item(
+    modules, monkeypatch, stored, requested, partition
+):
+    """One item is missing and the next has the wrong document profile. The check reports
+    the mismatch, not the missing item, so the script stops instead of overwriting
+    the existing data.
+    """
+    from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+    utils = modules["workload_utils"]
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", stored)
+    item = utils.create_seed_item(1)
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", requested)
+    client = Mock()
+    container = client.get_database_client.return_value.get_container_client.return_value
+    container.read_item.side_effect = [CosmosResourceNotFoundError(status_code=404, message="missing"), item]
+    assert _run_seed_probe(monkeypatch, lambda *_: client, partition, 1) == 5
+    container.read_item.assert_called_with(item["id"], partition_key=item[partition])
+    client.close.assert_called_once()
+
+
+def test_nested_accepts_large_seed_but_not_truncated_payloads(modules, monkeypatch):
+    """The nested and large profiles create the same kind of document, so either accepts
+    the other's items. An item with a shortened description or an empty history is
+    rejected because it would make the measured document smaller.
+    """
+    utils = modules["workload_utils"]
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", "large")
+    item = utils.create_seed_item(0)
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", "nested")
+    assert utils.matches_seed_profile(item, 0)
+    assert not utils.matches_seed_profile({**item, "description": "short"}, 0)
+    assert not utils.matches_seed_profile({**item, "history": []}, 0)
 
 
 @pytest.mark.parametrize("verdict,python_rc,tee_rc,expected", [
@@ -4501,6 +4597,7 @@ def test_driver_transport_check_validates_exit_and_evidence(tmp_path, verdict, p
     ("gateway_v2", 0), ("gateway", 1), ("mixed", 2), ("missing", 2),
     ("no_item_client", 2), ("no_counters", 2), ("read_failure", 2), ("no_binding_entry", 2), ("no_requests", 2),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_driver_transport_check_requires_binding_read_evidence(monkeypatch, capsys, scenario, expected_rc):
     from types import SimpleNamespace
     import azure.cosmos as sdk
@@ -5299,14 +5396,20 @@ def test_late_stop_observation_does_not_count_an_undue_slot(modules, monkeypatch
         stop = asyncio.Event()
         built = []
 
+        async def wait_until_slot():
+            await asyncio.sleep(0)  # Let the scheduled task start before advancing the clock.
+            # The second timer expires late, after the planned stop at 1.9 ms.
+            clock["now"] = 1_000_000 if len(built) == 1 else 2_400_000
+            raise asyncio.TimeoutError
+
+        monkeypatch.setattr(stop, "wait", wait_until_slot)
+
         async def call(**kwargs):
             return {}
 
         def build_call(op):
             built.append(op)
-            clock["now"] = (len(built) - 1) * 1_000_000  # each slot is built when due
-            if len(built) == 3:  # stop planned at 1.9 ms, observed at 2.4 ms (slot 3 is due at 2 ms)
-                clock["now"] = 2_400_000
+            if len(built) == 3:
                 stop.set()
             return "ReadItem", call, (), {}
 
@@ -5354,6 +5457,33 @@ def test_fixed_rate_stall_does_not_extend_planned_window(modules, monkeypatch, s
     assert schedule["launched_count"] == len(calls)
     assert schedule["peak_inflight"] == len(calls)
     assert schedule["not_launched_count"] == 2 - len(calls)
+
+
+def test_fixed_rate_rechecks_clock_after_early_wakeup(modules, monkeypatch):
+    utils = modules["workload_utils"]
+    stats = modules["perf_stats"].Stats()
+    now = 0
+    starts = []
+    sleep = asyncio.sleep
+
+    async def wake_early(delay):
+        nonlocal now
+        await sleep(0)
+        now += min(round(delay * 1_000_000_000), 5_000_000)
+
+    async def call():
+        starts.append(now)
+        return {}
+
+    def build_call(op):
+        return "ReadItem", call, (), {}
+
+    monkeypatch.setattr(utils.time, "perf_counter_ns", lambda: now)
+    monkeypatch.setattr(asyncio, "sleep", wake_early)
+    asyncio.run(utils.run_fixed_rate(
+        None, [], stats, ["read"], 100, 10, build_call=build_call, window_ns=(0, 20_000_000),
+    ))
+    assert starts == [0, 10_000_000]
 
 
 def test_fixed_rate_fractional_interval_excludes_end_boundary(modules, monkeypatch):

@@ -252,6 +252,16 @@ def test_patch_timing_out_after_sending_is_not_retried(writes):
     assert len(writes.sent) == 1
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"etag": None},
+    {"match_condition": None},
+    {"etag": None, "match_condition": None},
+])
+def test_create_treats_none_conditions_as_omitted(writes, kwargs):
+    writes.call("create_item", _item(), **kwargs)
+    assert len(writes.sent) == 1
+
+
 @pytest.mark.parametrize("kwargs,error", [
     ({"populate_query_metrics": True}, TypeError),
     ({"populate_query_metrics": False}, TypeError),
@@ -259,6 +269,8 @@ def test_patch_timing_out_after_sending_is_not_retried(writes):
     ({"match_condition": False}, TypeError),
     ({"match_condition": MatchConditions.IfNotModified}, TypeError),
     ({"etag": '"v1"'}, TypeError),
+    ({"etag": None, "match_condition": MatchConditions.IfMissing}, TypeError),
+    ({"etag": '"v1"', "match_condition": None}, TypeError),
     ({"if_match": '"v1"'}, TypeError),
     ({"if_none_match": "*"}, TypeError),
     ({"access_condition": {"type": "IfMatch", "condition": '"v1"'}}, TypeError),
@@ -288,6 +300,18 @@ def test_create_rejects_options_before_sending(writes, kwargs, error):
 def test_create_rejects_invalid_body_before_sending(writes, body, error):
     with pytest.raises(error):
         writes.call("create_item", body)
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation", ["upsert_item", "replace_item"])
+@pytest.mark.parametrize("explicit_key", [False, True])
+@pytest.mark.parametrize("value", [NOT_A_NUMBER, float("inf"), float("-inf")])
+def test_non_finite_numbers_are_rejected_before_sending(writes, operation, explicit_key, value):
+    body = _item(measurements=[value])
+    args = (body,) if operation == "upsert_item" else ("item1", body)
+    kwargs = {"partition_key": "pk1"} if explicit_key else {}
+    with pytest.raises(ValueError):
+        writes.call(operation, *args, **kwargs)
     assert writes.nothing_sent
 
 
@@ -363,6 +387,7 @@ def _args(operation):
     {"request_options": {"preTriggerInclude": "audit"}},
     {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE": "audit"}},
     {"feed_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-exclude": "audit"}}},
+    {"initial_headers": {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}},
     {"availability_strategy": True}, {"request_options": {"availabilityStrategy": {"threshold_ms": 5}}},
     {"feed_options": {"availabilityStrategy": None}},
     {"populate_query_metrics": None}, {"request_options": {"populateQueryMetrics": False}},
@@ -408,7 +433,7 @@ def test_options_for_other_operations_are_rejected_before_sending(writes, operat
 @pytest.mark.parametrize("operation,header", [
     (operation, header)
     for operation in _ALL_WRITES
-    for header in ("If-None-Match", "If-Match")
+    for header in ("If-None-Match", "If-Match", "X-MS-DocumentDB-Is-Upsert", "x-ms-documentdb-isquery")
     if not (header == "If-Match" and operation != "create_item")
 ])
 def test_headers_for_other_operations_are_rejected_before_sending(writes, operation, header):
@@ -420,13 +445,43 @@ def test_headers_for_other_operations_are_rejected_before_sending(writes, operat
     assert writes.nothing_sent
 
 
-@pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_timeout_below_one_second_is_raised_to_one_second(writes, operation, timeout):
-    """A timeout of zero or a fraction of a second is used as one second."""
-    writes.call(operation, *_args(operation), timeout=timeout)
+@pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
+@pytest.mark.parametrize("kwargs", [
+    {"content_type": "application/query+json"},
+    {"initial_headers": {"cOnTeNt-TyPe": "Application/Query+Json; charset=utf-8"}},
+    {"initial_headers": {"Content-Type": "application/sql"}},
+])
+def test_item_write_rejects_query_content_type_before_sending(writes, operation, kwargs):
+    with pytest.raises(TypeError, match="(?i)content.?type"):
+        writes.call(operation, *_args(operation), **kwargs)
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"content_type": None}, {"content_type": "application/json"},
+    {"initial_headers": {"Content-Type": "application/json"}},
+])
+def test_patch_rejects_content_type_before_sending(writes, kwargs):
+    """The client builds the patch body, so the customer app can't choose its content type."""
+    with pytest.raises(TypeError, match="(?i)content.?type"):
+        writes.call("patch_item", *_args("patch_item"), **kwargs)
+    assert writes.nothing_sent
+
+
+def test_patch_leaves_out_a_client_content_type_header(writes):
+    writes.client._config["headers"] = {"Content-Type": "text/plain", "X-Client": "client"}
+    writes.call("patch_item", *_args("patch_item"))
     [(prepared, _)] = writes.sent
-    assert prepared.settings.timeout_seconds == 1
+    assert prepared.headers == {"x-client": "client"}
+    assert prepared.settings.resource.content_type is None
+
+
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+def test_short_timeout_is_kept(writes, operation):
+    """A fraction of a second is used as given."""
+    writes.call(operation, *_args(operation), timeout=0.25)
+    [(prepared, _)] = writes.sent
+    assert prepared.settings.timeout_seconds == 0.25
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -442,6 +497,23 @@ def test_query_headers_are_not_rejected(writes, operation, header):
     [(prepared, _)] = writes.sent
     assert prepared.headers[header.lower()] == "true"
     assert headers == {header: "true"}
+
+
+@pytest.mark.parametrize("options_name", ["request_options", "feed_options"])
+def test_replace_rejects_nested_headers_before_sending(writes, options_name):
+    shared = {"initialHeaders": {"If-Match": '"old"'}}
+    with pytest.raises(TypeError, match=options_name):
+        writes.call("replace_item", "item1", _item(), initial_headers={"x-client": "new"}, **{options_name: shared})
+    assert writes.nothing_sent
+
+
+def test_replace_keeps_explicit_etag_separate_from_custom_headers(writes):
+    headers = {"x-client": "new"}
+    writes.call("replace_item", "item1", _item(), initial_headers=headers,
+                etag='"v2"', match_condition=MatchConditions.IfNotModified)
+    writes.call("replace_item", "item1", _item(), initial_headers=headers)
+    assert [prepared.settings.item.if_match for prepared, _ in writes.sent] == ['"v2"', None]
+    assert all(prepared.headers == {"x-client": "new"} for prepared, _ in writes.sent)
 
 
 @pytest.mark.parametrize("operation", _CONDITIONAL)
@@ -475,14 +547,30 @@ def test_every_if_match_spelling_is_sent(writes, operation, kwargs, expected):
     ({"match_condition": MatchConditions.IfModified}, ValueError, "'match_condition' specified without 'etag'."),
     ({"match_condition": "invalid"}, TypeError, "Invalid match condition: invalid"),
     ({"etag": 1, "match_condition": MatchConditions.IfNotModified}, TypeError, "etag must be a string."),
-    ({"match_condition": MatchConditions.IfMissing}, TypeError, "does not support If-None-Match conditions."),
-    ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, TypeError,
-     "does not support If-None-Match conditions."),
 ])
 def test_incomplete_or_unsupported_match_conditions_are_rejected(writes, operation, kwargs, error, message):
     with pytest.raises(error) as raised:
         writes.call(operation, *_args(operation), **kwargs)
     assert str(raised.value).endswith(message)
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation,advice", [
+    ("upsert_item", "To update only the version you read, use replace_item() and pass etag with "
+                    "MatchConditions.IfNotModified. To create the item only if it does not exist, use create_item()."),
+    ("replace_item", "To replace only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+    ("patch_item", "To patch only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+    ("delete_item", "To delete only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+])
+@pytest.mark.parametrize("kwargs", [
+    {"match_condition": MatchConditions.IfMissing},
+    {"etag": '"v1"', "match_condition": MatchConditions.IfModified},
+    {"initial_headers": {"If-None-Match": '"v1"'}},
+], ids=["IfMissing", "IfModified", "header"])
+def test_if_none_match_error_explains_how_to_protect_the_write(writes, operation, advice, kwargs):
+    with pytest.raises(TypeError) as raised:
+        writes.call(operation, *_args(operation), **kwargs)
+    assert str(raised.value) == f"{operation}() does not support If-None-Match conditions. {advice}"
     assert writes.nothing_sent
 
 
@@ -634,15 +722,15 @@ def test_service_errors_keep_their_type(writes, operation, status, error_type):
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
-def test_failed_reply_replaces_the_last_response_headers(writes, operation):
+def test_failed_reply_keeps_its_headers_separate_from_the_previous_result(writes, operation):
     writes.reply = (200, 0, {"etag": '"previous"'}, b'{"id":"item1","pk":"pk1"}', None)
-    writes.call(operation, *_args(operation))
-    assert writes.connection.last_response_headers["etag"] == '"previous"'
+    previous = writes.call(operation, *_args(operation))
     writes.reply = (412, 0, {"etag": '"current"'}, b'{"message":"service said no"}', None)
     with pytest.raises(CosmosAccessConditionFailedError) as raised:
         writes.call(operation, *_args(operation))
-    assert writes.connection.last_response_headers["etag"] == '"current"'
-    assert writes.connection.last_response_headers is not raised.value.response.headers
+    assert raised.value.headers["etag"] == '"current"'
+    assert previous.get_response_headers()["etag"] == '"previous"'
+    assert not hasattr(writes.connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -667,7 +755,6 @@ def test_acknowledged_write_returns_result_after_the_time_limit(writes, operatio
     result = writes.call(operation, *_args(operation), timeout=1)
     assert result == ({} if deleted else {"id": "item1"})
     assert len(writes.sent) == 1
-    assert writes.connection.last_response_headers == HEADERS
     assert result.get_response_headers() == HEADERS
 
 
@@ -766,7 +853,7 @@ def test_excluded_regions_are_sent_without_changing_the_callers_list(writes, ope
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
 def test_excluded_regions_given_as_text_are_rejected(writes, operation):
-    with pytest.raises(TypeError, match="excluded_locations"):
+    with pytest.raises(TypeError, match=r'pass excluded_locations=\["East US"\]'):
         writes.call(operation, *_args(operation), excluded_locations="East US")
     assert writes.nothing_sent
 
@@ -815,10 +902,29 @@ def test_item_given_as_an_id_is_sent_by_id(writes, operation):
 
 
 @pytest.mark.parametrize("operation", _TARGETED)
+def test_item_mapping_without_self_link_uses_id(writes, operation):
+    """A dictionary without ``_self`` targets the item by its ``id``."""
+    writes.call(operation, *_with_target(operation, {"id": "item1"}))
+    [(prepared, _)] = writes.sent
+    assert prepared.item_id == "item1"
+    assert prepared.item_self_link is None
+
+
+@pytest.mark.parametrize("operation", _TARGETED)
+def test_empty_item_mapping_is_rejected_before_sending(writes, operation):
+    """A dictionary with neither ``_self`` nor ``id`` raises KeyError that says how to fix the call."""
+    with pytest.raises(KeyError, match="Pass the item ID.*no_response=False"):
+        writes.call(operation, *_with_target(operation, {}))
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation", _TARGETED)
 @pytest.mark.parametrize("target,error", [
-    ({"id": "item1"}, KeyError), ({"id": "item1", "_self": None}, TypeError), ({"_self": 42}, TypeError),
+    ("", ValueError), ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
+    ({"id": "item1", "_self": None}, TypeError), ({"_self": 42}, TypeError),
 ])
-def test_item_mapping_without_a_valid_self_link_is_rejected(writes, operation, target, error):
+def test_invalid_item_target_is_rejected(writes, operation, target, error):
+    """An empty ``id``, or an ``id`` or ``_self`` that is not a string, is rejected before sending."""
     with pytest.raises(error):
         writes.call(operation, *_with_target(operation, target))
     assert writes.nothing_sent
@@ -855,14 +961,15 @@ def test_replace_accepts_any_mapping_body(writes, body):
     assert json.loads(prepared.body_bytes) == _item(n=1)
 
 
+@pytest.mark.parametrize("operation", ["upsert_item", "replace_item"])
 @pytest.mark.parametrize("body", [
-    '{"id": "item1", "pk": "pk1"}', b'{"id": "item1", "pk": "pk1"}', bytearray(b'{"id":"item1","pk":"pk1"}'),
-], ids=["str", "bytes", "bytearray"])
-def test_replace_sends_an_encoded_body_as_given(writes, body):
-    writes.call("replace_item", "item1", body)
-    [(prepared, _)] = writes.sent
-    assert prepared.body_bytes == (body.encode() if isinstance(body, str) else bytes(body))
-    assert prepared.item_id == "item1"
+    None, [], '{"id": "item1", "pk": "pk1"}', b'{"id": "item1", "pk": "pk1"}', bytearray(b'{"id":"item1","pk":"pk1"}'),
+], ids=["none", "list", "str", "bytes", "bytearray"])
+def test_non_mapping_body_is_rejected_before_dispatch(writes, operation, body):
+    args = (body,) if operation == "upsert_item" else ("item1", body)
+    with pytest.raises(TypeError, match=rf"^{operation} body must be a mapping\.$"):
+        writes.call(operation, *args)
+    assert writes.nothing_sent
 
 
 @pytest.mark.parametrize("item_id,error", [
@@ -905,7 +1012,6 @@ def test_compact_utf8_setting_sends_non_ascii_text_unescaped(writes, operation, 
 
 @pytest.mark.parametrize("kwargs,condition", [
     ({"filter_predicate": "FROM c WHERE c.n = 1"}, "FROM c WHERE c.n = 1"),
-    ({"filter_predicate": ""}, ""),
     ({"filter_predicate": "FROM c WHERE c.name = 'caf\u00e9'"}, "FROM c WHERE c.name = 'caf\u00e9'"),
     ({"filter_predicate": "FROM c"}, "FROM c"),
 ])
@@ -913,6 +1019,14 @@ def test_patch_sends_its_filter_in_the_body(writes, kwargs, condition):
     writes.call("patch_item", "item1", "pk1", _PATCH, **kwargs)
     [(prepared, _)] = writes.sent
     assert json.loads(prepared.body_bytes) == {"operations": _PATCH, "condition": condition}
+
+
+@pytest.mark.parametrize("strategy", [None, "ClientSide", "ServerSide", "Auto"])
+def test_empty_patch_filter_is_omitted(writes, strategy):
+    writes.call("patch_item", "item1", "pk1", _PATCH, filter_predicate="", patch_strategy=strategy)
+    [(prepared, _)] = writes.sent
+    assert json.loads(prepared.body_bytes) == {"operations": _PATCH}
+    assert prepared.patch_strategy == strategy
 
 
 def test_patch_sends_increment_as_incr_and_keeps_other_operations(writes):
@@ -932,6 +1046,7 @@ def test_patch_sends_increment_as_incr_and_keeps_other_operations(writes):
     ([], {}, ValueError), ({}, {}, TypeError), ([1], {}, TypeError), (object(), {}, TypeError),
     ([{"op": "set", "path": "/n", "value": NOT_A_NUMBER}], {}, ValueError),
     (_PATCH, {"filter_predicate": 1}, TypeError),
+    (_PATCH, {"filter_predicate": False}, TypeError),
 ])
 def test_patch_rejects_invalid_operations_before_sending(writes, operations, kwargs, error):
     with pytest.raises(error):
@@ -976,7 +1091,7 @@ class _Real(float):
     (_Empty(), "empty_sentinel", ()),
     ([], "empty_sequence", ()),
     (("tenant", 7), "components", ("tenant", 7)),
-    (["tenant", _Undefined()], "components", ("tenant", None)),
+    (["tenant", _Undefined()], "components", ("tenant", Ellipsis)),
     (_Text("tenant"), "components", ("tenant",)),
     (_Number(7), "components", (7,)),
     (_Real(1.25), "components", (1.25,)),
@@ -1015,6 +1130,11 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
 @pytest.mark.parametrize("partition_key,expected", [
     ("pk1", BindingPartitionKey("components", ("pk1",))),
     (["a", 1], BindingPartitionKey("components", ("a", 1))),
+    (["a", NonePartitionKeyValue], BindingPartitionKey("components", ("a", Ellipsis))),
+    (["a", _Undefined()], BindingPartitionKey("components", ("a", Ellipsis))),
+    (["a", NullPartitionKeyValue], BindingPartitionKey("components", ("a", None))),
+    (["a", None], BindingPartitionKey("components", ("a", None))),
+    ((NonePartitionKeyValue, "a", NullPartitionKeyValue), BindingPartitionKey("components", (Ellipsis, "a", None))),
     (None, BindingPartitionKey("components", (None,))),
 ])
 def test_delete_all_sends_only_the_partition_key(writes, partition_key, expected):
@@ -1069,6 +1189,7 @@ def test_delete_all_requires_a_partition_key(writes):
 
 _DELETE_ALL_REJECTED_HEADERS = [
     "x-ms-documentdb-partitionkey", "X-MS-DOCUMENTDB-PARTITIONKEYRANGEID", "x-ms-max-item-count",
+    "X-Ms-Start-Epk", "x-ms-end-epk",
     "x-ms-documentdb-populatequerymetrics", "x-ms-continuation", "x-ms-dedicatedgateway-max-age", "Content-Type",
 ]
 
@@ -1093,10 +1214,12 @@ def test_delete_all_sends_unrelated_headers(writes, header):
 
 
 def test_delete_all_client_routing_header_is_not_sent(writes):
-    writes.connection.default_headers = {"x-ms-documentdb-partitionkey": '["other"]'}
+    writes.connection.default_headers = {
+        "x-ms-documentdb-partitionkey": '["other"]', "x-ms-start-epk": "00", "x-ms-end-epk": "FF",
+    }
     writes.call("delete_all_items_by_partition_key", "pk1")
     [(prepared, _)] = writes.sent
-    assert "x-ms-documentdb-partitionkey" not in prepared.headers
+    assert not writes.connection.default_headers.keys() & prepared.headers.keys()
     assert prepared.partition_key == BindingPartitionKey("components", ("pk1",))
 
 

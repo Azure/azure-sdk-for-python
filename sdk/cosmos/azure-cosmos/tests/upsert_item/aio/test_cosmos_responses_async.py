@@ -12,9 +12,8 @@ import uuid
 import pytest
 
 from azure.cosmos import PartitionKey
-from azure.cosmos.aio import CosmosClient
-from config import clients
-from config.settings import TestSettings, unique_database_id
+from config import clients, resources
+from config.settings import unique_database_id
 
 
 @pytest.mark.cosmosEmulator
@@ -25,29 +24,15 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = unique_database_id("upsert_item_responses_async")
-        self.client = CosmosClient(TestSettings.host, TestSettings.masterKey)
+        self.client = clients.create_setup_client_async()
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
-        self.data_client = None
-        self.test_database = None
-        try:
-            self.test_database = await self.client.create_database(self.TEST_DATABASE_ID)
-            self.data_client = clients.create_data_client_async()
-            await self.data_client.__aenter__()
-            self.data_test_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
-        except BaseException:
-            await self.asyncTearDown()
-            raise
-
-    async def asyncTearDown(self):
-        try:
-            if self.test_database is not None:
-                await self.client.delete_database(self.TEST_DATABASE_ID)
-        finally:
-            try:
-                if self.data_client is not None:
-                    await self.data_client.close()
-            finally:
-                await self.client.close()
+        self.addAsyncCleanup(resources.try_delete_database_with_id_async, self.client, self.TEST_DATABASE_ID)
+        self.test_database = await self.client.create_database(self.TEST_DATABASE_ID)
+        self.data_client = clients.create_data_client_async()
+        self.addAsyncCleanup(self.data_client.close)
+        await self.data_client.__aenter__()
+        self.data_test_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
 
     async def test_point_operation_headers_async(self):
         # The key client creates the container; the data client runs the item operations.

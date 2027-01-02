@@ -42,7 +42,6 @@ from ._cosmos_client_connection import CosmosClientConnection
 from ._cosmos_responses import CosmosDict, CosmosList, CosmosItemPaged
 from ._global_secondary_index import _normalize_gsi_container_properties
 from ._session_token_helpers import get_latest_session_token
-from .exceptions import CosmosHttpResponseError
 from .offer import ThroughputProperties
 from .partition_key import (PartitionKeyType, _return_undefined_or_empty_partition_key,
                             NonePartitionKeyValue, NullPartitionKeyValue)
@@ -61,7 +60,6 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=too-many-lines,disable=protected-access,line-too-long
 # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
 # pylint: disable=docstring-keyword-should-match-keyword-only
-# cspell:ignore rerank reranker reranking
 
 class ContainerProxy:  # pylint: disable=too-many-public-methods
     """An interface to interact with a specific DB Container.
@@ -74,6 +72,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     A container in an Azure Cosmos DB SQL API database is a collection of
     documents, each of which is represented as an Item.
 
+    :param client_connection: The connection of the client that owns this container.
+    :type client_connection: CosmosClientConnection
+    :param str database_link: The URL path of the database that holds the container.
+    :param str id: ID (name) of the container.
+    :param properties: The container's properties, if already known.
+    :type properties: dict[str, Any] or None
     :ivar str id: ID (name) of the container.
     :ivar str container_link: The URL path of the container.
     """
@@ -228,6 +232,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -245,20 +250,32 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
-        :param item: The ID (name) or dict representing item to retrieve.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the item to retrieve. If the partition key is set to None, it will try
-            to fetch an item with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Pass the item's partition key value, not the path. For a hierarchical
+            key, pass every value in the order defined by the container. For example, for
+            ``/customerId`` followed by ``/region``, pass ``["C101", "East"]``.
+            Use ``None`` or ``NullPartitionKeyValue`` for a field set to JSON ``null``.
+            Use ``NonePartitionKeyValue`` for a missing field. Import these classes from
+            ``azure.cosmos.partition_key`` and pass them without parentheses.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str etag: ETag for a conditional read.
-        :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
+        :keyword str etag: The saved item's ``_etag`` value. Pass it with
+            ``MatchConditions.IfModified`` to get the item only if it has changed.
+        :keyword match_condition: Use ``MatchConditions.IfModified`` with ``etag`` to check
+            for changes. Use ``MatchConditions.IfMissing`` without ``etag`` to check whether
+            the item exists without retrieving its contents. Omit both arguments for an
+            ordinary read.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
-            It verifies the server certificate even when ``connection_verify=False``.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
@@ -272,14 +289,22 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
-            not set either, hedging is on when the account has two or more regions it can read from.
+            Omit ``availability_strategy`` to use the client's setting. If neither the client nor the read
+            specifies a strategy, hedging is on when at least two regions can serve the read. ``True`` uses
+            the client's configured delay, or 500 ms if none is configured. ``{}`` sets a 500 ms delay.
+            Pass ``{"threshold_ms": 100}`` to wait 100 ms or ``False`` to disable hedging for this read.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
-        :returns: A CosmosDict representing the item to be retrieved.
+        :returns: The item, or an empty ``CosmosDict`` with response headers if the item
+            hasn't changed (``IfModified``) or exists (``IfMissing``).
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item doesn't exist.
+        :raises TypeError: The read condition is unsupported, or ``etag`` is supplied with
+            ``MatchConditions.IfMissing``.
+        :raises ValueError: ``etag`` is supplied without ``match_condition``, or
+            ``MatchConditions.IfModified`` is supplied without a nonempty ``etag``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
 
@@ -293,6 +318,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :caption: Get an item from the database and update one of its properties:
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_none_match=if_none_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -313,8 +339,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             max_fan_out: Optional[int] = None,
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             initial_headers: Optional[dict[str, str]] = None,
-            excluded_locations: Optional[list[str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             throughput_bucket: Optional[int] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -338,11 +365,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param items: A sequence of pairs, each containing an item ID and a partition key or prefix.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
-        :keyword int max_fan_out: The largest number of physical partitions this read may touch. It does not
-            control how many requests run at once. None or 0 uses the default limit of 100. A read that
-            touches more partitions than the limit fails before any item is read.
+        :keyword int max_fan_out: Maximum number of physical partitions this read can cover when it starts.
+            Only partitions that could hold the requested items count. If the read needs more than the limit, it
+            fails before reading any items. If a partition splits during the read, the read continues on the new
+            partitions, even if that exceeds the limit. This does not limit how many requests run at once.
+            ``None`` or ``0`` uses the default of 100.
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -361,6 +392,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
+        :keyword int max_item_count: Sets the requested page size, not the total number of results.
+            ``read_items()`` fetches all pages and returns one list. A smaller page size can mean more requests
+            and a higher request charge. To reduce how many orders your app loads at once, pass smaller groups
+            of ``(id, partition_key)`` pairs in separate calls.
         :keyword float timeout: Time limit in seconds for the whole operation, including the container
             lookup and all result pages.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
@@ -373,6 +408,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosList
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             max_item_count=max_item_count, utf8_decoding_mode=utf8_decoding_mode, timeout=timeout,
         )
         client = getattr(self.client_connection, "item_client", None)
@@ -400,6 +436,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -422,9 +459,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -437,6 +480,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             region is used.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosItemPaged
         """
         ...
@@ -455,6 +501,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -476,9 +523,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -491,6 +544,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             region is used.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosItemPaged
         """
         ...
@@ -507,6 +563,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -525,6 +582,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -533,6 +593,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             region is used.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosItemPaged
         """
         ...
@@ -550,6 +613,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -569,9 +633,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -584,6 +654,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             region is used.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosItemPaged
         """
         ...
@@ -608,6 +681,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -637,9 +711,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -659,9 +739,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
+            If the same range returns three empty pages in a row without moving forward, direct iteration raises
+            ``DecodeError``. To resume, pass ``error.continuation_token`` as ``continuation`` to a new
+            ``query_items_change_feed`` call.
         :rtype: CosmosItemPaged
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count, max_fan_out=max_fan_out,
             start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
             partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
@@ -677,8 +761,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
-            parameters: Optional[list[dict[str, object]]] = None,
+            query: Union[str, dict[str, Any]],
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             partition_key: Optional[PartitionKeyType] = None,
             *,
             max_item_count: Optional[int] = None,
@@ -695,6 +779,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -713,11 +798,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
-        :param parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :type parameters: [list[dict[str, object]]]
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
+        :param parameters: Query parameters with ``name`` and ``value`` keys.
+        :type parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :param partition_key: Partition key at which the query request is targeted. If the partition key is set to
             None, it will perform a cross partition query. To learn more about using partition keys, see `here
             <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
@@ -761,6 +846,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -794,7 +881,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -806,12 +893,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             max_item_count: Optional[int] = None,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             populate_index_metrics: Optional[bool] = None,
             populate_query_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -830,7 +918,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -860,10 +950,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword bool populate_index_metrics: Used to obtain the index metrics to understand how the query engine used
             existing indexes and how it could use potential new indexes. Please note that this option will incur
             overhead, so it should be enabled only when debugging slow queries.
@@ -875,6 +963,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -909,8 +999,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @distributed_trace
     def query_items(  # pylint: disable=docstring-missing-param, too-many-statements, unused-argument, too-many-locals
         self,
-        query: str,
-        parameters: Optional[list[dict[str, object]]] = None,
+        query: Union[str, dict[str, Any]],
+        parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
         partition_key: PartitionKeyType = None,
         *,
         max_item_count: Optional[int] = None,
@@ -927,6 +1017,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         populate_query_advice: Optional[bool] = None,
         priority: Optional[Literal['High', 'Low']] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         feed_range: Optional[dict[str, Any]] = None,
@@ -985,10 +1076,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword partition_key: Partition key to query. Omit it or pass ``None`` to leave the query unscoped by key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
@@ -1005,7 +1094,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
             ``feed_range``, or with part of a hierarchical partition key are not hedged.
@@ -1014,9 +1105,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
-            Results resume after that page.
+            Pass it unchanged to resume after that page. Omit it or pass ``None`` to start from the beginning.
+            An empty or whitespace-only string raises ``ValueError``.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
@@ -1040,6 +1134,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :caption: Parameterized query to get all products that have been discontinued:
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             max_fan_out=max_fan_out, max_buffered_query_window=max_buffered_query_window,
             query_plan_mode=query_plan_mode, query=query, parameters=parameters, partition_key=partition_key,
             max_item_count=max_item_count,
@@ -1058,68 +1153,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def semantic_rerank(  # pylint: disable=unused-argument
-        self,
-        *,
-        context: str,
-        documents: list[str],
-        options: Optional[dict[str, Any]] = None
-    ) -> CosmosDict:
-        """ **provisional** Rerank a list of documents using semantic reranking.
-
-        This method sends ``context`` and ``documents`` to the ranking service specified by
-        ``AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT``. It uses Microsoft Entra
-        credentials and does not read documents from the container.
-
-        Set ``ConnectionPolicy.InferenceRequestTimeout`` before creating the client to limit
-        how long to wait for a connection and for response data (5 seconds each by default).
-        These limits apply to each attempt. Connection failures can trigger up to three
-        retries, so the call can take longer. HTTP 429 and 500 responses are not retried.
-        The client's ``timeout`` and ``CosmosRuntime`` settings do not apply. Closing
-        ``CosmosClient`` also closes the separate HTTP client used for reranking.
-
-        :keyword str context: The reranking context or query string to use for reranking the documents.
-        :keyword list[str] documents: A list of documents (as strings) to be reranked.
-        :keyword dict[str, Any] options: Optional dictionary of additional request options to customize the semantic reranking process.
-
-         Supported options:
-         * **return_documents** (bool): Whether to return the document text in the response. If False, only scores and indices are returned. Default is True.
-         * **top_k** (int): Maximum number of documents to return in the reranked results. If not specified, all documents are returned.
-         * **batch_size** (int): Number of documents to process in each batch. Used for optimizing performance with large document sets.
-         * **sort** (bool): Whether to sort the results by relevance score in descending order. Default is True.
-         * **document_type** (str): Type of documents being reranked. Supported values are "string" and "json".
-         * **target_paths** (str): If document_type is "json", the list of JSON paths to extract text from for reranking. Comma-separated string.
-
-        :returns: A CosmosDict containing the reranking results. The structure typically includes results list with reranked documents and their relevance scores. Each result contains index, relevance_score, and optionally document.
-        :rtype: ~azure.cosmos.CosmosDict[str, Any]
-        :raises ValueError: If the ranking service endpoint is not configured.
-        :raises RuntimeError: If the client is closed.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the semantic reranking operation fails.
-        """
-
-        inference_service = self.client_connection._get_inference_service()
-        if inference_service is None:
-            raise CosmosHttpResponseError(
-                message="Semantic reranking requires a Microsoft Entra ID credential.",
-                response=None
-            )
-
-        result = inference_service.rerank(
-            reranking_context=context,
-            documents=documents,
-            semantic_reranking_options=options
-        )
-
-        return result
-
-    @validate_operation_keywords(RESULT_HEADERS)
-    @distributed_trace
     def replace_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         item: Union[str, Mapping[str, Any]],
-        body: Union[Mapping[str, Any], str, bytes, bytearray],
+        body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1140,12 +1180,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be replaced.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. If you omit ``partition_key``, the client takes it
+            from the replacement body, not the target dictionary.
         :type item: Union[str, dict[str, Any]]
-        :param body: A mapping representing the item to replace, or the item already encoded as
-            JSON text in ``str``, ``bytes`` or ``bytearray``.
-        :type body: Union[Mapping[str, Any], str, bytes, bytearray]
+        :param body: A mapping representing the replacement item.
+        :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1155,8 +1199,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1167,15 +1214,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
-        :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
-            or ``bytearray``, or ``retry_write`` (even ``None``) or ``availability_strategy``
-            (even ``None`` or ``False``) was passed.
-        :raises ValueError: An encoded body is not valid JSON or is not a JSON object.
+        :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
+            ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1195,6 +1241,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1219,6 +1266,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :param body: A dict-like object representing the item to update or insert.
         :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1228,8 +1277,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1247,6 +1299,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1259,7 +1312,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=("etag", "match_condition"))
     @distributed_trace
     def create_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
@@ -1267,6 +1320,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         *,
         indexing_directive: Optional[int] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
@@ -1299,18 +1353,23 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
         :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
@@ -1324,6 +1383,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             content_type=content_type, utf8_decoding_mode=utf8_decoding_mode,
             excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1349,6 +1409,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
         patch_tracking_id: Optional[Union[str, UUID]] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -1356,7 +1417,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         throughput_bucket: Optional[int] = None,
         if_match: Optional[str] = None,
         access_condition: Optional[Mapping[str, str]] = None,
-        content_type: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -1373,14 +1433,17 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be patched.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to patch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
-        :keyword str filter_predicate: A SQL condition, for example ``"from c where c.status = 'active'"``.
-            The patch is applied only if the item matches it. Otherwise the call fails with status 412.
+        :keyword str filter_predicate: A SQL condition, for example ``"FROM c WHERE c.status = 'active'"``.
+            If the item doesn’t match, the service rejects the patch with HTTP 412.
+            Pass ``None`` or ``""`` to apply the patch without a SQL condition.
         :keyword str patch_strategy: Where the operations are applied: ``"Auto"``, ``"ServerSide"``, or
             ``"ClientSide"``.
             ``"ServerSide"`` sends all operations to the service in one request. The service accepts at most
@@ -1404,13 +1467,20 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             The SDK stores the ID in the item's ``_azsdkPatchTracking`` field and skips the change if the ID
             is already there. The field stays in the item and is returned when you read it. When a client-side
             patch contains operations that are not safe to repeat, the SDK creates an ID if you do not pass one.
-            If a call fails and you do not know whether the change was saved, retry with the same ID. You can
-            read it from the error's ``patch_tracking_id`` attribute. Use a new ID for every new change:
-            reusing an ID for a different change makes the SDK skip that change without raising an error.
+            If you may need to retry, create and save a UUID before the first call and pass it as
+            ``patch_tracking_id``.
+            If you exclude the write region, even the first attempt with your own ID can raise
+            ``ServiceResponseError`` because the client can't confirm from another region whether an earlier
+            attempt was already saved.
+            Reuse the ID only for the same change and only while the item retains the tracking entry.
+            Without an ID, don't repeat an increment unless you know it wasn't applied.
+            Use a new ID for each new change. Reusing an ID can silently skip a different change.
             The item keeps an ID for at least 5 minutes, unless more than 1,024 tracked changes are saved to it
             in that time.
         :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
@@ -1419,21 +1489,24 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation returns the updated item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
-        :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
-            or ``False``) was passed, or ``patch_tracking_id`` is not a string or UUID.
+        :raises TypeError: ``retry_write`` or ``content_type`` (even ``None``), or ``availability_strategy``
+            (even ``None`` or ``False``) was passed, or ``initial_headers`` contains ``Content-Type``, or
+            ``patch_tracking_id`` is not a string or UUID.
         :raises ValueError: ``patch_strategy`` or ``patch_tracking_id`` has an invalid value, or
             ``"ClientSide"`` is combined with ``filter_predicate``.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict when write-response
@@ -1442,7 +1515,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
-            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            session_capturing_disabled=session_capturing_disabled,
+            if_match=if_match, access_condition=access_condition,
             utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
             excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1464,6 +1538,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         *,
         no_response: Optional[bool] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         content_type: Optional[str] = None,
@@ -1483,11 +1558,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword bool no_response: Set to ``True`` to skip write bodies or ``False`` to return them.
-            If neither the call nor the client specifies a value, write bodies are skipped. Each operation's
-            status is always returned. The setting covers the whole batch, including reads: unless
+            If neither the call nor the client specifies a value, write bodies are skipped.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
+            Each operation's status is always returned. The setting covers the whole batch, including reads: unless
             ``no_response=False`` is set, a successful read may return no item. Pass ``no_response=False``
             when you need the item from a read; this also returns write bodies.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1508,9 +1586,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
+        :raises ~azure.core.exceptions.DecodeError: The service returned a different number of results than
+            the number of operations submitted.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             content_type=content_type, utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
             excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1533,6 +1614,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         partition_key: PartitionKeyType,
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1551,11 +1633,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be deleted.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1564,7 +1650,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1582,6 +1670,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1611,9 +1700,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         and recreated under the same name, the client can refresh its identity once
         and repeat the lookup.
 
+        If ``get_throughput()`` returns settings, check ``is_replace_pending`` to see
+        whether the service is still applying a throughput change.
+
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             container read if needed. ``None`` uses the client default. The value must be
-            non-negative and less than 2**64. Values below one second round up to one second.
+            non-negative and less than 2**64. Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
@@ -1688,6 +1781,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         partition_key: PartitionKeyType,
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1698,14 +1792,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosDict:
         """Start deleting all items that have the given partition key.
 
-        The service deletes the items in the background, so they may still be readable for a while after this
-        call returns. Items with other partition keys are not affected. The account must have the
+        Once deletion starts, the affected items normally stop appearing in reads and queries right away.
+        The service removes them in the background. Until removal finishes, some aggregate queries that use the
+        index, such as COUNT, can still include them. The original request doesn't delete items created
+        afterward. Items with other partition keys are not affected. The account must have the
         delete-by-partition-key feature turned on.
 
         :param partition_key: The full partition key of the items to delete, with every level of a hierarchical
             key. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Regions to skip for this request, such as 'West US'. This list
             replaces the client's excluded regions for this request.
@@ -1725,6 +1823,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             priority=priority, initial_headers=initial_headers, excluded_locations=excluded_locations,
             timeout=timeout,
         )
@@ -1749,13 +1848,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         argument of a query or change-feed call. Calling ``by_page()`` again on the same result returns the same
         ranges without another request; call this method again to read them again.
 
-        :keyword bool force_refresh: If True, read the latest ranges from the service instead of the ranges the
-            client has saved. The default is False.
+        :keyword bool force_refresh: If True, ask the service for an updated partition map. If the refresh
+            fails, the client can still return previously saved ranges. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must not be negative.
-            A value below one second, including zero, is raised to one second.
-        :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
-            response the ranges came from.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so reading a page raises ``CosmosClientTimeoutError`` without sending a request.
+        :returns: An iterable of feed-range dictionaries.
         :rtype: CosmosItemPaged
         :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.
         :raises ValueError: ``timeout`` is not valid, or a continuation token is passed to ``by_page``.
@@ -1785,7 +1884,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         query. All feed ranges and tokens must come from this container; the method can't check this.
 
         Both simple tokens, such as ``0:54``, and vector tokens, such as ``0:1#54``, are supported. For the same
-        partition, the token with more progress wins, and a vector token wins over a simple token.
+        partition, a vector token takes precedence over a simple token. When combining vector tokens, the
+        result can include global progress from one token and regional progress from another.
+
+        If you pass a token for a whole range and newer tokens that cover only part of it, the result keeps the
+        whole-range token too. A malformed token is ignored if its feed range doesn't overlap the target.
 
         :param feed_ranges_to_session_tokens: Pairs of a feed range and the session token saved for it. Get the
             feed ranges from ``feed_range_from_partition_key`` or ``read_feed_ranges`` and pass them unchanged.

@@ -3,7 +3,11 @@
 """Checks for the wheel customers install. These tests must not run against the test-probes wheel."""
 
 import asyncio
+import base64
+import hashlib
 import inspect
+import json
+from importlib.metadata import distribution
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +17,24 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from config.clients import create_test_client
 
 pytestmark = pytest.mark.cosmosCustomerWheel
+
+
+def test_customer_wheel_notices_cover_installed_components():
+    package = distribution("azure-cosmos")
+    files = package.files or []
+    (notice,) = [path for path in files if path.match("*.dist-info/licenses/NOTICE")]
+    (inventory,) = [path for path in files if path.match("*.dist-info/sboms/azure_cosmos_rust.cyclonedx.json")]
+    assert "NOTICE" in package.metadata.get_all("License-File", [])
+    data = notice.read_binary()
+    assert notice.hash.mode == "sha256"
+    assert notice.hash.value == base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+    lines = set(data.decode("utf-8").splitlines())
+    components = json.loads(inventory.read_binary())["components"]
+    assert components
+    assert not {f"{c['name']} {c['version']}" for c in components} - lines
+    assert not [path for path in files if "queryplaninterop" in path.name.lower()], (
+        "Review native library attribution before shipping QueryPlanInterop"
+    )
 
 
 def test_customer_wheel_has_no_test_probes():
@@ -34,14 +56,14 @@ def test_customer_wheel_rejects_fault_rules_even_with_test_switch(monkeypatch, c
 
 
 @pytest.mark.parametrize("acquire", [False, True])
-def test_customer_wheel_rejects_fault_rules_in_runtime_settings(monkeypatch, acquire):
+def test_customer_wheel_rejects_fault_rules_in_client_settings(monkeypatch, acquire):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     config = SimpleNamespace(fault_injection_rules=[object()])
     with pytest.raises(ValueError, match="fault_injection_rules are not supported"):
         if acquire:
             _rust.acquire_driver_handle("https://127.0.0.1:1/", "a2V5", config=config)
         else:
-            _rust._validate_runtime_configuration(config)
+            _rust._reject_unsupported_client_settings(config)
 
 
 @pytest.mark.parametrize("operation", ["create_item", "create_item_async", "read_item", "read_item_async"])

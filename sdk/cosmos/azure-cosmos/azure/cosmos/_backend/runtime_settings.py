@@ -32,10 +32,10 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
             continue
         if name == "request_timeout":
             raise TypeError(
-                "request_timeout is no longer supported. It set the connection timeout in "
-                "milliseconds. Use ConnectionPoolOptions(connection_timeout=value / 1000) to give "
-                "the same value in seconds, create a runtime with "
-                "CosmosRuntime.create()/create_async(), then pass runtime= to CosmosClient."
+                "request_timeout is no longer supported. In v4, it limited only the time to open "
+                "a connection, in milliseconds. Set connection_timeout in seconds on "
+                "ConnectionPoolOptions instead: request_timeout=3000 becomes connection_timeout=3. "
+                "To limit a whole operation, use timeout."
             )
         raise TypeError(
             f"Configure {name} through ConnectionPoolOptions and "

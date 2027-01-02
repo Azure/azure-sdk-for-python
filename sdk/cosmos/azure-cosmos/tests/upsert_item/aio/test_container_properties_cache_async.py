@@ -17,7 +17,7 @@ import pytest
 from common.throughput_fixtures import owned_database_async
 from config import clients
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient
 
 
@@ -49,7 +49,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         """Data clients that hold the current container's metadata."""
         stale = []
         for _ in range(count):
-            stale_client = clients.create_data_client_async()
+            stale_client = clients.create_data_client_async(runtime=CosmosRuntime.create())
             self.addAsyncCleanup(stale_client.close)
             await stale_client.__aenter__()
             database = stale_client.get_database_client(self.databaseForTest.id)
@@ -60,7 +60,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             stale.append(database)
         return stale
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     async def test_container_recreate_create_upsert_replace_item_async(self):
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -117,7 +116,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert e.status_code == 400
         await self._delete_container_for_test_async(container_name)
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     async def test_container_recreate_create_upsert_replace_item_sub_partitioning_async(self):
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())

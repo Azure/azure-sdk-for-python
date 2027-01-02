@@ -12,9 +12,7 @@ use super::{
     },
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     partition_key_input::extract_partition_key,
-    request::{
-        build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
-    },
+    request::{parse_container_link, RequestHeadersAndOptions},
     response::read_many_page,
     settings::extract_settings,
 };
@@ -26,6 +24,7 @@ use azure_data_cosmos_driver::{
     options::{OperationOptions, PlanOptions},
     read_many::ItemScope,
 };
+use parking_lot::Mutex;
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 use std::sync::Arc;
 
@@ -39,9 +38,10 @@ struct Progress {
 /// cancelled after execution starts, the partly advanced plan cannot be replayed.
 #[pyclass(name = "_ReadItemsCursor", module = "azure.cosmos._rust")]
 pub(crate) struct ReadItemsCursor {
-    prepared: PyObject,
+    prepared: Py<PyAny>,
     driver: Arc<CosmosDriver>,
-    progress: Option<Progress>,
+    // The driver plan can move between threads but cannot be shared by reference.
+    progress: Mutex<Option<Progress>>,
 }
 
 enum Request {
@@ -69,15 +69,20 @@ impl Request {
                     "read_items cursor does not match the request or client",
                 ));
             }
-            return cursor.progress.take().map(Self::Next).ok_or_else(|| {
-                PyValueError::new_err("read_items cursor has already been consumed")
-            });
+            return cursor
+                .progress
+                .get_mut()
+                .take()
+                .map(Self::Next)
+                .ok_or_else(|| {
+                    PyValueError::new_err("read_items cursor has already been consumed")
+                });
         }
         crate::ffi::validate_prepared_operation(prepared, "read_items")?;
         let link: String = prepared.getattr("container_link")?.extract()?;
         let (database, container) = parse_container_link(&link)?;
         let inputs = prepared.getattr("read_many_items")?;
-        let inputs = inputs.downcast::<PyTuple>()?;
+        let inputs = inputs.cast::<PyTuple>()?;
         let mut items = Vec::with_capacity(inputs.len());
         for input in inputs.iter() {
             let key = extract_partition_key(&input)?
@@ -110,21 +115,7 @@ impl Request {
         let mut progress = match self {
             Self::Next(progress) => progress,
             Self::First(database, container_name, items, max_fan_out, settings) => {
-                let resolution = || {
-                    build_operation_options(
-                        None,
-                        settings.excluded_regions_value.clone(),
-                        driver_time_limit(
-                            deadline,
-                            settings.configured_driver_timeout_policy.clone(),
-                        ),
-                        None,
-                        None,
-                        settings.utf8_decoding_mode,
-                        None,
-                        Default::default(),
-                    )
-                };
+                let resolution = || settings.lookup_options(deadline);
                 let mut container = match driver
                     .resolve_container(&database, &container_name, resolution())
                     .await
@@ -145,27 +136,23 @@ impl Request {
                         Ok(None) => {}
                         Err(error) => return Ok(Page::LookupFailed(error)),
                     }
-                    if longest_key > container.partition_key_definition().paths().len() {
-                        return Err(PyValueError::new_err(
-                            "read_items partition key has more components than the container defines",
-                        ));
-                    }
+                }
+                let container = super::items::checked_partitioned_container(
+                    driver,
+                    container,
+                    resolution(),
+                    true,
+                )
+                .await?;
+                if longest_key > container.partition_key_definition().paths().len() {
+                    return Err(PyValueError::new_err(
+                        "read_items partition key has more components than the container defines",
+                    ));
                 }
                 remember_used_container(driver, &database, &container_name, &container);
-                let options = build_operation_options(
-                    None,
-                    settings.excluded_regions_value,
-                    settings.configured_driver_timeout_policy,
-                    settings.availability_strategy,
-                    settings.throughput_control,
-                    settings.utf8_decoding_mode,
-                    settings.read_consistency_strategy,
-                    settings.custom_headers,
-                );
-                let operation = with_request_ids(
+                let (operation, options) = settings.into_operation(
                     CosmosOperation::read_many(container.clone(), ItemScope::Items(items)),
-                    settings.activity_header,
-                    settings.session_header,
+                    None,
                 );
                 check_before_send(deadline)?;
                 let mut plan_options = PlanOptions::default();
@@ -224,14 +211,17 @@ enum Page {
     LookupFailed(CosmosError),
 }
 
-type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject)>;
+type PageResult = PyResult<(Page, Arc<CosmosDriver>, Py<PyAny>)>;
 
 fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
     let (page, driver, prepared) = result?;
     let values = match page {
         Page::Done => [py.None(), py.None()],
         Page::LookupFailed(error) => return Err(metadata_error(py, error)),
-        Page::Failed(error) => [py.None(), read_many_page(py, Err(error))?.into_py(py)],
+        Page::Failed(error) => [
+            py.None(),
+            read_many_page(py, Err(error))?.into_any().unbind(),
+        ],
         Page::More(page) => {
             let (progress, page) = *page;
             let cursor = Py::new(
@@ -239,16 +229,16 @@ fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
                 ReadItemsCursor {
                     prepared,
                     driver,
-                    progress: Some(progress),
+                    progress: Mutex::new(Some(progress)),
                 },
             )?;
             [
-                cursor.into_py(py),
-                read_many_page(py, Ok(page))?.into_py(py),
+                cursor.into_any(),
+                read_many_page(py, Ok(page))?.into_any().unbind(),
             ]
         }
     };
-    Ok(PyTuple::new_bound(py, values))
+    PyTuple::new(py, values)
 }
 
 fn prepare(
@@ -354,7 +344,7 @@ mod tests {
         Arc<Requests>,
         Arc<InMemoryEmulatorHttpClient>,
     ) {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://read-many.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
         let emulator = Arc::new(
@@ -578,7 +568,7 @@ mod tests {
             Page::Failed(error) | Page::LookupFailed(error) => panic!("read failed: {error}"),
             Page::Done => panic!("expected a recovered page"),
         };
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let tuple = finish(py, Ok((Page::More(page), reader, py.None()))).unwrap();
             let body: Vec<u8> = tuple
                 .get_item(1)
@@ -629,7 +619,7 @@ mod tests {
                 match request.page(&driver, None).await.unwrap() {
                     Page::More(page) => {
                         let (progress, response) = *page;
-                        Python::with_gil(|py| {
+                        Python::attach(|py| {
                             let tuple = read_many_page(py, Ok(response)).unwrap();
                             let body: Vec<u8> = tuple.get_item(3).unwrap().extract().unwrap();
                             let envelope: serde_json::Value =
@@ -719,7 +709,7 @@ mod tests {
                         let (progress, response) = *page;
                         let terminal = f64::from(response.headers().request_charge.unwrap());
                         let expected = terminal + if rows.is_empty() { 2.0 } else { 0.0 };
-                        let items = Python::with_gil(|py| {
+                        let items = Python::attach(|py| {
                             let tuple = read_many_page(py, Ok(response)).unwrap();
                             let charge: String = tuple
                                 .get_item(2)

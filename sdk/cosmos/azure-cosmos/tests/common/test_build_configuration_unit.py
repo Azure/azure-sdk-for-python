@@ -8,35 +8,80 @@
 Nothing is compiled. A wrong value here, such as the wrong Python version, a
 missing processor type, or the wrong library version, would produce a package
 that installs but is wrong, and such mistakes are often found only after release.
+
+The source archive leaves this file out because some of these tests read files that
+exist only in the repository.
 """
 
 import ast
-import importlib.util
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
-
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-
-# The package builder is in the package folder, not in the installed SDK.
-_BACKEND_SPEC = importlib.util.spec_from_file_location(
-    "azure_cosmos_package_builder", PACKAGE_ROOT / "azure_cosmos_package_builder.py"
-)
-build_backend = importlib.util.module_from_spec(_BACKEND_SPEC)
-_BACKEND_SPEC.loader.exec_module(build_backend)
 
 
 def _read_toml(path):
     """Read one configuration file and return its contents."""
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
+
     with path.open("rb") as stream:
         return tomllib.load(stream)
+
+
+@pytest.mark.parametrize(
+    "module_names",
+    [
+        ("test_query_plan_packaging_unit.py",),
+        ("test_build_configuration_unit.py",),
+        ("test_query_plan_packaging_unit.py", "test_build_configuration_unit.py"),
+        ("test_build_configuration_unit.py", "test_query_plan_packaging_unit.py"),
+    ],
+    ids=["query-plan-only", "configuration-only", "query-plan-first", "configuration-first"],
+)
+def test_build_helpers_import_without_retaining_checkout_path(tmp_path, module_names):
+    """Each build test file can be loaded first, on its own or together with the other,
+    without relying on PYTHONPATH.
+
+    The check runs in a fresh Python process, so a helper module already loaded by
+    this test run cannot hide an import error. Loading a test file must not leave
+    the checkout folder on ``sys.path`` or require the build backend's dependencies.
+    """
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            """
+import runpy
+import sys
+from pathlib import Path
+
+original_path = list(sys.path)
+sys.modules["maturin"] = None
+sys.modules["tomli"] = None
+assert "azure_cosmos_package_builder" not in sys.modules
+for argument in sys.argv[1:]:
+    test_path = Path(argument)
+    runpy.run_path(str(test_path))
+    assert sys.path == original_path
+    assert "azure_cosmos_package_builder" not in sys.modules
+""",
+            *(str(Path(__file__).resolve().with_name(name)) for name in module_names),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_wheel_targets_and_build_settings():
@@ -57,70 +102,55 @@ def test_wheel_targets_and_build_settings():
     assert wheels["linux"]["manylinux-x86_64-image"] == "manylinux_2_28"
     assert wheels["linux"]["manylinux-aarch64-image"] == "manylinux_2_28"
     assert config["build-system"]["requires"] == ["maturin==1.15.0", "packaging>=24.2"]
-    assert config["build-system"]["build-backend"] == build_backend.__name__ == "azure_cosmos_package_builder"
+    assert config["build-system"]["build-backend"] == "azure_cosmos_package_builder"
+    assert (PACKAGE_ROOT / "azure_cosmos_package_builder.py").is_file()
     assert config["build-system"]["backend-path"] == ["."]
     assert config["tool"]["maturin"]["locked"] is True
     assert config["tool"]["maturin"]["module-name"] == "azure.cosmos._rust"
     assert config["tool"]["maturin"]["features"] == ["pyo3/extension-module"]
 
 
-def _version_file_matches(version_file_value, release_version):
-    """Return True if the version in _version.py agrees with the release version.
-
-    Nightly builds rewrite only _version.py, to the release number followed by
-    "a" and the build number (for example 5.0.0a20261211001), so that form is
-    accepted too.
-    """
-    if version_file_value == release_version:
+def _matches_release(build_version, release_version):
+    if build_version == release_version:
         return True
-    nightly = re.fullmatch(r"(\d+\.\d+\.\d+)a\d+", version_file_value)
+    nightly = re.fullmatch(r"(\d+\.\d+\.\d+)a\d{11}", build_version)
     release_number = re.match(r"\d+\.\d+\.\d+", release_version)
     return bool(nightly and release_number and nightly.group(1) == release_number.group(0))
 
 
 @pytest.mark.parametrize(
-    "version_file_value, expected",
+    "build_version, expected",
     [
         ("5.0.0b1", True),
         ("5.0.0a20261211001", True),
+        ("5.0.0a1", False),
         ("5.0.0b2", False),
         ("5.0.1a20261211001", False),
         ("4.17.2", False),
     ],
 )
-def test_version_file_comparison_accepts_nightly_builds(version_file_value, expected):
-    """A nightly build's version still counts as the same release; any other
-    difference does not."""
-    assert _version_file_matches(version_file_value, "5.0.0b1") is expected
+def test_build_version_matches_planned_release(build_version, expected):
+    assert _matches_release(build_version, "5.0.0b1") is expected
 
 
 def test_package_version_is_the_same_everywhere():
-    """The version in pyproject.toml (used for the wheel and source archive name),
-    azure/cosmos/_version.py (reported at run time), the first release heading
-    in CHANGELOG.md and api.metadata.yml (the API review record) all show the
-    same version, so a release cannot ship with a version number that differs
-    between files.
-    """
-    release_version = _read_toml(PACKAGE_ROOT / "pyproject.toml")["project"]["version"]
+    build_version = _read_toml(PACKAGE_ROOT / "pyproject.toml")["project"]["version"]
 
     version_file = (PACKAGE_ROOT / "azure" / "cosmos" / "_version.py").read_text(encoding="utf-8")
     version_values = re.findall(r"""^VERSION\s*=\s*["']([^"']+)["']""", version_file, flags=re.MULTILINE)
     assert len(version_values) == 1, "_version.py must set VERSION exactly once"
-    assert _version_file_matches(version_values[0], release_version), (
-        f"_version.py has {version_values[0]} but pyproject.toml has {release_version}"
-    )
+    assert version_values[0] == build_version
 
     changelog = (PACKAGE_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     first_heading = re.search(r"^#{2,3}\s+(\d+\.\d+\.\d+\S*)\s+\(", changelog, flags=re.MULTILINE)
     assert first_heading is not None, "CHANGELOG.md has no release heading"
-    assert first_heading.group(1) == release_version, (
-        f"The first release in CHANGELOG.md is {first_heading.group(1)} but pyproject.toml has {release_version}"
-    )
+    release_version = first_heading.group(1)
+    assert _matches_release(build_version, release_version)
 
     api_metadata = (PACKAGE_ROOT / "api.metadata.yml").read_text(encoding="utf-8")
     api_versions = re.findall(r"^packageVersion:\s*(\S+)\s*$", api_metadata, flags=re.MULTILINE)
     assert api_versions == [release_version], (
-        f"api.metadata.yml has packageVersion {api_versions} but pyproject.toml has {release_version}. "
+        f"api.metadata.yml has packageVersion {api_versions} but CHANGELOG.md has {release_version}. "
         "Regenerate api.md and api.metadata.yml."
     )
 
@@ -140,15 +170,14 @@ def test_driver_library_is_pinned_with_expected_features():
         dependency = binding[group]["azure_data_cosmos_driver"]
         assert dependency["workspace"] is True
         assert "path" not in dependency
-    assert set(binding["dependencies"]["azure_data_cosmos_driver"]["features"]) == {
-        "__internal_native_query_plan", "unstable_patch"
-    }
+    assert binding["dependencies"]["azure_data_cosmos_driver"]["features"] == ["unstable_patch"]
     assert binding["dev-dependencies"]["azure_data_cosmos_driver"]["features"] == [
         "__internal_in_memory_emulator", "fault_injection"
     ]
     assert binding["features"] == {
         "default": ["extension-module"],
         "extension-module": ["pyo3/extension-module"],
+        "native-query-plan": ["azure_data_cosmos_driver/__internal_native_query_plan"],
         "test-probes": [
             "azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"
         ],
@@ -211,8 +240,9 @@ def test_windows_arm64_build_settings():
 
 def test_source_archive_lists_build_files():
     """The source archive settings include the package builder, type stub,
-    license, Rust version file, docs, samples and test files, and leave out the
-    scratch output that test workloads write. The two scripts the Linux wheel
+    license, Rust version file, docs, samples and test files. They leave out the
+    scratch output that test workloads write and the tests that need repository
+    files the archive does not have. The two scripts the Linux wheel
     build runs exist in the checkout; they are not in the archive. No archive is
     built.
     """
@@ -223,6 +253,7 @@ def test_source_archive_lists_build_files():
     }
     assert {
         "azure_cosmos_package_builder.py",
+        "azure_cosmos_wheel_notices.py",
         "azure/cosmos/_rust.pyi",
         "LICENSE",
         "rust-toolchain.toml",
@@ -234,6 +265,9 @@ def test_source_archive_lists_build_files():
     } <= source_inputs
     assert "tests/workloads/**" in maturin["exclude"]
     assert not any(path.startswith("tests/workloads/") for path in source_inputs)
+    for name in ("test_build_configuration_unit.py", "test_ci_selection_unit.py", "test_required_ci_unit.py"):
+        assert (PACKAGE_ROOT / "tests" / "common" / name).is_file()
+        assert {"path": f"tests/common/{name}", "format": "sdist"} in maturin["exclude"]
     for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):
         assert (PACKAGE_ROOT / "scripts" / name).is_file()
 

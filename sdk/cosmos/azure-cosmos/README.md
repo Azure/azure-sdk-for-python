@@ -1,8 +1,5 @@
 # Azure Cosmos DB SQL API client library for Python
 
-## _Disclaimer_
-_Azure SDK Python packages support for Python 2.7 has ended 01 January 2022. For more information and questions, please refer to https://github.com/Azure/azure-sdk-for-python/issues/20691_
-
 Azure Cosmos DB is a globally distributed, multi-model database service that supports document, key-value, wide-column, and graph databases.
 
 Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON documents they contain in this NoSQL database service. High level capabilities are:
@@ -23,28 +20,29 @@ Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON 
 
 ## Getting started
 
+Upgrading from 4.x? Read the [migration guide][migration_guide]
+before installing the preview.
+
 ### Features not included in this release
 
 This release does not include the features below. They still exist in the
 Azure Cosmos DB service, and your data is not changed.
 
-- **Stored procedures, triggers and user-defined functions (UDFs).** You can't
-  create, change, delete or run them with this SDK. Reading `container.scripts`
-  raises `AttributeError`.
+- **Scripts.** You can't manage stored procedures, triggers or user-defined
+  functions, or run stored procedures. Queries can still call existing
+  user-defined functions, for example `SELECT VALUE udf.band(c.total) FROM c`.
+- **Conflicts.** You can't list, query, read or delete conflicts. You can still
+  set `conflict_resolution_policy` when creating a container.
 - **Trigger options.** `pre_trigger_include` and `post_trigger_include` raise
   `TypeError`.
 - **Users, permissions and resource tokens.** Sign in with an account key or a
   Microsoft Entra ID credential.
 - **Containers without a partition key.**
 
-Queries can still call a UDF that is already in the container, for example
-`SELECT VALUE udf.band(c.total) FROM c`.
-
 ### Prerequisites
 
 * Azure subscription - [Create a free account][azure_sub]
 * Azure [Cosmos DB account][cosmos_account] - SQL API
-* [Python 3.10+][python]
 
 If you need a Cosmos DB SQL API account, you can create one with this [Azure CLI][azure_cli] command:
 
@@ -54,9 +52,26 @@ az cosmosdb create --resource-group <resource-group-name> --name <cosmos-account
 
 ### Install the package
 
+This preview requires [CPython 3.10 or later][python]. To install version
+5.0.0b1 from PyPI once it's published, run:
+
 ```bash
-pip install azure-cosmos
+python -m pip install azure-cosmos==5.0.0b1
 ```
+
+If `pip` can’t find a compatible wheel, it tries to build the package from
+source. You’ll need a C compiler and linker, plus access to the Rust
+dependencies on crates.io or a mirror. We recommend public Rust 1.97.
+To install it with `rustup`, run `rustup toolchain install 1.97 --profile minimal`.
+
+The build uses the Rust standard library for your target platform and the
+compiler’s license notices to list the libraries included in the wheel.
+To find the Rust installation directory, run `rustup run 1.97 rustc --print sysroot`.
+The notices file is `share/doc/rust/COPYRIGHT-library.html` under that directory.
+
+If the file is missing, repair or reinstall the Rust 1.97 toolchain. If the
+file is present but the build still can’t identify a dependency or its
+license, report the full error to the Azure Cosmos DB Python team.
 
 #### Configure a virtual environment (optional)
 
@@ -96,11 +111,22 @@ client = CosmosClient(URL, credential=KEY)
 
 ### Connection settings and timeouts
 
-Use `timeout` to limit how long one operation can take, including its retries.
-Set it on the client, on a single call, or both. The client default must be at
-least one second. On a call, `timeout=0` or `timeout=0.5` gives the call one
-second. A negative timeout raises `ValueError`.
+**Upgrading from v4?** Check existing `timeout` values on `CosmosClient` and
+on individual calls. Both sync and async calls can now raise `CosmosClientTimeoutError`
+for operations that succeeded in v4.
+
+Use `timeout` to limit how long one operation can take, in seconds, including its retries.
+Set it on the client, on a single call, or both. Fractions work: `timeout=0.25` is 250 ms.
+`timeout=0` means no time is left, so the call raises `CosmosClientTimeoutError`
+without sending a request. A client created with `timeout=0` fails every call that
+doesn't set its own timeout. A negative value raises `ValueError`.
 For queries, each page gets its own `timeout`.
+
+Allow extra time for the first call to a container. The client may need to
+look up the container's details.
+
+A timeout doesn't undo a write. Check whether the service saved the change
+before repeating it.
 
 To change connection settings, create a `CosmosRuntime` and pass it to one or
 more clients:
@@ -180,7 +206,7 @@ More information on allowed operations for AAD authenticated clients: [RBAC Perm
 
 ### Preferred Locations 
 To enable multi-region support in CosmosClient, set the `preferred_locations` parameter. 
-By default, all writes and reads go to the dedicated write region unless specified otherwise.
+Writes go to a region that accepts writes. If you don't set `preferred_locations`, reads use the account's regions in the order that Cosmos DB returns them.
 The `preferred_locations` parameter accepts a list of regions for read requests.
 Requests are sent to the first region in the list, and if it fails, they move to the next region.
 
@@ -193,9 +219,7 @@ URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY, preferred_locations=["West US", "Central US"])
 ```
-Also note that if all regions listed in preferred locations fail, read requests are sent to the main write region. 
-For example if the write region is set to East US, then `preferred_locations=["West US", "Central US"]`
-is equivalent to `preferred_locations=["West US", "Central US", "East US"]` since the client will send all requests to the write region if the preferred locations fail.
+If all the regions in the list fail, reads can go to the account's other regions, in the order that Cosmos DB returns them. To keep requests away from a region, use `excluded_locations`. If you exclude every preferred region, the client can still use the write region.
 
 ## Key concepts
 
@@ -218,10 +242,6 @@ To read only one logical partition, pass its `partition_key`.
 A new query can cover up to 100 physical partitions by default. If your container
 has 150 physical partitions and you need to read all of them, pass `max_fan_out=150`.
 
-## Note on using queries by id
-
-When using queries that try to find items based on an **id** value, always make sure you are passing in a string type variable. Azure Cosmos DB only allows string id values and if you use any other datatype, this SDK will return no results and no error messages.
-
 ## Read consistency strategies
 
 Clients use the account's consistency level by default. Pass
@@ -237,6 +257,49 @@ URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY, read_consistency_strategy='Session')
 ```
+
+### Defaults set by environment variables
+
+For these two settings, the client uses the first value supplied: the call option,
+the client option, the environment variable, then the built-in default. `None` leaves a Python option
+unset. The runtime reads these variables when it starts. Later changes don't
+affect clients that share that runtime. Unrecognized environment values are ignored.
+
+| Environment variable | Effect when the Python options are unset |
+|---|---|
+| `AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE` | `true` returns the saved item for create, upsert, replace and patch. It also returns item bodies for reads and writes in a batch, except deletes. `false` suppresses those bodies, including patch results. If unset, only `patch_item` returns the updated item by default. Use `true` or `false`, not `1` or `0`. |
+| `AZURE_COSMOS_READ_CONSISTENCY_STRATEGY` | Sets the strategy for calls that accept `read_consistency_strategy`, including database and container reads, queries and the change feed. It doesn't apply to a read inside a batch. To use the account default explicitly, pass `read_consistency_strategy="Default"`. |
+
+### Manage session tokens in your app
+
+A session token marks the changes that a later read must include. With Session
+consistency, the client saves the token from each response and sends it on later
+reads of the same partition. This lets your app read its own writes.
+
+When several users share one client, one user's read can be delayed until
+another user's change is available, if their items are in the same partition.
+To avoid this, set `session_capturing_disabled=True`. The client then stops
+saving tokens and stops sending saved ones. Your app keeps the token from each
+write and passes it on the reads that need that write:
+```python
+client = CosmosClient(
+    URL,
+    credential=KEY,
+    read_consistency_strategy='Session',
+    session_capturing_disabled=True,
+)
+orders = client.get_database_client('sales').get_container_client('orders')
+
+result = orders.upsert_item({'id': 'order-42', 'customerId': 'customer-17', 'status': 'paid'})
+token = result.get_response_headers()['x-ms-session-token']
+
+order = orders.read_item('order-42', partition_key='customer-17', session_token=token)
+```
+
+If you leave out `session_token`, the read may not show the update.
+
+You can also set the option on one item call. That value overrides the client
+setting for that call only. Leave the option out to keep automatic session tokens.
 
 ## Limitations
 
@@ -292,10 +355,6 @@ Cosmos DB SQL language allows you to [get subitems by using the FROM clause](htt
   to restrict the query to a specific range.
 * If you are getting subitems and specifying the `partition_key`, please make sure that your partition key is included in the subitems, which is not true for most of the cases.
 
-## Max Item Count
-
-This is a parameter of the query_items method, an integer indicating the maximum number of items to be returned per page. The `None` value can be specified to let the service determine the optimal item count. This is the recommended configuration value, and the default behavior of this SDK when it is not set.
-
 ## Examples
 
 The following sections provide several code snippets covering some of the most common Cosmos DB tasks, including:
@@ -305,6 +364,7 @@ The following sections provide several code snippets covering some of the most c
 * [Create an analytical store enabled container](#create-an-analytical-store-enabled-container "Create a container")
 * [Get an existing container](#get-an-existing-container "Get an existing container")
 * [Insert data](#insert-data "Insert data")
+* [Read one item](#read-one-item "Read one item")
 * [Delete data](#delete-data "Delete data")
 * [Query the database](#query-the-database "Query the database")
 * [Get database properties](#get-database-properties "Get database properties")
@@ -315,8 +375,11 @@ The following sections provide several code snippets covering some of the most c
 
 ### Create a database
 
-If your application needs a database that might already exist, use
-`create_database_if_not_exists()`.
+The following examples use an account key to create a database and a
+container. If you use Microsoft Entra ID, create these resources as part of
+your deployment using `azure-mgmt-cosmosdb` with the appropriate Azure
+permissions. You can use `azure-cosmos` with Microsoft Entra ID to read and
+write items.
 
 ```python
 from azure.cosmos import CosmosClient
@@ -325,17 +388,16 @@ import os
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY)
-database = client.create_database_if_not_exists("testDatabase")
+database = client.create_database("testDatabase")
 ```
 
-The method reads the database first. If the database exists, it returns it
-without changing its settings. Otherwise, it creates it.
+If `testDatabase` already exists, [`create_database()`][ref_cosmosclient_create_database]
+raises `CosmosResourceExistsError` (HTTP 409). To use the existing database,
+replace the last line with:
 
-If you already know the database exists, use `get_database_client()`. It returns
-a database client without sending a request to the service.
-
-Use [`create_database()`][ref_cosmosclient_create_database] when an existing
-database should be an error.
+```python
+database = client.get_database_client("testDatabase")
+```
 
 ### Create a container
 
@@ -344,7 +406,7 @@ Suppose your application needs a `products` container in `testDatabase`.
 ```python
 from azure.cosmos import PartitionKey
 
-container = database.create_container_if_not_exists(
+container = database.create_container(
     id="products",
     partition_key=PartitionKey(path="/productName"),
     offer_throughput=400,
@@ -354,13 +416,16 @@ container = database.create_container_if_not_exists(
 This example creates a `products` container with dedicated manual throughput of
 400 RU/s. The throughput examples below use this container.
 
-If `products` already exists, `create_container_if_not_exists()` returns the
-existing container without changing its partition key or throughput settings.
+If `products` already exists, `create_container()` raises
+`CosmosResourceExistsError` (HTTP 409). To use the existing container instead:
 
-If two instances of your application try to create the same container at the
-same time, one can create it while the other reads and returns it. If the
-service reports that creation is still in progress, the method retries the
-read within the retry limit and the time remaining for the operation.
+```python
+container = database.get_container_client("products")
+```
+
+Neither `get_database_client()` nor `get_container_client()` contacts the
+service. Call `read()` to check whether the resource exists or inspect its
+settings.
 
 ### Create an analytical store enabled container
 
@@ -433,6 +498,19 @@ for i in range(1, 10):
     )
 ```
 
+### Read one item
+
+When you know the item ID and partition key value, use `read_item()` to fetch the item directly
+without writing a query. This is called a *point read*.
+
+The `products` container uses `/productName` as its partition key path. To read `item1` from the
+previous example, pass `"Widget"`, the value of `productName`, not the path `"/productName"`.
+
+```python
+product = container.read_item(partition_key="Widget", item="item1")
+print(product["productModel"])  # Model 1
+```
+
 ### Delete data
 
 To delete items from a container, use [ContainerProxy.delete_item][ref_container_delete_item]. The SQL API in Cosmos DB does not support the SQL `DELETE` statement.
@@ -460,7 +538,8 @@ for item in container.query_items(
 
 A Cosmos DB SQL API database supports querying the items in a container with [ContainerProxy.query_items][ref_container_query_items] using SQL-like syntax.
 
-This example queries a container for items with a specific `id`:
+Use a string when filtering by `id`. For example, the number `42` won't
+match the string `"42"`. This example looks for `"item3"`:
 
 ```python
 from azure.cosmos import CosmosClient
@@ -477,13 +556,18 @@ container = database.get_container_client(CONTAINER_NAME)
 # Enumerate the returned items
 import json
 for item in container.query_items(
-        query='SELECT * FROM mycontainer r WHERE r.id="item3"'):
+        query='SELECT * FROM products r WHERE r.id="item3"'):
     print(json.dumps(item, indent=True))
 ```
 
 > NOTE: Although you can specify any value for the container name in the `FROM` clause, we recommend you use the container name for consistency.
 
-Perform parameterized queries by passing a dictionary containing the parameters and their values to [ContainerProxy.query_items][ref_container_query_items]:
+To set the page size, pass `max_item_count` to `query_items()`. For example,
+`max_item_count=10` requests up to ten items per page, not ten items in total.
+Omit the option or pass `None` to let the service choose the page size.
+
+For a parameterized query, pass a list or tuple of dictionaries to
+`query_items()`. Each dictionary must contain a `name` and a `value`:
 
 ```python
 discontinued_items = container.query_items(
@@ -545,6 +629,11 @@ with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY'
 To process all available changes, iterate over the change feed directly. In the default
 `LatestVersion` mode, `change["current"]` contains the latest version of the product.
 
+To start a feed for the whole container, omit `partition_key` and the range options.
+Passing `partition_key=None` selects only changes for the JSON `null` key.
+In contrast, `query_items()` with `partition_key=None` doesn't restrict the query
+by partition key.
+
 ```python
 import os
 from azure.cosmos import CosmosClient
@@ -561,14 +650,22 @@ An empty page means one partition has no changes to return. Other partitions may
 Direct iteration keeps reading until every partition in the requested range has reported no changes
 since the last item.
 
-Use `pages = feed.by_page()` if you need to save your progress after each page. Save
-`pages.continuation_token` only after processing the whole page. An empty page also has a continuation token.
-Don't stop at the first empty page.
+If the same range returns three empty pages in a row without moving forward, direct iteration raises
+`DecodeError`. To resume, pass `error.continuation_token` as `continuation` to a new
+`query_items_change_feed` call.
+
+Use `pages = feed.by_page()` to save progress after each page. Unlike direct iteration,
+`by_page()` keeps polling, so the app decides when to stop. Don't stop at the first
+empty page. Save `pages.continuation_token` after successfully processing each page,
+including empty ones.
 
 ### Change database or container throughput
 
-Use `begin_replace_throughput()` to change existing throughput. The service
-can accept a change before the new throughput is available.
+`begin_replace_throughput()` changes capacity, not the throughput mode.
+For manual throughput, pass an integer such as `1000`. For autoscale, pass
+`ThroughputProperties(auto_scale_max_throughput=5000)`.
+
+The service can accept a change before the new throughput is available.
 
 The method returns a poller. A poller checks whether the service has finished
 applying the change without submitting it again.
@@ -578,6 +675,10 @@ background every five seconds, even if you never call `wait()` or `result()`.
 Each check can consume request units. A timeout stops your app from waiting,
 not the background checks. Calling `done()` or `status()` does not send
 another request.
+
+If `status()` returns `Failed`, the client couldn't confirm the change. The
+service may already have applied it. Check `get_throughput()` before submitting
+another change.
 
 ```python
 import os
@@ -615,22 +716,24 @@ If the wait expires, the change continues. Save the continuation token and pass
 it to `begin_replace_throughput()` on the same account and resource. Resuming
 does not submit another change.
 
-Suppose you request 800 RU/s and another application subsequently changes the
-throughput to 900 RU/s. Resuming the original change raises `AzureError` when
-the confirmed settings no longer match the requested settings.
+Suppose you request 800 RU/s and another app then changes the throughput to
+900 RU/s. When you resume, `poller.result()` raises `AzureError` because the
+current throughput differs from what you requested.
 
 Use the same methods on the database to change shared throughput. On the async client, await
 `begin_replace_throughput()`, `wait()` and `result()`.
 
-Resume polling on the same account and container or database. The token
-lets you check the current settings, not whether your original change took
-effect. If your app needs at least 50,000 RU/s, save that requirement with
-the token and check that `result.offer_throughput` is at least 50,000
-before proceeding.
+The token lets you check the current settings, not whether your original change
+took effect. If your app needs at least 50,000 RU/s, save that requirement with
+the token. If `poller.result()` raises `AzureError`, call `get_throughput()`. If
+it returns settings, `is_replace_pending` is `False`, and the throughput meets
+your requirement, discard the token and continue. If a change is still pending
+or the read fails, keep the token and check again later.
 
 `get_response_headers()` reports the total request charge in request units
 (RU) for the operation. This includes resource lookups, all pages of throughput
 settings, recovery reads, the replacement and subsequent status checks.
+It also includes charges reported on retries.
 
 If a response does not report its charge, the total is unknown. The returned
 headers omit `x-ms-request-charge`, and `diagnostics.request_charge` is `None`.
@@ -699,11 +802,10 @@ request_charge = operation_headers['x-ms-request-charge']
 by default. Pass `no_response=False` when you need the saved item, or set
 `no_response_on_write=False` on the client to keep the v4 behavior across
 calls. `patch_item` returns the updated item by default. On all four calls,
-`no_response=True` skips the body but keeps the headers.
+`no_response=True` skips the body but keeps the headers. An
+[environment variable](#defaults-set-by-environment-variables) can change these defaults.
 
-`execute_item_batch` also honors the client setting or a per-call `no_response`.
-It still returns each operation's status. Pass `no_response=False` if your
-application needs item bodies from the batch, including a read mixed with writes.
+For batch reads and writes, see [Using Transactional Batch](#using-transactional-batch).
 
 ### Using the asynchronous client
 
@@ -812,7 +914,7 @@ Transactional batch requests allow you to send several operations to be executed
 If all operations succeed in the order they're described within the transactional batch operation, the transaction will be committed.
 However, if any operation fails, the entire transaction is rolled back.
 
-Transactional batches have a limit of 100 operations per batch, and a total size limit of 1.2Mb for the
+Transactional batches have a limit of 100 operations per batch, and a total size limit of 2 MB for the
 batch operations being passed in.
 
 A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delete`. Each entry is
@@ -820,8 +922,12 @@ A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delet
 in vNext. A separate `patch_item` call is not part of the transaction.
 
 To change an item only if it still has the version you read, pass its ETag on the `upsert`, `replace`,
-or `delete` entry. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
-requests response bodies because it uses the document returned by the `read` entry.
+or `delete` entry. An `upsert` entry still recreates a deleted item, even with an ETag. Use `replace`
+if a deleted item must stay deleted. Omit `if_match_etag` for an unconditional write; do not pass `None`.
+
+By default, a batch `read` can return `statusCode` 200 without a `resourceBody`.
+Pass `no_response=False` to `execute_item_batch()` when the app needs the item,
+as in the example below. This also returns the bodies of writes in the same batch.
 
 ```python
 results = container.execute_item_batch(
@@ -845,15 +951,34 @@ For more information on Transactional Batch, see [Azure Cosmos DB Transactional 
 
 ### Write retries
 
-If the service confirms a write, vNext returns the result even if the timeout
-expires while Python processes the response. If the connection drops before
-confirmation arrives, the write may still have succeeded.
+Both vNext clients can retry a write automatically. Remove `retry_write`
+from your calls. Passing it raises `TypeError`.
+
+If the service confirms a write, vNext returns the result even if the
+timeout expires while Python processes the response. If the connection drops
+before confirmation arrives, the write may still have succeeded.
+
+**A conflict doesn’t always mean the create failed.** Suppose your app calls
+`create_item` for `order-42`. Cosmos DB saves the order, but the response is
+lost. If the client retries the create, the order already exists, so your
+app receives `CosmosResourceExistsError` (HTTP 409).
+
+Before creating the order, generate a unique ID for this business operation
+and store it with the order. If you receive a 409, read the order using its
+item ID and partition key. Compare the stored operation ID with the one you
+generated. If they match, the create succeeded. Don’t repeat it. If they
+differ or you can’t verify the result, investigate before repeating the
+business operation.
 
 Suppose you increment an order's quantity from 2 to 3. If the service saves the
 change but the reply is lost, repeating the increment could raise the quantity to 4.
 
 Without a `filter_predicate`, patches that use `add`, `remove`, `incr`, or `move`
-run on the client by default. The client reads the item, applies the changes,
+run on the client by default. The same applies when `set` appends to an array
+at a path such as `/tags/-` or a patch changes both a field and a field inside
+it, such as `/address` and `/address/city`.
+
+The client reads the item, applies the changes,
 and replaces the item. It saves a tracking ID in the item's `_azsdkPatchTracking`
 field so it can recognize a retry and skip an increment it already applied.
 A simple `set` doesn't add this field by default. A client-side patch with an
@@ -863,19 +988,27 @@ The field adds to the item's size and can appear in point reads, queries that
 return the whole item, and change feed records. Don't edit or remove it.
 Preserve it when you replace or upsert the whole item.
 
-If your app retries the same increment, reuse the same `patch_tracking_id`.
-Use a new ID for a new increment. Each entry has a five-minute retention window.
+If your app may need to retry a client-side increment, create and save a UUID
+before the first call and pass it as `patch_tracking_id`. Reuse it only for
+retries of the same increment. Use a new ID for a new increment.
+
+Each entry has a five-minute retention window.
 The client removes expired entries when it adds a new one, not on a timer.
 Each item holds at most 1,024 entries. At that limit, adding a new entry removes
 the oldest one, even if it's less than five minutes old. Once the ID is gone,
 retrying the increment can apply it again.
 
 With `patch_strategy="ServerSide"`, the service applies the patch directly.
-Patches with a `filter_predicate` also run on the service. Neither uses tracking
-IDs. If the outcome is unknown, the client won't resend a server-side patch that
-uses any of those four operations or a filter predicate. Check the order before retrying.
+Omitting the strategy with a `filter_predicate` also selects `"ServerSide"`.
+Server-side patches ignore tracking IDs. If the outcome is unknown, the client
+won't resend a server-side patch that is unsafe to repeat or has a filter
+predicate.
 
-Remove `retry_write` from your calls. vNext rejects it with `TypeError`.
+Cancelling an async patch doesn't mean the change failed. `asyncio.CancelledError`
+doesn't include a tracking ID. If you saved an ID before a client-side patch,
+reuse it for the same change while the tracking entry is retained. Otherwise,
+don't repeat an increment unless you can tell it wasn't applied. Reading the
+quantity alone isn't enough if other apps can change it.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector
@@ -1189,7 +1322,7 @@ To enable this feature on your account, follow the guide [here](https://learn.mi
 
 Hedging is on by default for supported reads when at least two regions can serve the request.
 If the first region takes too long to respond, the client sends the same read to a second region.
-Writes are never hedged.
+Cross-partition queries, change-feed reads and writes are never hedged.
 
 #### Configure cross-region hedging
 
@@ -1197,10 +1330,18 @@ Set `availability_strategy` on `CosmosClient` or on an individual request:
 
 - **`None` or omitted:** On `CosmosClient`, hedging is on. The client waits one second or half
   the operation timeout, whichever is shorter. Without a timeout, it waits one second.
+  This default wait is never less than 500 ms, so a read with a timeout of 500 ms or less
+  doesn't try a second region.
   On an individual request, `None` or omission inherits the client setting, even if hedging is off.
-- **`True`:** Enable hedging with a 500 ms delay.
+- **`True`:** On `CosmosClient`, enable hedging with a 500 ms delay. On an individual request,
+  enable hedging with the client's configured delay, or 500 ms if the client has none.
 - **`False`:** Disable hedging.
-- **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses 500 ms.
+- **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses
+  500 ms, even if the client has a different delay configured.
+
+`ContainerProxy.read()` reads the container's properties. When hedging is enabled
+for this call, the client waits 1.5 seconds before trying a second region.
+`threshold_ms` doesn't change that delay.
 
 The `AZURE_COSMOS_HEDGING_ENABLED` environment variable overrides the on/off setting in code.
 For example, setting it to `true` enables hedging for supported reads even if the app passes `availability_strategy=False`.
@@ -1228,18 +1369,18 @@ client = CosmosClient(
 #### Request-level configuration
 
 ```python
-# Override or provide the strategy per request with custom values
+# Enable hedging and keep the client's 150 ms delay.
 container.read_item(
     item="item_id",
     partition_key="pk_value",
-    availability_strategy={"threshold_ms": 150}
+    availability_strategy=True,
 )
 
-# Enable hedging with a 500 ms delay for this read
+# Use 500 ms for this read instead of the client's 150 ms delay.
 container.read_item(
     item="item_id",
     partition_key="pk_value",
-    availability_strategy=True
+    availability_strategy={},
 )
 ```
 
@@ -1268,8 +1409,6 @@ container.read_item(
    - Track hedging patterns
    - Adjust thresholds based on observed performance
 
-4. Enable multiple write regions when write availability is critical
-
 ## Troubleshooting
 
 ### General
@@ -1296,8 +1435,8 @@ retried it or contacted another region. You don't need to turn on logging before
 
 ```python
 order = orders.read_item("order-42", partition_key="customer-17")
-print(order.get_response_headers().get("x-ms-request-charge"))
 if order.diagnostics is not None:
+    print(order.diagnostics.request_charge)
     print(order.diagnostics)
 ```
 
@@ -1305,9 +1444,16 @@ Printing `order.diagnostics` builds a troubleshooting report. When available, it
 contacted, request attempts, and request charge. The report format can change. Use properties such as
 `order.diagnostics.duration_ms` in application code instead of parsing the report.
 
+`order.diagnostics.request_charge` includes known charges from all attempts.
+For example, if a throttled attempt costs 0.75 RU and the retry costs 1.50 RU,
+the read costs 2.25 RU. Don't add the response header to this total.
+
 If the service rejects the read, inspect `diagnostics` on the `CosmosHttpResponseError` exception.
-For queries, inspect `pager.diagnostics` and `pager.get_response_headers()` after each fetch.
-They describe the latest fetch, even if it returned no items, not the whole query.
+For queries and change feeds, inspect `pager.diagnostics` and `pager.get_response_headers()`
+before fetching the next page. The header reports the charge returned with the page.
+`pager.diagnostics.request_charge` includes known charges for the whole fetch, including
+retries. For `AllVersionsAndDeletes` starting at `Now`, the first fetch also includes
+the cost of establishing a starting position for each selected partition range.
 
 **Log failures and retries**
 
@@ -1338,7 +1484,7 @@ affect `diagnostics_handler`.
 To silence these summaries without changing other Cosmos DB logs, set `azure.cosmos.diagnostics` to `ERROR`.
 If you pass `logger=` to `CosmosClient`, set the level on that logger instead.
 
-**Inspect every operation**
+**Inspect operations and page fetches**
 
 To find successful reads that took at least two seconds, pass a synchronous function to `CosmosClient`:
 
@@ -1352,9 +1498,23 @@ def inspect_read(details):
 client = CosmosClient(URL, credential=KEY, diagnostics_handler=inspect_read)
 ```
 
-The client calls the function for each completed operation or page fetch, even when logging is off.
+The function receives operation and page-fetch reports, even when logging is off.
+Getting a container client or creating a query pager doesn't produce a report.
+Fetching several pages can produce several reports. If `get_throughput()` returns `None`,
+the function still receives the report even though there's no result to inspect.
+
+`request_count` counts attempts for the operation or page fetch, not retries or all HTTP traffic.
+Both `request_count` and `request_charge` can be `None`, for example after a timeout.
+
 The function runs before your application receives the result or exception. Keep it short.
 On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
+
+If your handler raises an exception, the client issues a Python warning, and your app still gets the
+operation's result or error. If the client rejects an argument before the operation starts,
+the handler doesn't run.
+
+If the handler starts another Cosmos DB operation, that operation still gets diagnostics but doesn't
+invoke the same handler again. This also applies to async tasks created inside the handler.
 
 If your handler saves a diagnostics object, it also keeps a snapshot of up to 16 request attempts.
 To limit memory use, save only the properties you need.
@@ -1384,11 +1544,11 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [cosmos_container]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-containers
 [cosmos_database]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-databases
 [cosmos_docs]: https://learn.microsoft.com/azure/cosmos-db/
+[migration_guide]: https://github.com/Azure/azure-sdk-for-python/blob/16ad357ca2d96e8874833f27b2d2f6d66ef6a337/sdk/cosmos/azure-cosmos/docs/migration-guide.md
 [cosmos_samples]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples
 [cosmos_pypi]: https://pypi.org/project/azure-cosmos/
 [cosmos_http_status_codes]: https://learn.microsoft.com/rest/api/cosmos-db/http-status-codes-for-cosmosdb
 [cosmos_item]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-items
-[cosmos_models]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/azure/cosmos/_models.py
 [cosmos_request_units]: https://learn.microsoft.com/azure/cosmos-db/request-units
 [cosmos_resources]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items
 [cosmos_sql_queries]: https://learn.microsoft.com/azure/cosmos-db/how-to-sql-query
@@ -1405,28 +1565,28 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [ref_cosmosclient]: https://aka.ms/azsdk-python-cosmos-ref-cosmos-client
 [ref_database]: https://aka.ms/azsdk-python-cosmos-ref-database
 [ref_httpfailure]: https://aka.ms/azsdk-python-cosmos-ref-http-failure
-[sample_database_mgmt]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/database_management.py
-[sample_compact_utf8_item_writes]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes.py
-[sample_compact_utf8_item_writes_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py
-[sample_document_mgmt]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/document_management.py
-[sample_document_mgmt_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/document_management_async.py
-[sample_examples_misc]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/examples.py
+[sample_database_mgmt]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/database_management.py
+[sample_compact_utf8_item_writes]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes.py
+[sample_compact_utf8_item_writes_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py
+[sample_document_mgmt]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/document_management.py
+[sample_document_mgmt_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/document_management_async.py
+[sample_examples_misc]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/examples.py
 [source_code]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos
 [venv]: https://docs.python.org/3/library/venv.html
 [virtualenv]: https://virtualenv.pypa.io
-[telemetry_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py
-[timeouts_document]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/docs/TimeoutAndRetriesConfig.md
+[telemetry_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py
+[timeouts_document]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/TimeoutAndRetriesConfig.md
 [cosmos_transactional_batch]: https://learn.microsoft.com/azure/cosmos-db/transactional-batch
-[cosmos_concurrency_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/concurrency_sample.py
-[cosmos_index_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/index_management.py
-[cosmos_index_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/index_management_async.py
+[cosmos_concurrency_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/concurrency_sample.py
+[cosmos_index_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/index_management.py
+[cosmos_index_sample_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/index_management_async.py
 [RRF]: https://learn.microsoft.com/azure/search/hybrid-search-ranking
 [BM25]: https://learn.microsoft.com/azure/search/index-similarity-and-scoring
 [cosmos_fts]: https://aka.ms/cosmosfulltextsearch
 [cosmos_index_policy_change]: https://learn.microsoft.com/azure/cosmos-db/index-policy#modifying-the-indexing-policy
-[cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
-[cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
-[cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
+[cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
+[cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
+[cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/2c688d2c5e2e9b7cfd6747e2275da4c4422d9279/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
 [cosmos_throughput_bucket_configuration]: https://learn.microsoft.com/azure/cosmos-db/nosql/throughput-buckets#configuring-throughput-buckets
 
 ## Contributing

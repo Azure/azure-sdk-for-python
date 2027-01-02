@@ -10,8 +10,7 @@
 
 use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
-    PyAttributeError, PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError,
-    PyValueError,
+    PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
@@ -66,14 +65,11 @@ pub(super) fn tuple_from_result_with_fault_diagnostics<'py>(
         None => py.None(),
     };
     match tuple_from_result(py, response_result) {
-        Ok(response) => Ok(PyTuple::new_bound(
-            py,
-            [response.into_any().unbind(), payload],
-        )),
+        Ok(response) => PyTuple::new(py, [response.into_any().unbind(), payload]),
         Err(error) => {
             if !payload.is_none(py) {
                 error
-                    .value_bound(py)
+                    .value(py)
                     .setattr("_cosmos_fault_diagnostics", payload)?;
             }
             Err(error)
@@ -84,6 +80,7 @@ pub(super) fn tuple_from_result_with_fault_diagnostics<'py>(
 enum SuccessKind {
     Point,
     ItemFeed,
+    ReadMany,
 }
 
 /// Turn the result of an operation that returns one response into a response
@@ -135,10 +132,10 @@ fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyRe
     let exception = _DriverTransportError::new_err(format!("{operation} failed: {error}"));
     if let Some(diagnostics) = error.diagnostics() {
         exception
-            .value_bound(py)
+            .value(py)
             .setattr("_cosmos_request_count", diagnostics.request_count())?;
         if capture_enabled() {
-            exception.value_bound(py).setattr(
+            exception.value(py).setattr(
                 "_cosmos_log_diagnostics",
                 Py::new(py, LogDiagnostics::new(diagnostics))?,
             )?;
@@ -163,7 +160,7 @@ fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyRe
             })
     }) {
         exception
-            .value_bound(py)
+            .value(py)
             .setattr("_cosmos_request_not_sent", true)?;
     }
     Ok(exception)
@@ -174,7 +171,7 @@ fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyRe
 /// to confirm a zero charge.
 fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Bound<'py, PyTuple>> {
     let (status, sub_status) = status_code_and_sub_status(error.status());
-    let headers = PyDict::new_bound(py);
+    let headers = PyDict::new(py);
     if sub_status != 0 {
         headers.set_item("x-ms-substatus", sub_status.to_string())?;
     }
@@ -192,15 +189,14 @@ fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Boun
     let (count, text, snapshot) = diagnostics
         .map(|(count, text, snapshot)| (Some(count), text, snapshot))
         .unwrap_or_default();
-    let tuple: Py<PyTuple> = (
+    (
         status,
         sub_status,
         headers,
-        PyBytes::new_bound(py, &body),
+        PyBytes::new(py, &body),
         (count, text, snapshot, false),
     )
-        .into_py(py);
-    Ok(tuple.into_bound(py))
+        .into_pyobject(py)
 }
 
 /// The JSON body `{"message": <error text>}` used for errors created in the
@@ -228,23 +224,18 @@ fn backend_response_tuple<'py>(
             }
         }
     }
-    let body_py = PyBytes::new_bound(py, body);
-    let diagnostics_py = match diagnostics {
-        Some(value) => value.into_py(py),
-        None => py.None().into_py(py),
-    };
-    let items: [PyObject; 5] = [
-        status_code.into_py(py),
-        sub_status.into_py(py),
-        response_headers.into_any().unbind(),
-        body_py.into_any().unbind(),
-        diagnostics_py,
-    ];
-    Ok(PyTuple::new_bound(py, &items))
+    let body_py = PyBytes::new(py, body);
+    (
+        status_code,
+        sub_status,
+        response_headers,
+        body_py,
+        diagnostics,
+    )
+        .into_pyobject(py)
 }
 
-/// Build the response tuple for a successful single-response operation. A
-/// body that holds a list of feed items is an error here.
+/// Convert a point or item feed response, including a response attached to an error.
 fn backend_response_tuple_from_success<'py>(
     py: Python<'py>,
     response: azure_data_cosmos_driver::models::CosmosResponse,
@@ -253,16 +244,16 @@ fn backend_response_tuple_from_success<'py>(
     let status = response.status();
     let (status_code, sub_status) = status_code_and_sub_status(status);
     let diagnostics = record_response_diagnostics(py, response.diagnostics());
-    let item_feed = matches!(kind, SuccessKind::ItemFeed);
+    let item_feed = !matches!(kind, SuccessKind::Point);
     // These headers come from the driver's typed response headers, not from
-    // the raw HTTP headers. Python also uses them for last_response_headers.
+    // the raw HTTP headers.
     let driver_headers = response.headers();
     let response_headers = response_headers_dict(py, driver_headers)?;
-    if item_feed {
+    // Only read_items combines retry-inclusive page charges into one result.
+    // A charged retry cannot establish the cost of a page with no charge.
+    if matches!(kind, SuccessKind::ReadMany) && driver_headers.request_charge.is_some() {
         let charge = response.diagnostics_ref().total_request_charge();
-        if driver_headers.request_charge.is_some() || f64::from(charge) > 0.0 {
-            response_headers.set_item("x-ms-request-charge", charge.to_string())?;
-        }
+        response_headers.set_item("x-ms-request-charge", charge.to_string())?;
     }
 
     match response.into_body() {
@@ -271,7 +262,7 @@ fn backend_response_tuple_from_success<'py>(
             status_code,
             sub_status,
             response_headers,
-            if item_feed {
+            if item_feed && status.status_code().is_success() {
                 b"{\"Documents\":[]}"
             } else {
                 b""
@@ -319,14 +310,9 @@ pub(super) fn tuple_from_item_feed_result<'py>(
         Ok(Some(response)) => {
             backend_response_tuple_from_success(py, response, SuccessKind::ItemFeed)
         }
-        Ok(None) => backend_response_tuple(
-            py,
-            200,
-            0,
-            PyDict::new_bound(py),
-            br#"{"Documents":[]}"#,
-            None,
-        ),
+        Ok(None) => {
+            backend_response_tuple(py, 200, 0, PyDict::new(py), br#"{"Documents":[]}"#, None)
+        }
         Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => Err(
             super::_UnsupportedQueryFeatureError::new_err(error.to_string()),
         ),
@@ -356,7 +342,7 @@ pub(super) fn read_many_page<'py>(
     result: Result<CosmosResponse, CosmosError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match result {
-        Ok(response) => backend_response_tuple_from_success(py, response, SuccessKind::ItemFeed),
+        Ok(response) => backend_response_tuple_from_success(py, response, SuccessKind::ReadMany),
         Err(error) => tuple_from_result(py, Err(error)),
     }
 }
@@ -386,14 +372,14 @@ fn client_operation_timeout_error(py: Python<'_>, error: &CosmosError) -> PyResu
         count_responseless_attempts(error);
         let timeout = PyTimeoutError::new_err(format!("Request timed out: {error}"));
         timeout
-            .value_bound(py)
+            .value(py)
             .setattr("_cosmos_client_operation_timeout", true)?;
         if let Some(diagnostics) = error.diagnostics() {
             timeout
-                .value_bound(py)
+                .value(py)
                 .setattr("_cosmos_request_count", diagnostics.request_count())?;
             if capture_enabled() {
-                timeout.value_bound(py).setattr(
+                timeout.value(py).setattr(
                     "_cosmos_log_diagnostics",
                     Py::new(py, LogDiagnostics::new(diagnostics.clone()))?,
                 )?;
@@ -409,7 +395,7 @@ fn client_operation_timeout_error(py: Python<'_>, error: &CosmosError) -> PyResu
                     .max_by_key(|(end, _)| *end);
                 if let Some((_, request)) = last {
                     if request.status().is_throttled() {
-                        timeout.value_bound(py).setattr(
+                        timeout.value(py).setattr(
                             "_cosmos_timeout_throttle_status",
                             status_code_and_sub_status(*request.status()),
                         )?;
@@ -442,7 +428,7 @@ fn record_response_diagnostics(
 ) -> ResponseDiagnostics {
     let count = diagnostics.request_count();
     #[cfg(any(test, feature = "test-probes"))]
-    let summary = Some(_py.allow_threads(|| record_diagnostics(diagnostics.clone())));
+    let summary = Some(_py.detach(|| record_diagnostics(diagnostics.clone())));
     #[cfg(not(any(test, feature = "test-probes")))]
     let summary = None;
     (
@@ -454,22 +440,69 @@ fn record_response_diagnostics(
 
 /// Read the exception's own attribute dictionary directly, so a subclass that
 /// changes attribute access cannot change the result.
-fn exception_dict<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, PyDict>> {
+pub(super) fn exception_dict<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, PyDict>> {
     Ok(py
-        .get_type_bound::<PyBaseException>()
+        .get_type::<PyBaseException>()
         .getattr("__dict__")?
         .get_item("__dict__")?
-        .call_method1("__get__", (error.value_bound(py),))?
-        .downcast_into::<PyDict>()?)
+        .call_method1("__get__", (error.value(py),))?
+        .cast_into::<PyDict>()?)
+}
+
+/// Mark the credential's own exception and add the facts Python records for the
+/// failed operation.
+fn mark_credential_exception(
+    py: Python<'_>,
+    original: &PyErr,
+    error: &CosmosError,
+) -> PyResult<()> {
+    let attributes = exception_dict(py, original)?;
+    attributes.set_item("_cosmos_credential_error", true)?;
+    if let Some(diagnostics) = error.diagnostics() {
+        attributes.set_item("_cosmos_request_count", diagnostics.request_count())?;
+        if capture_enabled() {
+            attributes.set_item(
+                "_cosmos_log_diagnostics",
+                Py::new(py, LogDiagnostics::new(diagnostics))?,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Put the total charge and request count of a failed throughput query on its
+/// exception. The charge is `None` when a page did not report one.
+fn attach_offer_metrics(
+    py: Python<'_>,
+    exception: &PyErr,
+    error: &CosmosError,
+    charge_complete: bool,
+) -> PyResult<()> {
+    if let Some(total) = error.diagnostics() {
+        exception_dict(py, exception)?.set_item(
+            "_cosmos_offer_metrics",
+            (
+                charge_complete.then(|| total.total_request_charge().to_string()),
+                total.request_count(),
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 /// If the error came from the customer's credential, raise the original
 /// Python exception again, marked with `_cosmos_credential_error = True`.
 /// Python uses the mark to tell a credential time-out apart from an
-/// operation time-out. Returns `Ok(())` for any other error.
+/// operation time-out. The request count and log data are added too, so the
+/// operation's diagnostics still include them. Returns `Ok(())` for any other
+/// error.
+///
+/// The driver reports a failed token request with sub-status 20402 while the
+/// client starts, and with 20401 for every later request.
 fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult<()> {
     if error.response().is_some()
-        || error.status() != status_codes::AUTHENTICATION_TOKEN_ACQUISITION_FAILED
+        || (error.status() != status_codes::AUTHENTICATION_TOKEN_ACQUISITION_FAILED
+            && error.status() != status_codes::CLIENT_GENERATED_401)
     {
         return Ok(());
     }
@@ -479,22 +512,19 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
         if let Some(original) = source.downcast_ref::<PyErr>() {
             // Write the mark directly into the attribute dictionary, so a
             // subclass that changes attribute access still keeps it.
-            if exception_dict(py, original)
-                .and_then(|attributes| attributes.set_item("_cosmos_credential_error", true))
-                .is_err()
-            {
-                const MESSAGE: &str = "The SDK could not mark this error as a credential error";
-                if PyErr::warn_bound(py, &py.get_type_bound::<PyRuntimeWarning>(), MESSAGE, 1)
-                    .is_err()
-                {
-                    PyRuntimeWarning::new_err(MESSAGE).write_unraisable_bound(py, None);
+            if mark_credential_exception(py, original, error).is_err() {
+                const MESSAGE: &std::ffi::CStr =
+                    c"The SDK could not mark this error as a credential error";
+                if PyErr::warn(py, &py.get_type::<PyRuntimeWarning>(), MESSAGE, 1).is_err() {
+                    PyRuntimeWarning::new_err(MESSAGE.to_string_lossy().into_owned())
+                        .write_unraisable(py, None);
                 }
             }
 
             count_responseless_attempts(error);
             return Err(original.clone_ref(py));
         }
-        // Account-key signing and Entra token acquisition share status 401/20402.
+        // Account-key signing and Entra token acquisition share the same statuses.
         if source.is::<base64::DecodeError>() {
             count_responseless_attempts(error);
             return Err(PyValueError::new_err(
@@ -603,7 +633,7 @@ fn response_headers_dict<'py>(
     h: &azure_data_cosmos_driver::models::CosmosResponseHeaders,
 ) -> PyResult<Bound<'py, PyDict>> {
     let headers = h.to_raw_headers();
-    let out = PyDict::new_bound(py);
+    let out = PyDict::new(py);
     for (name, value) in headers.iter() {
         out.set_item(name.as_str(), value.as_str())?;
     }
@@ -704,7 +734,7 @@ fn tuple_from_named_feed_result<'py>(
         Ok(None) => {
             let empty_body =
                 named_feed_response_body_to_vec(ResponseBody::NoPayload, envelope_name)?;
-            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &empty_body, None)
+            backend_response_tuple(py, 200, 0, PyDict::new(py), &empty_body, None)
         }
         Err(cosmos_error) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
@@ -739,8 +769,15 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
             error: cosmos_error,
             charge_complete,
         }) => {
-            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
-            {
+            let converted = match backend_response_tuple_from_feed_error(py, &cosmos_error) {
+                Ok(converted) => converted,
+                Err(error) => {
+                    // A credential can fail after earlier pages were charged.
+                    attach_offer_metrics(py, &error, &cosmos_error, charge_complete)?;
+                    return Err(error);
+                }
+            };
+            if let Some(raw_http_error) = converted {
                 let charge = cosmos_error
                     .diagnostics()
                     .and_then(|d| charge_complete.then(|| d.total_request_charge().to_string()));
@@ -753,15 +790,7 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
                         count_responseless_attempts(&cosmos_error);
                         transport_error(py, "Throughput lookup", &cosmos_error)?
                     };
-                if let Some(total) = cosmos_error.diagnostics() {
-                    error.value_bound(py).setattr(
-                        "_cosmos_offer_metrics",
-                        (
-                            charge_complete.then(|| total.total_request_charge().to_string()),
-                            total.request_count(),
-                        ),
-                    )?;
-                }
+                attach_offer_metrics(py, &error, &cosmos_error, charge_complete)?;
                 Err(error)
             }
         }
@@ -777,7 +806,7 @@ pub(super) fn tuple_from_partition_key_ranges_result<'py>(
     match response_result {
         Ok(Some(ranges)) => {
             let body = partition_key_ranges_to_response_body(&ranges)?;
-            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+            backend_response_tuple(py, 200, 0, PyDict::new(py), &body, None)
         }
         Ok(None) => Err(_DriverTransportError::new_err(
             "Reading feed ranges failed: the container's partition ranges are not available",
@@ -798,7 +827,7 @@ pub(super) fn tuple_from_partition_key_ranges_result<'py>(
 
 /// Turn the feed range worked out for a partition key into a response tuple.
 /// The body is `{"Range":{"min", "max", "isMinInclusive", "isMaxInclusive"}}`.
-/// Input errors raise `ValueError` or `AttributeError`.
+/// Invalid partition key values raise `ValueError`.
 pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
     py: Python<'py>,
     response_result: Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>,
@@ -806,13 +835,11 @@ pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
     match response_result {
         Ok(payload) => {
             let body = feed_range_to_response_body(&payload)?;
-            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
+            backend_response_tuple(py, 200, 0, PyDict::new(py), &body, None)
         }
+        Err(FeedRangeFromPartitionKeyError::Metadata(error)) => Err(error),
         Err(FeedRangeFromPartitionKeyError::Validation(message)) => {
             Err(PyValueError::new_err(message))
-        }
-        Err(FeedRangeFromPartitionKeyError::Attribute(message)) => {
-            Err(PyAttributeError::new_err(message))
         }
         Err(FeedRangeFromPartitionKeyError::Cosmos(cosmos_error)) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
@@ -907,14 +934,7 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     mut responses: Vec<CosmosResponse>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let Some(last) = responses.pop() else {
-        return backend_response_tuple(
-            py,
-            200,
-            0,
-            PyDict::new_bound(py),
-            br#"{"Offers":[]}"#,
-            None,
-        );
+        return backend_response_tuple(py, 200, 0, PyDict::new(py), br#"{"Offers":[]}"#, None);
     };
     if responses.is_empty() {
         return backend_response_tuple_from_named_feed_success(py, last, b"Offers");
@@ -970,16 +990,14 @@ fn with_offer_charge<'py>(
         py.None(),
         charge,
     );
-    Ok(PyTuple::new_bound(
-        py,
-        [
-            response.get_item(0)?.into_py(py),
-            response.get_item(1)?.into_py(py),
-            response.get_item(2)?.into_py(py),
-            response.get_item(3)?.into_py(py),
-            diagnostics.into_py(py),
-        ],
-    ))
+    (
+        response.get_item(0)?,
+        response.get_item(1)?,
+        response.get_item(2)?,
+        response.get_item(3)?,
+        diagnostics,
+    )
+        .into_pyobject(py)
 }
 
 /// Build the response tuple for a successful feed page. A list of items is
@@ -1103,7 +1121,10 @@ fn backend_response_tuple_from_feed_error_parts<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let (status_code, sub_status) = status_code_and_sub_status(status);
     let response_headers = response_headers_dict(py, driver_headers)?;
-    let body_vec = named_feed_response_body_to_vec(body, b"Documents")?;
+    let body_vec = match body {
+        ResponseBody::NoPayload => Vec::new(),
+        body => named_feed_response_body_to_vec(body, b"Documents")?,
+    };
     backend_response_tuple(
         py,
         status_code,
@@ -1141,14 +1162,15 @@ pub(super) fn assert_same_response(expected: &Bound<'_, PyTuple>, actual: &Bound
 mod tests {
     use super::super::diagnostics::{ATTEMPT_COUNT, CAPTURE_LOG_DIAGNOSTICS, RETRY_COUNT};
     use super::*;
+    use crate::test_support::{account, connect, single_region_emulator};
     use azure_core::Bytes;
     use azure_data_cosmos_driver::models::CosmosResponseHeaders;
     use std::sync::atomic::Ordering;
 
     #[test]
     fn feed_range_lookups_distinguish_driver_timeouts_from_connection_failures() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let timeout = CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
                 .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value());
             for status in [timeout, status_codes::TRANSPORT_CONNECTION_FAILED] {
@@ -1169,7 +1191,7 @@ mod tests {
                     if status == timeout {
                         assert!(exc.is_instance_of::<PyTimeoutError>(py));
                         assert!(exc
-                            .value_bound(py)
+                            .value(py)
                             .getattr("_cosmos_client_operation_timeout")
                             .unwrap()
                             .is_truthy()
@@ -1184,8 +1206,8 @@ mod tests {
 
     #[test]
     fn feed_errors_without_a_response_keep_their_typed_classification() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let error = |status| {
                 CosmosError::builder()
                     .with_status(status)
@@ -1226,8 +1248,8 @@ mod tests {
 
     #[test]
     fn errors_created_in_the_sdk_keep_status_and_message() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for status in [
                 status_codes::CLIENT_BAD_REQUEST,
                 status_codes::SERIALIZATION_REQUEST_BODY_INVALID,
@@ -1250,7 +1272,7 @@ mod tests {
                 let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                 assert!(body["message"].as_str().unwrap().contains("patch rejected"));
                 let headers = tuple.get_item(2).unwrap();
-                let headers = headers.downcast::<PyDict>().unwrap();
+                let headers = headers.cast::<PyDict>().unwrap();
                 assert!(!headers.contains("etag").unwrap());
                 assert!(!headers.contains("x-ms-request-charge").unwrap());
                 assert!(!headers.contains("x-ms-activity-id").unwrap());
@@ -1268,42 +1290,27 @@ mod tests {
     /// response, the read response, and the 409 conflict error.
     async fn create_read_and_conflict() -> (CosmosResponse, CosmosResponse, CosmosError) {
         use azure_data_cosmos_driver::{
-            in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
-            models::{
-                AccountReference, CosmosOperation, ItemReference, PartitionKey,
-                PartitionKeyDefinition,
-            },
-            options::{
-                BinaryEncodingOptions, ContentResponseOnWrite, DriverOptions,
-                OperationOptionsBuilder,
-            },
+            models::{CosmosOperation, ItemReference, PartitionKey, PartitionKeyDefinition},
+            options::{BinaryEncodingOptions, ContentResponseOnWrite, OperationOptionsBuilder},
         };
-        use std::sync::Arc;
 
-        let url = azure_core::http::Url::parse("https://telemetry.emulator.local").unwrap();
-        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-        ));
-        emulator.store().create_database("sales");
+        let (emulator, url) = single_region_emulator("telemetry.emulator.local", "sales", None);
         emulator.store().create_container(
             "sales",
             "orders",
             PartitionKeyDefinition::from("/customerId"),
         );
-        let runtime = emulator.runtime_builder().build().await.unwrap();
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                    .with_operation_options(
-                        OperationOptionsBuilder::new()
-                            .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
-                            .with_content_response_on_write(ContentResponseOnWrite::Enabled)
-                            .build(),
-                    )
+
+        let driver = connect(
+            emulator.runtime_builder(),
+            account(url).with_operation_options(
+                OperationOptionsBuilder::new()
+                    .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
+                    .with_content_response_on_write(ContentResponseOnWrite::Enabled)
                     .build(),
-            )
-            .await
-            .unwrap();
+            ),
+        )
+        .await;
         let container = driver
             .resolve_container("sales", "orders", Default::default())
             .await
@@ -1355,7 +1362,7 @@ mod tests {
         );
         let headers = response.headers().to_raw_headers();
         let body = response.into_body();
-        let python_headers = PyDict::new_bound(py);
+        let python_headers = PyDict::new(py);
         for (name, value) in headers.iter() {
             python_headers.set_item(name.as_str(), value.as_str())?;
         }
@@ -1446,9 +1453,9 @@ mod tests {
 
     #[tokio::test]
     async fn conversion_matches_reference_tuple_and_counts_attempts() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let (created, read, conflict) = create_read_and_conflict().await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             assert_eq!(u16::from(read.status().status_code()), 200);
             for response in [created, read, conflict.response().unwrap().clone()] {
                 let expected = reference_tuple_holding_gil(py, response.clone()).unwrap();
@@ -1483,7 +1490,7 @@ mod tests {
 
     #[test]
     fn responseless_error_without_diagnostics_does_not_increment_counters() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         // A pure synthetic error with no diagnostics attached.
         let error = CosmosError::builder()
             .with_status(CosmosStatus::new(
@@ -1517,12 +1524,12 @@ mod tests {
 
     #[tokio::test]
     async fn client_operation_timeout_preserves_attached_response_and_diagnostics() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let (_, _, conflict) = create_read_and_conflict().await;
         let diagnostics = conflict.diagnostics().unwrap();
         let timeout = CosmosStatus::new(azure_core::http::StatusCode::RequestTimeout)
             .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value());
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let attached = CosmosError::builder()
                 .with_status(timeout)
                 .with_response(conflict.response().unwrap().clone())
@@ -1555,12 +1562,12 @@ mod tests {
             let ordinary = tuple_from_result(py, Err(error.clone())).unwrap_err();
             for exception in [&ordinary, &transport_error(py, "Read", &error).unwrap()] {
                 assert!(!exception
-                    .value_bound(py)
+                    .value(py)
                     .hasattr("_cosmos_log_diagnostics")
                     .unwrap());
                 assert_eq!(
                     exception
-                        .value_bound(py)
+                        .value(py)
                         .getattr("_cosmos_request_count")
                         .unwrap()
                         .extract::<usize>()
@@ -1576,7 +1583,7 @@ mod tests {
             });
             for exception in logged {
                 let snapshot = exception
-                    .value_bound(py)
+                    .value(py)
                     .getattr("_cosmos_log_diagnostics")
                     .unwrap();
                 let log = snapshot.extract::<PyRef<LogDiagnostics>>().unwrap();
@@ -1585,7 +1592,7 @@ mod tests {
                 assert_eq!(log.facts().0, (total > 0.0).then_some(total));
             }
             assert!(!ordinary
-                .value_bound(py)
+                .value(py)
                 .hasattr("_cosmos_timeout_throttle_status")
                 .unwrap());
             let fault = super::tuple_from_result_with_fault_diagnostics(py, Err(error.clone()))
@@ -1596,7 +1603,7 @@ mod tests {
             assert!(fault.is_instance_of::<PyTimeoutError>(py));
             assert_eq!(fault.to_string(), ordinary.to_string());
             let payload = fault
-                .value_bound(py)
+                .value(py)
                 .getattr("_cosmos_fault_diagnostics")
                 .unwrap();
             assert_eq!(
@@ -1630,9 +1637,9 @@ mod tests {
 
     #[tokio::test]
     async fn database_feed_service_errors_preserve_wire_tuple_fields() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let (_, read, _) = create_read_and_conflict().await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             for status_code in [
                 azure_core::http::StatusCode::Forbidden,
                 azure_core::http::StatusCode::NotFound,
@@ -1663,7 +1670,7 @@ mod tests {
                 );
                 assert_eq!(tuple.get_item(1).unwrap().extract::<u16>().unwrap(), 1002);
                 let tuple_headers = tuple.get_item(2).unwrap();
-                let tuple_headers = tuple_headers.downcast::<PyDict>().unwrap();
+                let tuple_headers = tuple_headers.cast::<PyDict>().unwrap();
                 assert_eq!(
                     tuple_headers
                         .get_item("x-ms-continuation")
@@ -1709,8 +1716,8 @@ mod tests {
 
     #[test]
     fn unsupported_query_feature_raises_unsupported_query_error() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for convert in [
                 tuple_from_item_feed_result,
                 tuple_from_query_databases_result,
@@ -1728,8 +1735,8 @@ mod tests {
 
     #[test]
     fn responseless_database_feed_error_surfaces_transport_error() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let error = CosmosError::builder()
                 .with_status(CosmosStatus::new(
                     azure_core::http::StatusCode::RequestTimeout,
@@ -1746,8 +1753,8 @@ mod tests {
 
     #[test]
     fn read_feed_ranges_result_has_no_made_up_response_headers() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let ranges = vec![PartitionKeyRange::new(
                 "0".to_string(),
                 azure_data_cosmos_driver::models::EffectivePartitionKey::MIN,
@@ -1755,14 +1762,14 @@ mod tests {
             )];
             let tuple = tuple_from_partition_key_ranges_result(py, Ok(Some(ranges))).unwrap();
             let headers = tuple.get_item(2).unwrap();
-            assert!(headers.downcast::<PyDict>().unwrap().is_empty());
+            assert!(headers.cast::<PyDict>().unwrap().is_empty());
         });
     }
 
     #[test]
     fn read_feed_ranges_fails_when_the_partition_ranges_are_missing() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let error = tuple_from_partition_key_ranges_result(py, Ok(None)).unwrap_err();
             assert!(error.is_instance_of::<_DriverTransportError>(py));
             assert!(error

@@ -4,22 +4,14 @@
 # license information.
 # -------------------------------------------------------------------------
 """Check what create_database returns, with and without ``return_properties=True``."""
-import os
 import unittest
 import uuid
 from unittest.mock import MagicMock
 
 import pytest
 
-from azure.cosmos import CosmosClient
 from azure.cosmos.database import DatabaseProxy
-
-
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
+from config.clients import create_setup_client
 
 
 @pytest.mark.cosmosEmulator
@@ -27,7 +19,7 @@ KEY = os.environ.get(
 class TestCosmosResponses(unittest.TestCase):
 
     def setUp(self):
-        self.client = CosmosClient(HOST, KEY)
+        self.client = create_setup_client()
         self.addCleanup(self.client.close)
 
     def test_create_database_headers(self):
@@ -63,7 +55,7 @@ def test_response_resources_cleaned_up(monkeypatch, assertion_fails):
     properties = MagicMock()
     properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
     client.create_database.return_value = (MagicMock(), properties)
-    monkeypatch.setitem(globals(), "CosmosClient", lambda *args: client)
+    monkeypatch.setitem(globals(), "create_setup_client", lambda: client)
     result = unittest.TestResult()
 
     TestCosmosResponses("test_create_database_headers").run(result)

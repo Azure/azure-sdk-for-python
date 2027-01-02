@@ -5,6 +5,7 @@
 Each case runs in its own Python process against a small local HTTP server, so no
 real Cosmos DB account is needed.
 """
+import gc
 import json
 import os
 import signal
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import weakref
 from http.server import BaseHTTPRequestHandler
 from unittest.mock import MagicMock
 
@@ -202,6 +204,14 @@ def _interrupt_case(phase, continue_after_signal=False):
                 assert pending.result(timeout=3) is handle
                 assert wait_for_handle() is handle
                 acquire.assert_called_once()
+                # The client must not keep the interrupted wait in memory once startup finishes.
+                startup = weakref.ref(pending)
+                del pending
+                deadline = time.monotonic() + 3
+                while startup() is not None and time.monotonic() < deadline:
+                    time.sleep(0.01)  # The startup thread may need a moment to exit.
+                    gc.collect()
+                assert startup() is None
             client.close()
             release.assert_called_once_with(handle)
         else:

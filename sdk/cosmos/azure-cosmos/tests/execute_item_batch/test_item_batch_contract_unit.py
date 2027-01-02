@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import DecodeError, ServiceResponseError
 
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._cosmos_responses import CosmosList
@@ -80,23 +80,24 @@ def batch(request):
 
 def test_batch_result_and_request_settings(batch):
     """A successful batch returns its results and sends the caller's settings."""
-    result = batch.call(session_token="0:1", excluded_locations=["westus"])
+    result = batch.call(session_token="0:1", session_capturing_disabled=True, excluded_locations=["westus"])
     assert isinstance(result, CosmosList)
     assert result == [{"statusCode": 201, "resourceBody": ITEM}]
-    assert result.get_response_headers() == batch.connection.last_response_headers == HEADERS
+    assert result.get_response_headers() == HEADERS
     assert batch.prepared.op == "execute_item_batch"
     assert batch.prepared.container_link == "dbs/db/colls/orders"
     assert batch.prepared.partition_key.values == ("private-bank",)
     assert batch.prepared.settings.session_token == "0:1"
+    assert batch.prepared.settings.session_capturing_disabled is True
     assert batch.prepared.settings.excluded_locations == ("westus",)
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
 
 
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_timeout_below_one_second_is_raised_to_one_second(batch, timeout):
-    batch.call(timeout=timeout)
-    assert batch.prepared.settings.timeout_seconds == 1
-    assert 0.5 < batch.send.call_args.kwargs["timeout_seconds"] <= 1
+def test_short_timeout_is_kept(batch):
+    """A fraction of a second is used as given."""
+    batch.call(timeout=0.25)
+    assert batch.prepared.settings.timeout_seconds == 0.25
+    assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 0.25
 
 
 @pytest.mark.parametrize("no_response", [True, False])
@@ -137,6 +138,10 @@ def test_acknowledged_batch_returns_result_after_the_time_limit(batch, monkeypat
 
 def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, monkeypatch):
     """A failed batch that was answered in time reports its real failure, not a timeout."""
+    operations = [
+        ("replace", ARGS["replace"], {"if_match_etag": "stale-version"}),
+        ("read", ARGS["read"]),
+    ]
     rows = [{"statusCode": 412}, {"statusCode": 424}]
 
     def reply_after_deadline(*args, **kwargs):
@@ -145,7 +150,7 @@ def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, m
 
     batch.send.side_effect = reply_after_deadline
     with pytest.raises(CosmosBatchOperationError) as caught:
-        batch.call(timeout=1)
+        batch.call(operations, timeout=1)
     assert caught.value.error_index == 0 and caught.value.status_code == 412
     batch.send.assert_called_once()
 
@@ -158,6 +163,7 @@ def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, m
 def test_batch_wire_bytes(batch, names, compact):
     """Each operation type produces the expected request body, with or without compact UTF-8."""
     batch.connection._enable_compact_utf8_item_writes = compact
+    batch.send.return_value = _reply([{"statusCode": 200} for _ in names])
     batch.call([(name, ARGS[name]) for name in names])
     expected = []
     for name in names:
@@ -175,6 +181,7 @@ def test_batch_wire_bytes(batch, names, compact):
 def test_batch_accepts_mapping_bodies(batch, mapping):
     """Item bodies can be any mapping, and the caller's mapping is not changed."""
     body = mapping(dict(ITEM))
+    batch.send.return_value = _reply([{"statusCode": 200}] * 3)
     batch.call([("create", (body,)), ("upsert", (body,)), ("replace", (ITEM["id"], body))])
     assert [entry["resourceBody"] for entry in json.loads(batch.prepared.body_bytes)] == [ITEM] * 3
     assert body == ITEM
@@ -185,6 +192,7 @@ def test_batch_per_entry_conditions_are_not_consumed(batch):
     condition = {"if_match_etag": "expected-version"}
     operations = [(name, ARGS[name], condition) for name in ("upsert", "replace", "delete")]
     original = deepcopy(operations)
+    batch.send.return_value = _reply([{"statusCode": 200} for _ in operations])
     batch.call(iter(operations), partition_key=["bank", "branch"])
     assert batch.prepared.partition_key.values == ("bank", "branch")
     body = json.loads(batch.prepared.body_bytes)
@@ -215,7 +223,7 @@ def test_batch_patch_rejected_before_any_write(batch):
     for operations, index in [([("create", (ITEM,)), patch], 1), ([patch] * 4, 0)]:
         with pytest.raises(ValueError) as caught:
             batch.call(operations)
-        assert str(caught.value) == f"Patch at batch index {index} is not supported in the vNext preview."
+        assert str(caught.value) == f"Patch at batch index {index} is not supported in this preview."
     batch.acquire.assert_not_called()
     batch.send.assert_not_called()
 
@@ -265,6 +273,7 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     ({"request_options": {"initialHeaders": {"x-ms-max-item-count": "2"}}}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": 500}, TypeError),
     ({"request_options": {"maxIntegratedCacheStaleness": 500}}, TypeError),
+    ({"request_options": {}, "feed_options": {"maxIntegratedCacheStaleness": 500}}, TypeError),
     ({"initial_headers": {"x-ms-dedicatedgateway-max-age": "500"}}, TypeError),
     ({"availability_strategy": True}, TypeError), ({"request_options": {"availabilityStrategy": {}}}, TypeError),
     ({"feed_options": {"retry_total": 1}}, TypeError), ({"request_options": {"raw_request_hook": None}}, TypeError),
@@ -352,7 +361,7 @@ def test_failed_operation_not_failed_dependency_is_reported(batch, status):
         batch.call([("read", ("a",))] * 3)
     assert caught.value.error_index == 1 and caught.value.status_code == status
     assert caught.value.operation_responses == results
-    assert batch.connection.last_response_headers == HEADERS
+    assert caught.value.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -370,45 +379,66 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
     if status == 413:
         assert caught.value.error.code == "RequestEntityTooLarge"
         assert caught.value.message.startswith("(RequestEntityTooLarge)")
-    assert batch.connection.last_response_headers == HEADERS
+    batch.send.assert_called_once()
+
+
+@pytest.mark.parametrize("expected, status, codes", [
+    (2, 200, []),
+    (2, 200, [201]),
+    (2, 200, [201, 201, 201]),
+    (1, 207, [424, 409]),
+    (2, 207, [409]),
+])
+def test_batch_result_count_mismatch_preserves_response_without_replay(batch, expected, status, codes):
+    reply = _reply([{"statusCode": code} for code in codes], status)
+    batch.send.return_value = reply
+    operations = (("delete", (str(i),)) for i in range(expected))
+    with pytest.raises(DecodeError, match=f"expected {expected}, received {len(codes)}") as caught:
+        batch.call(operations)
+    assert caught.value.response.body() == reply[3]
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
 @pytest.mark.parametrize("results", [
-    {}, [{}], [{"statusCode": 424}],
+    b"", {}, [{}], [{"statusCode": 424}],
     *[[{"statusCode": 201}, {"statusCode": value}] for value in [-1, 0, 199, 600, None, True, "201", 201.5]],
     [{"statusCode": 424}, {"statusCode": 400}, {"statusCode": -1}],
 ])
 def test_invalid_response_is_not_a_batch_outcome(batch, results):
     """A malformed service response raises an error instead of being returned as results."""
-    batch.send.return_value = _reply(results)
-    with pytest.raises(RuntimeError):
+    reply = _reply(results)
+    batch.send.return_value = reply
+    with pytest.raises(DecodeError) as caught:
         batch.call()
-    assert batch.connection.last_response_headers == HEADERS
+    assert caught.value.response.body() == reply[3]
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
 @pytest.mark.parametrize("index", [0, 1])
-@pytest.mark.parametrize("value", [-400, 100, 999, False, "-1", [], {}])
+@pytest.mark.parametrize("value", [-400, 100, 300, 307, 399, 999, False, "-1", [], {}])
 def test_invalid_status_code_names_its_position(batch, index, value):
     """An unreadable status code raises an error that names the operation's position."""
     results = [{"statusCode": 201}, {"statusCode": 201}]
     results[index] = {"statusCode": value}
     batch.send.return_value = _reply(results)
-    with pytest.raises(RuntimeError, match=f"invalid statusCode at index {index}"):
+    with pytest.raises(DecodeError, match=f"invalid statusCode at index {index}") as caught:
         batch.call([("read", ("a",))] * 2)
+    assert caught.value.response.json() == results
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
-@pytest.mark.parametrize("count", [1, 3])
-def test_all_minus_one_is_a_public_bad_request(batch, count):
+@pytest.mark.parametrize("submitted, count", [(1, 1), (3, 3), (3, 1)])
+def test_all_minus_one_is_a_public_bad_request(batch, submitted, count):
     """A response where every status is -1 raises a 400 error."""
     batch.send.return_value = _reply([{"statusCode": -1, "requestCharge": 0}] * count)
     with pytest.raises(CosmosHttpResponseError, match="rejected the whole transactional batch") as caught:
-        batch.call([("read", ("a",))] * count)
+        batch.call([("read", ("a",))] * submitted)
     assert type(caught.value) is CosmosHttpResponseError
     assert caught.value.status_code == 400
-    assert caught.value.headers == batch.connection.last_response_headers == HEADERS
+    assert caught.value.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -419,12 +449,10 @@ def test_all_minus_one_is_a_public_bad_request(batch, count):
 ])
 def test_request_failure_preserves_cause_without_replay(batch, failure, expected):
     """Connection, timeout and lookup failures raise SDK errors that keep the original cause."""
-    batch.connection.last_response_headers = {"previous": "headers"}
     batch.send.side_effect = failure
     with pytest.raises(expected) as caught:
         batch.call()
     assert caught.value.__cause__ is failure
-    assert batch.connection.last_response_headers == {"previous": "headers"}
     batch.send.assert_called_once()
 
 
@@ -476,13 +504,13 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
     trace, exporter = spans
     if failure == "invalid-json":
         batch.send.return_value = _reply(b"invalid")
-        expected = json.JSONDecodeError
+        expected = DecodeError
     elif failure == "unavailable":
         batch.send.return_value = _reply(b'{"message":"busy"}', 503)
         expected = CosmosHttpResponseError
     elif failure == "only-424":
         batch.send.return_value = _reply([{"statusCode": 424}], 207)
-        expected = RuntimeError
+        expected = DecodeError
     elif failure == "metadata":
         batch.send.side_effect = _DriverResponseError(_reply(b'{"message":"missing"}', 404))
         expected = CosmosResourceNotFoundError
@@ -578,5 +606,4 @@ def test_each_batch_result_keeps_its_own_headers(batch):
     second = batch.call([("read", ("a",))])
     assert first == [{"statusCode": 201}] and first.get_response_headers() == HEADERS
     assert second == [{"statusCode": 200}] and second.get_response_headers() == inner_headers
-    assert batch.connection.last_response_headers == inner_headers
     assert batch.send.call_count == 2

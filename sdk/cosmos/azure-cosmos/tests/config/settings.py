@@ -27,6 +27,16 @@ def _endpoint_port(endpoint):
         return -1
 
 
+def emulator_port(endpoint):
+    """Return the local HTTPS emulator port, or None for other endpoints."""
+    parsed = urlsplit(endpoint)
+    if (parsed.scheme != "https" or parsed.hostname not in ("localhost", "127.0.0.1")
+            or parsed.username is not None or parsed.password is not None or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment or _endpoint_port(parsed) in (-1, 0)):
+        return None
+    return parsed.port or 443
+
+
 def check_gateway_v2_account(host):
     # The fixture writes before the read proves Gateway V2, so refuse any account that was not
     # explicitly named as the Gateway V2 target.
@@ -86,7 +96,7 @@ class TestSettings:
     )
     host = os.getenv("ACCOUNT_HOST", local_host)
     connection_str = os.getenv("ACCOUNT_CONNECTION_STR", f"AccountEndpoint={host};AccountKey={masterKey}")
-    is_emulator = host == local_host
+    is_emulator = emulator_port(host) is not None
     data_auth_mode = os.getenv("COSMOS_TEST_DATA_AUTH_MODE", "key").strip().lower()
     if data_auth_mode not in ("key", "aad"):
         raise ValueError(

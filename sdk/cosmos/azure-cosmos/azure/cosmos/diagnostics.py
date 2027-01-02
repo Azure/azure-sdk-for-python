@@ -57,6 +57,9 @@ class CosmosDiagnostics:
     Use the properties for application logic. Call ``str()`` on the snapshot to build
     a troubleshooting report. The report format can change.
 
+    :ivar request_count: Number of request attempts attributed to this operation
+        or page fetch, or ``None`` when unknown. It can exclude setup requests
+        and isn't a retry count.
     :ivar request_charge: Total charge in request units (RUs) for this operation
         or page fetch, or ``None`` when the charge is unavailable.
     """

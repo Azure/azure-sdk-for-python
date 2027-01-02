@@ -11,7 +11,7 @@ separately so it does not skip the supported operations.
 import uuid
 
 import pytest
-from azure.cosmos.exceptions import CosmosHttpResponseError
+from common.partition_delete import partition_delete_enabled
 
 
 import azure.cosmos.partition_key as partition_key
@@ -25,20 +25,6 @@ PkField = Union[str, None, type[partition_key.NonePartitionKeyValue], type[parti
 COLLECTION = "created_collection"
 DATABASE = "created_db"
 VERSIONS = [1, 2]
-
-
-PK_DELETE_DISABLED_SKIP_REASON = (
-    "environment-gap: the service returned 400 'partition key delete feature is disabled' for this "
-    "account, even though test-resources.bicep lists the DeleteAllItemsByPartitionKey capability."
-)
-
-
-def _is_pk_delete_feature_disabled_error(error: CosmosHttpResponseError) -> bool:
-    error_text = " ".join(
-        message for message in (getattr(error, "http_error_message", None), str(error))
-        if message
-    ).lower()
-    return error.status_code == 400 and "partition key delete feature is disabled" in error_text
 
 
 def _new_null_pk_doc(pk_field: PkField) -> ItemDict:
@@ -182,12 +168,8 @@ class TestPartitionKey:
         try:
             container = setup[DATABASE].get_container_client(name)
             container.create_item(_new_null_pk_doc(pk_field))
-            try:
+            with partition_delete_enabled():
                 container.delete_all_items_by_partition_key(partition_key=pk_value)
-            except CosmosHttpResponseError as error:
-                if _is_pk_delete_feature_disabled_error(error):
-                    pytest.skip(PK_DELETE_DISABLED_SKIP_REASON)
-                raise
         finally:
             setup["key_db"].delete_container(name)
 
@@ -196,7 +178,7 @@ class TestPartitionKey:
         pk_val: PkField = partition_key.NonePartitionKeyValue  # type: ignore[assignment]
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
-        setup["key_db"].create_container_if_not_exists(
+        setup["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version)
         )
@@ -213,7 +195,7 @@ class TestPartitionKey:
         pk_vals = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.
         container_id = "container_with_nul_pk" + str(uuid.uuid4())
-        setup["key_db"].create_container_if_not_exists(
+        setup["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version)
         )

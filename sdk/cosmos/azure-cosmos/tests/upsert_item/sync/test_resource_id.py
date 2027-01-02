@@ -13,9 +13,10 @@ import uuid
 import pytest
 
 import azure.cosmos
-from azure.cosmos import PartitionKey, exceptions, http_constants
+from azure.cosmos import PartitionKey, exceptions
 from config import clients
 from config.settings import unique_database_id
+from upsert_item._resource_id import INVALID_IDS, invalid_id, oversized_id
 
 
 @pytest.mark.cosmosLong
@@ -56,8 +57,8 @@ class TestResourceIds(unittest.TestCase):
             u'\u0939\u0948'
         )
         resource_id2 = self._unique_database_id("special-chars", "!@$%^&*()-~`'_[]{}|;:,.<>")
-        created_db1 = self.key_client.create_database_if_not_exists(resource_id1)
-        created_db2 = self.key_client.create_database_if_not_exists(resource_id2)
+        created_db1 = self.key_client.create_database(resource_id1)
+        created_db2 = self.key_client.create_database(resource_id2)
 
         assert resource_id1 == created_db1.id
         assert resource_id2 == created_db2.id
@@ -117,61 +118,25 @@ class TestResourceIds(unittest.TestCase):
         created_container_ref = created_database.create_container(id=container_id, partition_key=partition_key)
         created_container = self.client.get_database_client(database_id).get_container_client(created_container_ref.id)
 
-        # Define errors returned by checks
-        error_strings = ['Id contains illegal chars.', 'Id ends with a space or newline.']
-
-        # Define illegal strings
-        illegal_strings = [
-            "ID_with_back/slash",
-            "ID_\\with_forward_slashes",
-            "ID_with_question?_mark",
-            "ID_with_#pound",
-            "ID_with_tab\t",
-            "ID\r_with_return_carriage",
-            "ID_with_newline\n",
-            "ID_with_newline\n2",
-            "ID_with_more_than_255" + "_add" * 255,
-            "ID_with_trailing_spaces   "
-        ]
-
-        # test illegal resource id's for all resources
-        for resource_id in illegal_strings:
-            try:
+        for resource_id, character in INVALID_IDS:
+            with invalid_id("database", resource_id, character):
                 self.key_client.create_database(resource_id)
-                self.fail("Database create should have failed for id {}".format(resource_id))
-            except ValueError as e:
-                assert str(e) in error_strings
-            # Let service throw size exception
-            except exceptions.CosmosHttpResponseError as e:
-                assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
-                assert "Ensure to provide a unique non-empty string less than '255' characters." in e.message
-
-            try:
+            with invalid_id("container", resource_id, character):
                 created_database.create_container(id=resource_id, partition_key=partition_key)
-                self.fail("Container create should have failed for id {}".format(resource_id))
-            except ValueError as e:
-                assert str(e) in error_strings
-            except exceptions.CosmosHttpResponseError as e:
-                assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
-                assert "Ensure to provide a unique non-empty string less than '255' characters." in e.message
-
-            try:
+            with invalid_id("item", resource_id, character):
                 created_container.create_item({"id": resource_id})
-                self.fail("Item create should have failed for id {}".format(resource_id))
-            except ValueError as e:
-                assert str(e) in error_strings
-            except exceptions.CosmosHttpResponseError as e:
-                assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
-                assert "Ensure to provide a unique non-empty string less than '1024' characters." in e.message
-
-            try:
+            with invalid_id("item", resource_id, character):
                 created_container.upsert_item({"id": resource_id})
-                self.fail("Item upsert should have failed for id {}".format(resource_id))
-            except ValueError as e:
-                assert str(e) in error_strings
-            except exceptions.CosmosHttpResponseError as e:
-                assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
-                assert "Ensure to provide a unique non-empty string less than '1024' characters." in e.message
+
+        resource_id = "x" * 1025
+        with oversized_id(255):
+            self.key_client.create_database(resource_id)
+        with oversized_id(255):
+            created_database.create_container(id=resource_id, partition_key=partition_key)
+        with oversized_id(1024):
+            created_container.create_item({"id": resource_id})
+        with oversized_id(1024):
+            created_container.upsert_item({"id": resource_id})
 
         self.key_client.delete_database(database_id)
 

@@ -79,7 +79,7 @@ def scripted_feed(async_mode, monkeypatch, **client_options):
         state.query_continuation = Mock(side_effect=bookmark)
         return state
 
-    binding = SimpleNamespace(
+    extension = SimpleNamespace(
         _ItemFeedCursor=Mock(side_effect=cursor),
         _DriverTransportError=ConnectionError,
         _DriverResponseError=type("DriverResponseError", (Exception,), {}),
@@ -88,17 +88,17 @@ def scripted_feed(async_mode, monkeypatch, **client_options):
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
     backend = ItemOperationClient(client_options)
-    connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
+    connection = SimpleNamespace(item_client=backend, default_headers={})
     handle = Future()
     handle.set_result(object())
 
     def acquire(*args):
         clock.now += context.init_delay
-        return binding, handle
+        return extension, handle
 
     backend._acquire = Mock(side_effect=acquire)
     context.proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(connection, "dbs/db", "orders")
-    context.backend, context.connection, context.compiled_module = backend, connection, binding
+    context.backend, context.connection, context.compiled_module = backend, connection, extension
 
     def collect(pager):
         async def run():

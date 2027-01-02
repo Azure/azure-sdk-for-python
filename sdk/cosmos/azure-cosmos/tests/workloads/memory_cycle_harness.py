@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 import math
 import re
 import time
+import uuid
 
 from azure.core import MatchConditions
 import psutil
@@ -55,7 +56,6 @@ class CycleConfig:
         return {
             "id": f"memory-{suffix}", "customerId": f"customer-{suffix}",
             "countryCode": "US", "quantity": 2, "status": "Pending",
-            "memoryRun": self.namespace,
         }
 
     def key(self, slot):
@@ -97,6 +97,13 @@ async def run_memory_cycles(client, database, container_name, config, emit):
     """
     if not database or not container_name:
         raise ValueError("Explicit database and container names are required")
+    # Two runs can share a namespace and both find it empty, so each run marks its
+    # items with its own ID. Cleanup deletes only items that carry that ID.
+    run_id = uuid.uuid4().hex
+
+    def fixture(slot):
+        return {**config.item(slot), "memoryRun": run_id}
+
     process = psutil.Process()
     started = time.monotonic()
     phase = "preflight"
@@ -131,7 +138,7 @@ async def run_memory_cycles(client, database, container_name, config, emit):
 
     async def cleanup(container):
         rows = await inventory(container)
-        expected = {config.item(slot)["id"]: config.item(slot) for slot in range(config.pool_size)}
+        expected = {item["id"]: item for item in map(fixture, range(config.pool_size))}
         seen = set()
         for item in rows:
             body = {key: value for key, value in item.items() if not key.startswith("_")}
@@ -150,7 +157,7 @@ async def run_memory_cycles(client, database, container_name, config, emit):
 
     async with client:
         container = client.get_database_client(database).get_container_client(container_name)
-        record("run", config=asdict(config), database=database, container=container_name)
+        record("run", run_id=run_id, config=asdict(config), database=database, container=container_name)
         properties = await asyncio.wait_for(container.read(), config.operation_timeout)
         if (properties.get("partitionKey", {}).get("paths") != [config.partition_key]
                 or properties.get("defaultTtl") is not None):
@@ -169,9 +176,9 @@ async def run_memory_cycles(client, database, container_name, config, emit):
                     progress.update(completed=0, request_charge=0.0, errors=0, throttled_429=0)
                     record("phase_start")
 
-                    async def operation(slot):
+                    async def operation(slot, phase=phase):
                         if phase == "create":
-                            call = container.create_item(config.item(slot))
+                            call = container.create_item(fixture(slot))
                         else:
                             call = container.delete_item(config.item(slot)["id"], partition_key=config.key(slot))
                         try:

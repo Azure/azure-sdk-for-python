@@ -116,7 +116,10 @@ def test_delete_container_with_if_none_match_condition_is_rejected(owned_databas
     owned_database.create_container(name, PartitionKey(path="/id"))
 
     with _client() as client:
-        with pytest.raises(TypeError, match=r"delete_container\(\) does not support If-None-Match conditions"):
+        with pytest.raises(TypeError, match=(
+            r"delete_container\(\) does not support If-None-Match conditions\. "
+            r"To delete only if the container ETag still matches, pass etag with MatchConditions\.IfNotModified\."
+        )):
             client.get_database_client(owned_database.id).delete_container(name, **options)
 
     assert owned_database.get_container_client(name).read()["id"] == name

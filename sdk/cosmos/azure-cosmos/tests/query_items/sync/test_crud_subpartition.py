@@ -13,7 +13,7 @@ import uuid
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
-from azure.cosmos.partition_key import PartitionKey
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, PartitionKey
 from common.partition_delete import assert_remaining_items, partition_delete_enabled
 from config.clients import create_data_client, create_setup_client
 
@@ -149,17 +149,22 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         self.assertEqual(1, len(documentlist))
 
-        # Using incomplete extracted partition key in item body
+        # A missing property contributes an undefined component, not a shorter key.
         incomplete_document = {'id': 'document3',
                                'key': 'value3',
                                'city': 'Vancouver'}
 
-        try:
-            created_collection.create_item(body=incomplete_document)
-            self.fail("Test did not fail as expected")
-        except exceptions.CosmosHttpResponseError as error:
-            self.assertEqual(error.status_code, StatusCodes.BAD_REQUEST)
-            self.assertEqual(error.sub_status, SubStatusCodes.PARTITION_KEY_MISMATCH)
+        created_collection.create_item(body=incomplete_document)
+        created_collection.create_item(body={**incomplete_document, "zipcode": None})
+        stored = created_collection.read_item(
+            incomplete_document["id"], partition_key=["Vancouver", NonePartitionKeyValue]
+        )
+        self.assertEqual(stored["key"], incomplete_document["key"])
+        self.assertNotIn("zipcode", stored)
+        stored_null = created_collection.read_item(
+            incomplete_document["id"], partition_key=["Vancouver", NullPartitionKeyValue]
+        )
+        self.assertIsNone(stored_null["zipcode"])
 
         # using incomplete partition key in read item
         try:

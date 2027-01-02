@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, PartitionKey, DatabaseProxy
-from config import clients
+from config import clients, resources
 from config.settings import unique_database_id
 
 
@@ -31,23 +31,12 @@ class TestCosmosResponses(unittest.TestCase):
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("upsert_item_responses")
         cls.client = clients.create_setup_client()
-        try:
-            cls.test_database = cls.client.create_database(cls.TEST_DATABASE_ID)
-            cls.data_client = clients.create_data_client()
-            cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
-        except BaseException:
-            cls.tearDownClass()
-            raise
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            if cls.test_database is not None:
-                cls.client.delete_database(cls.TEST_DATABASE_ID)
-        finally:
-            if cls.data_client is not None:
-                cls.data_client.close()
-            cls.client.close()
+        cls.addClassCleanup(cls.client.close)
+        cls.addClassCleanup(resources.try_delete_database_with_id, cls.client, cls.TEST_DATABASE_ID)
+        cls.test_database = cls.client.create_database(cls.TEST_DATABASE_ID)
+        cls.data_client = clients.create_data_client()
+        cls.addClassCleanup(cls.data_client.close)
+        cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
 
     def test_point_operation_headers(self):
         # The key client creates the container; the data client runs the item operations.

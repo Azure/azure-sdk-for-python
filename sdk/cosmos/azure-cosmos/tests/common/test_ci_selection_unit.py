@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import warnings
 
@@ -29,20 +30,14 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 # Tests that no CI pipeline runs yet, each with the reason. These tests are not
 # skipped; they are simply not run in CI.
-_RERANKER_GAP = "environment-gap: no semanticReranker CI job with a configured inference service"
-CI_SELECTION_GAPS = {
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker": _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_nested_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_nested_json_documents":
-        _RERANKER_GAP,
-}
+CI_SELECTION_GAPS = {}
+
+# Staging runs the wheel customers install against one ordinary account. A test
+# belongs there if it has one of the first markers and no other cosmos marker
+# outside the second group. The cosmosAAD markers only mean that a test also runs
+# in a Microsoft Entra ID job. Real partition splits use cosmosSplit.
+STAGING_MARKERS = {"cosmosLong", "cosmosQuery", "cosmosSearchQuery"}
+STAGING_ALLOWED_MARKERS = STAGING_MARKERS | {"cosmosAADLong", "cosmosAADQuery", "cosmosAADSplit"}
 
 
 def _config_nodes(value):
@@ -99,25 +94,40 @@ class SelectionAudit:
     by CI, listed as a gap, or not run at all.
 
     If emulator job expressions are given, it also checks that each emulator test
-    is in exactly one emulator job.
+    is in exactly one emulator job. If a staging expression is given, it also checks
+    that staging selects every test it can run and no others.
     """
 
-    def __init__(self, root, files, expressions, gaps, emulator_expressions=()):
+    def __init__(self, root, files, expressions, gaps, emulator_expressions=(), staging_expression=None):
         self.root = root
         self.files = files
         self.expressions = [Expression.compile(expression) for expression in expressions]
         self.gaps = gaps
         self.emulator_expressions = [Expression.compile(expression) for expression in emulator_expressions]
+        self.staging = Expression.compile(staging_expression) if staging_expression else None
         self.report = {}
 
     def pytest_collection_finish(self, session):
         selected, unselected, gaps = [], [], {}
         partition_errors = []
         partition_counts = [0] * len(self.emulator_expressions)
+        staging_errors = []
+        staging_count = 0
         for item in session.items:
             nodeid = item.path.relative_to(self.root).as_posix() + "::" + item.nodeid.split("::", 1)[1]
             nodeid_without_params = nodeid.split("[", 1)[0]
             matcher = MarkMatcher.from_markers(item.iter_markers())
+            if self.staging is not None:
+                marks = {mark.name for mark in item.iter_markers() if mark.name.startswith("cosmos")}
+                compatible = (
+                    not item.path.name.endswith("_unit.py")
+                    and bool(marks & STAGING_MARKERS)
+                    and marks <= STAGING_ALLOWED_MARKERS
+                )
+                staged = self.staging.evaluate(matcher)
+                staging_count += int(staged)
+                if staged != compatible:
+                    staging_errors.append(f"{nodeid}: expected staging={compatible}, got {staged}")
             if self.emulator_expressions:
                 matches = [expression.evaluate(matcher) for expression in self.emulator_expressions]
                 expected = int(matcher("cosmosEmulator") and not matcher("cosmosToxiproxy"))
@@ -139,6 +149,8 @@ class SelectionAudit:
             "stale_gaps": sorted(self.gaps.keys() - observed_gaps),
             "emulator_partition_errors": partition_errors,
             "emulator_partition_counts": partition_counts,
+            "staging_errors": staging_errors,
+            "staging_count": staging_count,
         }
 
 
@@ -152,7 +164,18 @@ def collect_ci_selection(report_path):
         for expression in re.findall(r'--mark_arg="([^"]+)"', step.get("pwsh", ""))
     ]
     assert len(emulator_expressions) == 2, "Functional and SDK fault-injection selections are required"
-    audit = SelectionAudit(PACKAGE / "tests", files, expressions, CI_SELECTION_GAPS, emulator_expressions)
+    staging = yaml.safe_load((PACKAGE.parent / "cosmos-staging.yml").read_text(encoding="utf-8"))
+    staging_commands = [
+        line.strip() for node in _config_nodes(staging)
+        for line in node.get("script", "").splitlines() if "azpysdk whl" in line
+    ]
+    assert len(staging_commands) == 1, "Expected one staging wheel test command"
+    command = shlex.split(staging_commands[0])
+    assert command[:2] == ["azpysdk", "whl"] and command[2].startswith("--mark_arg=")
+    assert command[3:] == ["--pytest-args", "--ignore=target"], "Unexpected staging pytest arguments"
+    audit = SelectionAudit(
+        PACKAGE / "tests", files, expressions, CI_SELECTION_GAPS, emulator_expressions, command[2].split("=", 1)[1]
+    )
     exit_code = pytest.main([
         str(PACKAGE / "tests"), "--collect-only", "--import-mode=importlib",
         "-o", "addopts=", "-m", "", "-k", "", "-q", "-p", "no:cacheprovider",
@@ -188,6 +211,8 @@ def test_every_test_is_run_by_ci_or_listed_as_gap(tmp_path):
     assert not report["stale_gaps"], "Remove obsolete CI gap entries:\n" + "\n".join(report["stale_gaps"])
     assert not report["emulator_partition_errors"], "\n".join(report["emulator_partition_errors"])
     assert all(report["emulator_partition_counts"]), "Both emulator categories must select tests"
+    assert report["staging_count"], "Staging must select live tests"
+    assert not report["staging_errors"], "\n".join(report["staging_errors"])
     if report["explicit_gaps"]:
         warnings.warn(
             pytest.PytestWarning("Uncovered CI cases:\n" + "\n".join(
@@ -235,6 +260,37 @@ def test_audit_checks_each_test_not_just_each_file(pytester):
     ]
     assert audit.report["explicit_gaps"] == gaps
     assert audit.report["stale_gaps"] == []
+
+
+@pytest.mark.parametrize("staging,errors", [
+    ("cosmosQuery and not (cosmosGatewayV2 or cosmosSplit)", []),
+    ("cosmosQuery and not (cosmosGatewayV2 or cosmosSplit or cosmosAADSplit)", ["test_live.py::test_read[entra]"]),
+    ("not cosmosEmulator", [
+        "test_live.py::test_read[gateway]", "test_live.py::test_read[split]", "test_routing_unit.py::test_needs_probes",
+    ]),
+], ids=["correct", "too-narrow", "too-broad"])
+def test_staging_selects_every_test_it_can_run_and_no_others(pytester, staging, errors):
+    """The audit reports tests that staging can't run but selects, and tests it can run but leaves out.
+
+    It does so even when another job runs those tests.
+    """
+    offline = pytester.makepyfile(test_routing_unit="def test_needs_probes(): pass")
+    pytester.makepyfile(test_live="""
+        import pytest
+        @pytest.mark.cosmosQuery
+        @pytest.mark.parametrize("value", [
+            pytest.param(1, id="plain"),
+            pytest.param(2, id="entra", marks=pytest.mark.cosmosAADSplit),
+            pytest.param(3, id="split", marks=[pytest.mark.cosmosAADSplit, pytest.mark.cosmosSplit]),
+            pytest.param(4, id="gateway", marks=pytest.mark.cosmosGatewayV2),
+        ])
+        def test_read(value): pass
+    """)
+    audit = SelectionAudit(pytester.path, {offline.resolve()}, {"cosmosQuery"}, {}, staging_expression=staging)
+    result = pytester.runpytest_inprocess("--collect-only", "--noconftest", "-q", plugins=[audit])
+    assert result.ret == 0
+    assert not audit.report["unselected"]
+    assert sorted(error.split(": expected")[0] for error in audit.report["staging_errors"]) == errors
 
 
 def test_audit_reports_outdated_gap_entries(pytester):

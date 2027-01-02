@@ -43,10 +43,6 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
             settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
         )
         assert database is not None
-        database2 = await self.client.create_database_if_not_exists(
-            settings.unique_database_id("backcompat"), session_token=str(uuid.uuid4())
-        )
-        assert database2 is not None
         database_ids = {db["id"] async for db in self.client.list_databases(session_token=str(uuid.uuid4()))}
         database_ids2 = {
             db["id"]
@@ -56,9 +52,9 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         assert database.id in database_ids2
         database_read = await database.read(session_token=str(uuid.uuid4()))
         assert database_read is not None
-        await self.client.delete_database(database2.id, session_token=str(uuid.uuid4()))
+        await self.client.delete_database(database.id, session_token=str(uuid.uuid4()))
         try:
-            await database2.read()
+            await database.read()
             pytest.fail("Database read should have failed")
         except CosmosHttpResponseError as e:
             assert e.status_code == 404
@@ -66,8 +62,6 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         # Container
         container = await self.created_database.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
         assert container is not None
-        container2 = await self.created_database.create_container_if_not_exists(str(uuid.uuid4()), PartitionKey(path="/pk"), session_token=str(uuid.uuid4()))
-        assert container2 is not None
         container_ids = {c["id"] async for c in self.created_database.list_containers(session_token=str(uuid.uuid4()))}
         container_ids2 = {
             c["id"]
@@ -77,19 +71,17 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         }
         assert container.id in container_ids
         assert container.id in container_ids2
-        container2_read = await container2.read(session_token=str(uuid.uuid4()))
-        assert container2_read is not None
-        replace_container = await self.created_database.replace_container(container2, PartitionKey(path="/pk"), default_ttl=30, session_token=str(uuid.uuid4()))
+        container_read = await container.read(session_token=str(uuid.uuid4()))
+        assert container_read is not None
+        replace_container = await self.created_database.replace_container(container, PartitionKey(path="/pk"), default_ttl=30, session_token=str(uuid.uuid4()))
         replace_container_read = await replace_container.read()
         assert replace_container is not None
-        assert replace_container_read != container2_read
+        assert replace_container_read != container_read
         assert 'defaultTtl' in replace_container_read # Check for default_ttl as a new additional property
         assert replace_container_read['defaultTtl'] == 30
         await self.created_database.delete_container(replace_container.id, session_token=str(uuid.uuid4()))
         try:
-            await container2.read()
+            await container.read()
             pytest.fail("Container read should have failed")
         except CosmosHttpResponseError as e:
             assert e.status_code == 404
-
-        await self.client.delete_database(database.id)

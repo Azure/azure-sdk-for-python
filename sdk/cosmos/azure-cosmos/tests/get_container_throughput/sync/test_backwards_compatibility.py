@@ -12,8 +12,8 @@ It checks that ``get_throughput`` still returns an object that is BOTH named
 ``ThroughputProperties`` AND an instance of ``Offer``. Without this test, a return-type
 regression (a customer unpacking the wrong object) would slip through.
 
-Self-contained: builds its own database + container in ``setUp`` and deletes them in
-``tearDown``. The database is created with shared throughput and the container with
+Self-contained: builds its own database + container in ``setUp``.
+The database is created with shared throughput and the container with
 dedicated throughput, because ``get_throughput`` only returns an offer when the resource
 owns one.
 
@@ -42,20 +42,16 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.client.close)
         self._db_id = "get_throughput_bwc_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.databaseForTest = self.client.create_database(self._db_id, offer_throughput=400)
+        self.addCleanup(self.client.delete_database, self._db_id)
         self.containerForTest = self.databaseForTest.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400,
         )
-
-    def tearDown(self) -> None:
-        try:
-            self.client.delete_database(self._db_id)
-        finally:
-            self.client.close()
 
     def test_offer_methods(self):
         """``get_throughput`` returns an object that answers to both its old and new type names.

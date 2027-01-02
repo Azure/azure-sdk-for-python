@@ -172,6 +172,39 @@ def create_seed_item(index):
     return item
 
 
+def _same_shape(actual, expected):
+    if isinstance(expected, dict):
+        return (
+            isinstance(actual, dict)
+            and actual.keys() == expected.keys()
+            and all(_same_shape(actual[key], value) for key, value in expected.items())
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(actual, list)
+            and len(actual) == len(expected)
+            and all(_same_shape(a, b) for a, b in zip(actual, expected))
+        )
+    return type(actual) is type(expected)
+
+
+def matches_seed_profile(item, index):
+    """Return whether a stored item has the ids and document shape of the current profile.
+
+    Generated values differ between items, so this compares fields, value types and
+    description length instead of an exact size.
+    """
+    if not isinstance(item, dict) or any(item.get(k) != v for k, v in _item_keys(index).items()):
+        return False
+    system_fields = {"_rid", "_self", "_etag", "_attachments", "_ts"}
+    body = {key: value for key, value in item.items() if key not in system_fields}
+    expected = create_seed_item(index)
+    if not _same_shape(body, expected):
+        return False
+    # The description repeats an ISO timestamp up to six times, with optional microseconds.
+    return abs(len(body.get("description", "")) - len(expected.get("description", ""))) <= 6 * len(".000000")
+
+
 def get_existing_random_item():
     item = create_random_item()
     item.update(get_existing_random_keys())
@@ -693,6 +726,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
                         break
                     except asyncio.TimeoutError:
                         pass
+                # Event-loop timers can wake early. Recheck the clock before launching this slot.
+                continue
             if deadline_ns is not None and (scheduled_ns >= deadline_ns or time.perf_counter_ns() >= deadline_ns):
                 break
             op = (random.choices(op_list, weights=weights, k=1)[0]

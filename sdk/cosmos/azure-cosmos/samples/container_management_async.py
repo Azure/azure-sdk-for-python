@@ -96,12 +96,6 @@ async def create_container(db, id):
     except exceptions.CosmosResourceExistsError:
         print('A container with id \'{0}\' already exists'.format(id))
 
-    # Alternatively, you can also use the create_container_if_not_exists method to avoid using a try catch
-    # This method attempts to read the container first, and based on the result either creates or returns
-    # the existing container. Due to the additional overhead from attempting a read, it is recommended
-    # to use the create_container() method if you know the container doesn't already exist.
-    await db.create_container_if_not_exists(id=id, partition_key=partition_key)
-
     print("\n2.2 Create Container - With custom index policy")
 
     try:

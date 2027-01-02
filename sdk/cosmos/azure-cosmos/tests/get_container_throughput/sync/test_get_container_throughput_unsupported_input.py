@@ -7,7 +7,7 @@ import os
 import pytest
 
 from azure.cosmos import CosmosClient
-from config.diagnostics import _binding_operation_count
+from config.diagnostics import _extension_operation_count
 
 pytestmark = [pytest.mark.cosmosEmulator]
 
@@ -26,7 +26,7 @@ def test_get_container_throughput_unsupported_input_raises_type_error(monkeypatc
         monkeypatch.setattr(container, "_get_properties", forbidden)
         monkeypatch.setattr(container, "_read", forbidden)
 
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         with pytest.raises(TypeError, match="unexpected keyword arguments: 'availability_strategy'"):
             container.get_throughput(availability_strategy=True)
-        assert _binding_operation_count() == before
+        assert _extension_operation_count() == before

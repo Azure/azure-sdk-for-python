@@ -70,7 +70,6 @@ async def test_resource_lifecycle(asynchronous):
         assert (await _result(client.get_database_client(name).read()))["id"] == name
         with pytest.raises(CosmosResourceExistsError):
             await _result(client.create_database(name))
-        assert (await _result(client.create_database_if_not_exists(name))).id == name
         assert name in await _ids(client.list_databases())
         assert await _ids(client.query_databases(sql, parameters=by_id(name))) == [name]
         second_name = unique_database_id("paging")
@@ -100,8 +99,7 @@ async def test_resource_lifecycle(asynchronous):
         assert "/excluded/*" in [p["path"] for p in policy["excludedPaths"]]
         with pytest.raises(CosmosResourceExistsError):
             await _result(db.create_container("orders", pk))
-        existing = await _result(db.create_container_if_not_exists("orders", pk, default_ttl=90))
-        unchanged = await _result(existing.read())
+        unchanged = await _result(orders.read())
         assert unchanged["_rid"] == properties["_rid"] and "defaultTtl" not in unchanged
         throughput = await _result(orders.get_throughput())
         assert throughput.offer_throughput == 400

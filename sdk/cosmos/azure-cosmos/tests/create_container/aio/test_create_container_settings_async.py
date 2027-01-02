@@ -50,8 +50,9 @@ def database_id():
                 pass
 
 
+@pytest.mark.parametrize("version", [1, 2])
 async def test_create_container_stores_explicit_partition_key_and_indexing_policy_async(
-    database_id,
+    database_id, version,
 ):
     """A container created with an explicit partition key and indexing policy keeps both."""
     async with _create_client() as client:
@@ -60,7 +61,7 @@ async def test_create_container_stores_explicit_partition_key_and_indexing_polic
             client,
             lambda: database.create_container(
                 id="explicit_" + uuid.uuid4().hex[:8],
-                partition_key=PartitionKey(path="/pk", kind="Hash"),
+                partition_key=PartitionKey(path="/pk", kind="Hash", version=version),
                 indexing_policy={
                     "indexingMode": "consistent",
                     "automatic": True,
@@ -73,6 +74,7 @@ async def test_create_container_stores_explicit_partition_key_and_indexing_polic
 
     assert properties["partitionKey"]["paths"] == ["/pk"]
     assert properties["partitionKey"]["kind"] == "Hash"
+    assert properties["partitionKey"]["version"] == version
     policy = properties["indexingPolicy"]
     assert policy["indexingMode"] == "consistent"
     assert policy["automatic"] is True

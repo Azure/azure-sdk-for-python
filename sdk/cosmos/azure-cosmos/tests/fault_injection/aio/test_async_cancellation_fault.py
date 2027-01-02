@@ -10,7 +10,7 @@ import pytest
 
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_route, emit
 from fault_injection._async_cancellation import (
     CANCELLATION_ALLOWANCE, OPERATION_TIMEOUT, assert_cancelled, cancellation_rule,
@@ -39,7 +39,7 @@ async def test_cancelled_read_stops_and_client_recovers(owned_target, monkeypatc
         await container.read(timeout=30)
         assert await fault_rule_hit_count_async(client, rule_id) == 0
         probes = capture_read_lifecycle(monkeypatch)
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         pending = asyncio.create_task(container.read_item(item_id, partition_key=item_id, timeout=OPERATION_TIMEOUT))
         error, returned, started_status = None, None, None
         try:
@@ -76,7 +76,7 @@ async def test_cancelled_read_stops_and_client_recovers(owned_target, monkeypatc
                 assert len(probes) == 1 and probes[0].status == "completed"
                 assert {field: returned[field] for field in item} == item
 
-            after = _binding_operation_count()
+            after = _extension_operation_count()
             hits = await fault_rule_hit_count_async(client, rule_id)
             emit("async_cancellation", surface="async", database_id=database_id, inject=inject,
                  hits=hits, elapsed=elapsed, started_status=started_status, operation_status=probes[0].status,
@@ -85,9 +85,9 @@ async def test_cancelled_read_stops_and_client_recovers(owned_target, monkeypatc
             assert_route(before, after)
             assert hits == (1 if inject else 0)
 
-            recovery_before = _binding_operation_count()
+            recovery_before = _extension_operation_count()
             recovered = await container.read_item(item_id, partition_key=item_id, timeout=OPERATION_TIMEOUT)
-            recovery_after = _binding_operation_count()
+            recovery_after = _extension_operation_count()
             assert_route(recovery_before, recovery_after)
             assert len(probes) == 2 and probes[1].status == "completed"
             assert probes[0].status == ("dropped" if inject else "completed")

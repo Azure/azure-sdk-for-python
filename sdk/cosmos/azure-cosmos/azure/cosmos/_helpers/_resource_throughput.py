@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Look up the offer using the resource self link, then optionally replace it."""
+"""Find the offer using the resource self link, then read or replace it."""
 import asyncio  # pylint: disable=do-not-import-asyncio
 import hashlib
 import re
@@ -8,6 +8,7 @@ import time
 from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Callable, Optional, Union
 
@@ -20,7 +21,7 @@ from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
 from .._cosmos_responses import CosmosDict
-from .._diagnostic_logging import detached_operation, operation_logging
+from .._diagnostic_logging import attach_diagnostics, detached_operation, operation_logging
 from ..diagnostics import CosmosDiagnostics
 from ..exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
@@ -48,17 +49,18 @@ class _OfferMetrics:
         if response.request_count is not None:
             self.requests = (self.requests or 0) + response.request_count
 
-    def polling_diagnostics(self, error=None):
+    def polling_diagnostics(self, error=None, failed_requests=None):
         status, sub_status = self.status, self.sub_status
         activity = self.headers.get("x-ms-activity-id")
         requests = self.requests
         if error is not None and not isinstance(error, CosmosHttpResponseError):
             # A failed read without a response must not inherit the previous offer's status or activity ID.
             status = sub_status = activity = None
-            if error.__cause__ is not None:
+            count = failed_requests
+            if count is None and error.__cause__ is not None:
                 count = getattr(error.__cause__, "_cosmos_request_count", None)
-                if count is not None:
-                    requests = (requests or 0) + count
+            if count is not None:
+                requests = (requests or 0) + count
         return CosmosDiagnostics(
             "begin_replace_throughput", round((time.monotonic() - self.started) * 1000, 2),
             status, sub_status, activity, requests,
@@ -95,6 +97,13 @@ def _target(settings: Union[int, ThroughputProperties], *, include_increment: bo
     return target
 
 
+@dataclass
+class _OfferIdentity:
+    resource_link: Optional[str] = None
+    offer_link: Optional[str] = None
+    target: Optional[str] = None
+
+
 class OfferOperation:
     def __init__(self, proxy, throughput, kwargs, *, replace, resume=False):
         self.client_connection = proxy.client_connection
@@ -122,27 +131,29 @@ class OfferOperation:
         prepare(self.client_connection, operation, self.link, None, self.options, self.kwargs)
         self.metrics = _OfferMetrics()
         self.nested["_resource_metrics"] = self.kwargs["_resource_metrics"] = self.metrics
-        self.offer_link = None
-        self.target = None
-        self.resource_link = None
+        self.identity = _OfferIdentity()
 
     @contextmanager
     def reporting(self):
         try:
             yield
-        except (AzureError, ValueError) as error:
-            partial = getattr(error.__cause__, "_cosmos_offer_metrics", None)
+        except Exception as error:
+            # A credential's own error carries these values itself. Other errors carry them on their cause.
+            attributes = BaseException.__dict__["__dict__"].__get__(error)
+            partial = attributes.pop("_cosmos_offer_metrics", None)
+            if partial is None:
+                partial = getattr(error.__cause__, "_cosmos_offer_metrics", None)
             if partial is not None:
                 charge, requests = partial
                 self.metrics.add_charge(charge)
                 self.metrics.requests = (self.metrics.requests or 0) + requests
-            if not hasattr(error, "headers"):
-                error.headers = CaseInsensitiveDict()
-            self.metrics.apply(error.headers)
+            # A credential can raise the same error for several operations, and its headers describe its own
+            # request. Never add this operation's charge to them; the diagnostics report it instead.
+            if isinstance(error, (AzureError, ValueError)) and attributes.get("_cosmos_credential_error") is not True:
+                if not hasattr(error, "headers"):
+                    error.headers = CaseInsensitiveDict()
+                self.metrics.apply(error.headers)
             raise
-        finally:
-            if self.metrics.status is not None or self.metrics.charge is not None:
-                self.client_connection.last_response_headers = self.metrics.snapshot()
 
     def cached(self, proxy):
         if self.container:
@@ -150,12 +161,21 @@ class OfferOperation:
         return proxy._properties  # pylint: disable=protected-access
 
     def lookup(self, properties):
-        self.resource_link = properties["_self"]
+        self.identity.resource_link = properties["_self"]
         if self.container:
             self.options["containerRID"] = properties["_rid"]
         query = {"query": "SELECT * FROM root r WHERE r.resource=@link",
                  "parameters": [{"name": "@link", "value": properties["_self"]}]}
         return self.client_connection, "get_throughput", self.link, query, self.options, self.kwargs
+
+    def read(self, offer):
+        # The query reply may not say that a change is pending, so read the offer itself.
+        self.identity.offer_link = offer["_self"]
+        return self.client_connection, "read_offer", self.identity.offer_link, None, self.options, self.kwargs
+
+    def pending(self) -> bool:
+        return (self.metrics.status == 202
+                or self.metrics.headers.get("x-ms-offer-replace-pending", "").lower() == "true")
 
     def token_prefix(self, target: str) -> str:
         endpoint = self.client_connection.url_connection.rstrip("/").lower()
@@ -163,7 +183,8 @@ class OfferOperation:
         return f"tp2.{scope}."
 
     def continuation_token(self) -> str:
-        return f"{self.token_prefix(self.target)}{self.target}.{self.offer_link}"
+        target = self.identity.target
+        return f"{self.token_prefix(target)}{target}.{self.identity.offer_link}"
 
     def validate_scope(self, token: str) -> None:
         pattern = r"tp2\.[0-9a-f]{64}\.(m\d+|a\d+(?::\d+)?)\.offers/[\w+=-]+/?"
@@ -172,20 +193,20 @@ class OfferOperation:
             raise ValueError("Invalid throughput continuation token.")
         if not token.startswith(self.token_prefix(match.group(1))):
             raise ValueError("The throughput continuation token does not match this account or resource.")
-        self.target = match.group(1)
+        self.identity.target = match.group(1)
 
     def resume(self, properties, response) -> None:
         offers = self.offers(response)
         if len(offers) != 1 or offers[0].get("resource") != properties["_self"] or not offers[0].get("_self"):
             raise ValueError("The throughput continuation token does not match the current resource.")
         # Poll only the link returned by the resource lookup, never a link supplied by the token.
-        self.offer_link = offers[0]["_self"]
+        self.identity.offer_link = offers[0]["_self"]
 
     def replacement(self, offer):
         updated = deepcopy(offer)
         _replace_throughput(self.throughput, updated)
-        self.target = _target(self.throughput, include_increment=True)
-        self.offer_link = updated["_self"]
+        self.identity.target = _target(self.throughput, include_increment=True)
+        self.identity.offer_link = updated["_self"]
         return self.client_connection, "replace_throughput", self.link, updated, self.options, self.kwargs
 
     @contextmanager
@@ -193,10 +214,12 @@ class OfferOperation:
         kwargs = {"timeout": self.nested["timeout"], "_resource_metrics": self.metrics}
         with operation_logging(self, "read_offer", timeout=kwargs["timeout"]) as summary:
             try:
-                yield self.client_connection, "read_offer", self.offer_link, None, self.options, kwargs
+                yield self.client_connection, "read_offer", self.identity.offer_link, None, self.options, kwargs
             except (ServiceRequestError, ServiceResponseError) as error:
                 attributes = BaseException.__dict__["__dict__"].__get__(error)
-                attributes.setdefault("diagnostics", self.metrics.polling_diagnostics(error))
+                # A credential's own error doesn't carry the request count, so read it from this operation.
+                failed_requests = summary.requests if attributes.get("_cosmos_credential_error") is True else None
+                attach_diagnostics(attributes, self.metrics.polling_diagnostics(error, failed_requests))
                 raise
         summary.finish(None)
 
@@ -213,15 +236,15 @@ class OfferOperation:
             result = ThroughputProperties(properties=CosmosDict({}, response_headers=headers))
             result.is_replace_pending = True
         else:
-            offer = response if self.replace else response["Offers"][0]
-            if not isinstance(offer.get("content"), dict):
+            if not isinstance(response.get("content"), dict):
                 raise ValueError("The completed throughput response did not contain offer settings.")
-            result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
-            result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
+            result = _deserialize_throughput([CosmosDict(response, response_headers=headers)])
+            result.is_replace_pending = self.pending()
+            identity = self.identity
             if self.replace and not result.is_replace_pending and (
-                offer.get("_self", self.offer_link) != self.offer_link
-                or offer.get("resource", self.resource_link) != self.resource_link
-                or _target(result, include_increment=":" in self.target) != self.target
+                response.get("_self", identity.offer_link) != identity.offer_link
+                or response.get("resource", identity.resource_link) != identity.resource_link
+                or _target(result, include_increment=":" in identity.target) != identity.target
             ):
                 error = AzureError("The current offer does not match the requested throughput change.")
                 error.headers = headers
@@ -238,9 +261,19 @@ class OfferOperation:
     def missing(self):
         if not self.replace:
             return None
+        if self.container:
+            message = (
+                "This container has no dedicated throughput. If it shares its database's throughput, "
+                "call database.begin_replace_throughput() to change the shared throughput."
+            )
+        else:
+            message = (
+                "This database has no shared throughput. To change a container's dedicated throughput, "
+                "call container.begin_replace_throughput()."
+            )
         raise CosmosResourceNotFoundError(
             status_code=404, sub_status=SubStatusCodes.CLIENT_NO_THROUGHPUT_OFFER_FOR_RESOURCE,
-            message=f"No throughput offer to replace for {self.link}.",
+            message=message,
         )
 
 
@@ -296,7 +329,7 @@ class _OfferPolling:
                 self._status = "Failed"
 
     def _update(self, response):
-        if response is not None:
+        if not self.operation.pending():
             self._result = self._deserialize(response)
             self._status = "Succeeded"
 
@@ -332,6 +365,9 @@ class ThroughputPoller(LROPoller[ThroughputProperties]):
     while it checks the offer in the background. ``status()`` returns ``InProgress``,
     ``Succeeded`` or ``Failed``. ``done()`` reports whether polling has finished.
     Neither method sends an additional request.
+
+    ``Failed`` means the client couldn't confirm the change. The service may already
+    have applied it. Check ``get_throughput()`` before submitting another change.
 
     ``wait(timeout=...)`` waits for completion or until the specified number of
     seconds has elapsed. ``result(timeout=...)`` returns the confirmed throughput
@@ -371,6 +407,9 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
     and the event loop running while it checks the offer in the background.
     ``status()`` returns ``InProgress``, ``Succeeded`` or ``Failed``. Neither
     ``status()`` nor ``done()`` sends an additional request.
+
+    ``Failed`` means the client couldn't confirm the change. The service may already
+    have applied it. Check ``get_throughput()`` before submitting another change.
 
     Await ``wait()`` or ``result()`` to wait for completion. Each call has its
     own timeout. A wait timeout does not cancel the change. Save
@@ -482,7 +521,7 @@ def _start(proxy, op):
             matches = op.offers(offers)
             if matches:
                 if not op.replace:
-                    return op.finish(offers)
+                    return op.finish(request(*op.read(matches[0])))
                 return op.finish(request(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
@@ -525,7 +564,7 @@ async def _start_async(proxy, op):
             matches = op.offers(offers)
             if matches:
                 if not op.replace:
-                    return op.finish(offers)
+                    return op.finish(await request_async(*op.read(matches[0])))
                 return op.finish(await request_async(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break

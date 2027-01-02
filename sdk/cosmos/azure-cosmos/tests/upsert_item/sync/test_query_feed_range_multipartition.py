@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, documents, http_constants
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common.feed_ranges import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_setup_client
 from config.settings import unique_database_id
@@ -50,7 +50,7 @@ class TestFeedRangeMultiPartition:
 
     def _check_paging(self, db, *, resume_via_partition_key):
         container_id = "FeedRangeMultiPartitionFullPK-" + str(uuid.uuid4())
-        created_container = db.create_container_if_not_exists(
+        created_container = db.create_container(
             id=container_id,
             partition_key=PartitionKey(path=['/state', '/city', '/zipcode'], kind=documents.PartitionKind.MultiHash),
             offer_throughput=400,

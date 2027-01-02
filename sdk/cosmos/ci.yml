@@ -44,6 +44,8 @@ extends:
     TestMarkArgument: cosmosCustomerWheel
     # Each Standard test job also compiles and runs the Cargo tests.
     TestTimeoutInMinutes: 240
+    BeforePublishSteps:
+    - template: /sdk/cosmos/templates/linux-completion-tests.yml
     BeforeTestSteps:
     # Most emulator tests count SDK operations or inject faults, which needs a wheel built with test probes.
     - template: /sdk/cosmos/templates/prepare-test-probes.yml

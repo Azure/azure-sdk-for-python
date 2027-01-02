@@ -18,15 +18,19 @@ words:
   - activityid
   - appidacr
   - AQAAAA
+  - AQAAAAIAAAA
   - AQAAAIABAAA
   - AQAAAIABAAABAAAAAAAAAA
   - AQAAAJ
   - archs
+  - armv
+  - AWSLC
   - cdfg
   - cdylib
   - cfgs
   - clippy
   - colls
+  - cyclonedx
   - DBA's
   - dedup
   - dedupe
@@ -45,10 +49,16 @@ words:
   - GLSN
   - hdrh
   - hdrhistogram
+  - inmem
   - iscanary
   - iscontinuationexpected
   - isquery
+  - itoa
+  - kwtype
+  - licen
   - llsn
+  - miniz
+  - mpmc
   - mpsc
   - msrust
   - msrustup
@@ -63,6 +73,7 @@ words:
   - mytext
   - myval
   - NBLCK
+  - newpk
   - nocapture
   - noconftest
   - offerenableruperminutethroughput
@@ -77,20 +88,23 @@ words:
   - ppcb
   - prange
   - puccinialin
+  - pybacked
   - pyclass
   - pyfn
   - pyfunction
   - pymodule
+  - pyobject
   - qlist
   - RDFE
   - reencoding
   - referer
   - reindexing
   - rerank
-  - reranker
   - responsecontinuationtokenlimitinkb
+  - rlib
   - rntbd
   - rustc
+  - sboms
   - sdists
   - serde
   - sessionlsn
@@ -105,16 +119,22 @@ words:
   - udfff
   - ufffd
   - unconfigure
+  - unconfigured
   - undoc
+  - unhexlify
   - uninlined
   - UNLCK
   - unraisable
   - unraisablehook
   - unreachability
   - unstarted
+  - untracks
   - Upserts
   - vals
   - xjwm
+  - zmij
+  - ZZAA
+  - ZZAAIAAAA
 overrides:
   - filename:
       - azure-cosmos/**/*.sh

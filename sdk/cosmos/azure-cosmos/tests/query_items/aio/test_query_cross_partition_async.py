@@ -114,13 +114,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         iter_list = [item async for item in query_iterable]
         assert iter_list[0]['id'] == doc_id
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "query metrics header is missing"
-                        ". The query ran.")
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in self.created_container.client_connection.last_response_headers
-        metrics_header = self.created_container.client_connection.last_response_headers[metrics_header_name]
+        metrics_header = query_iterable.get_response_headers()[http_constants.HttpHeaders.QueryMetrics]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         assert len(metrics) > 1
@@ -150,7 +144,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1000" in query_advice
 
@@ -160,7 +154,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1002" in query_advice
 
@@ -170,7 +164,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1003" in query_advice
 
@@ -180,7 +174,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1004" in query_advice
 
@@ -190,7 +184,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1007" in query_advice
 
@@ -200,7 +194,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1008" in query_advice
 
@@ -210,7 +204,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1009" in query_advice
 
@@ -306,7 +300,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         print("Test done")
 
     async def test_cross_partition_query_response_headers_async(self):
-        created_collection_ref = await self.key_db.create_container_if_not_exists(
+        created_collection_ref = await self.key_db.create_container(
             id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000

@@ -41,5 +41,5 @@ async def feed_range_from_partition_key(container, partition_key: Any, deadline:
     prepared, context = prepare_from_partition_key(container.container_link, partition_key)
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
         connection, prepared, deadline, context, enforce_timeout=True)
-    response, result = finish(raw, prepared, deadline, context, connection)
+    response, result = finish(raw, prepared, deadline, context)
     return CosmosDict(result, response_headers=response.headers)

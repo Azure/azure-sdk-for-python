@@ -35,6 +35,22 @@ def check_routing(surface, test_data):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def _delete(surface, options, call_options):
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    if surface == "async":
+        async def delete():
+            async with AsyncClient(**options) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                await container.delete_all_items_by_partition_key("target", **call_options)
+        asyncio.run(delete())
+    else:
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            container.delete_all_items_by_partition_key("target", **call_options)
+
+
 def run(surface, client_exclusions, request_exclusions, expected):
     """Send the delete with the given exclusions and check which region received it.
 
@@ -42,8 +58,7 @@ def run(surface, client_exclusions, request_exclusions, expected):
     account it always goes to the write region.
     """
     os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
-    from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
-    from azure.cosmos.aio import CosmosClient as AsyncClient
+    from azure.cosmos import ConnectionPoolOptions, CosmosRuntime
 
     def account():
         locations = [{"name": region, "databaseAccountEndpoint": server.endpoint} for region, server in servers]
@@ -52,6 +67,8 @@ def run(surface, client_exclusions, request_exclusions, expected):
 
     def respond(request):
         if request.method == "POST" and request.path.rstrip("/").endswith("/operations/partitionkeydelete"):
+            if "content-length" not in request.headers and "transfer-encoding" not in request.headers:
+                return 411, {"message": "Partition deletion requires a framed POST."}
             return 200, {}
         return item_response(request)
 
@@ -60,20 +77,27 @@ def run(surface, client_exclusions, request_exclusions, expected):
         servers = [(PRIMARY, first), (SECONDARY, second)]
         for multi_write in (True, False):
             runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
-            options = dict(runtime=runtime, preferred_locations=BOTH, excluded_locations=client_exclusions, timeout=5)
+            options = dict(url=first.endpoint, credential="ZmFrZQ==", runtime=runtime, preferred_locations=BOTH,
+                           excluded_locations=client_exclusions, timeout=5)
             call_options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
             for _, server in servers:
                 server.requests.clear()
-            if surface == "async":
-                async def delete():
-                    async with AsyncClient(first.endpoint, "ZmFrZQ==", **options) as client:
-                        container = client.get_database_client("db").get_container_client("coll")
-                        await container.delete_all_items_by_partition_key("target", **call_options)
-                asyncio.run(delete())
-            else:
-                with CosmosClient(first.endpoint, "ZmFrZQ==", **options) as client:
-                    container = client.get_database_client("db").get_container_client("coll")
-                    container.delete_all_items_by_partition_key("target", **call_options)
-            received = [region for region, server in servers for r in server.requests
-                        if r.method == "POST" and r.path.rstrip("/").endswith("/operations/partitionkeydelete")]
-            assert received == [expected if multi_write else PRIMARY], (multi_write, received, expected)
+            _delete(surface, options, call_options)
+            [(region, request)] = [
+                (region, r) for region, server in servers for r in server.requests
+                if r.method == "POST" and r.path.rstrip("/").endswith("/operations/partitionkeydelete")
+            ]
+            assert region == (expected if multi_write else PRIMARY)
+            assert request.headers.get("content-length") == "0"
+            assert "transfer-encoding" not in request.headers
+            assert request.body == b""
+
+
+def run_fallback(surface):
+    from _failover_test_gateway import failover_gateway
+
+    listeners = {}
+    with failover_gateway(200, regions=(PRIMARY,), listeners=listeners) as (options, attempts, _):
+        _delete(surface, options, {})
+        assert listeners[PRIMARY].refused_http2
+        assert attempts == [(PRIMARY, 200)]

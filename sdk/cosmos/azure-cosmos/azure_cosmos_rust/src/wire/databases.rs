@@ -6,7 +6,7 @@
 //! These calls need only a database name. They do not look up a container or
 //! use a partition key. List and query return one page at a time.
 
-use std::sync::Arc;
+use std::{future::Future, sync::Arc, time::Duration};
 
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -15,22 +15,21 @@ use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::CosmosError,
     models::{CosmosOperation, CosmosResponse, DatabaseReference},
-    options::{ContentResponseOnWrite, OperationOptions},
+    options::ContentResponseOnWrite,
 };
 
 use super::deadline::{parse_remaining_timeout, with_page_timeout, with_timeout_error};
 use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
-use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
+use super::request::RequestHeadersAndOptions;
 use super::response::{
     tuple_from_database_feed_result, tuple_from_query_databases_result, tuple_from_result,
 };
 
-/// Create a database. Used by `CosmosClient.create_database` and
-/// `CosmosClient.create_database_if_not_exists`.
+/// Create a database. Used by `CosmosClient.create_database`.
 pub(crate) fn run_create_database_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -43,7 +42,7 @@ pub(crate) fn run_create_database_operation<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_create_database_future(driver, modifiers, body_bytes),
+                run_create_database_future(driver, request_settings, body_bytes),
                 "Database creation timed out",
             )
         },
@@ -56,7 +55,7 @@ pub(crate) fn run_create_database_operation<'py>(
 pub(crate) fn run_create_database_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -69,7 +68,7 @@ pub(crate) fn run_create_database_operation_async<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_create_database_future(driver, modifiers, body_bytes),
+                run_create_database_future(driver, request_settings, body_bytes),
                 "Database creation timed out",
             )
         },
@@ -77,12 +76,11 @@ pub(crate) fn run_create_database_operation_async<'py>(
     )
 }
 
-/// Read a database. Used by `DatabaseProxy.read` and
-/// `CosmosClient.create_database_if_not_exists`.
+/// Read a database. Used by `DatabaseProxy.read`.
 pub(crate) fn run_read_database_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -95,7 +93,7 @@ pub(crate) fn run_read_database_operation<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_read_database_future(driver, modifiers, database_id),
+                run_read_database_future(driver, request_settings, database_id),
                 "Database read timed out",
             )
         },
@@ -108,7 +106,7 @@ pub(crate) fn run_read_database_operation<'py>(
 pub(crate) fn run_read_database_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -121,7 +119,7 @@ pub(crate) fn run_read_database_operation_async<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_read_database_future(driver, modifiers, database_id),
+                run_read_database_future(driver, request_settings, database_id),
                 "Database read timed out",
             )
         },
@@ -133,7 +131,7 @@ pub(crate) fn run_read_database_operation_async<'py>(
 pub(crate) fn run_delete_database_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -146,7 +144,7 @@ pub(crate) fn run_delete_database_operation<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_delete_database_future(driver, modifiers, database_id),
+                run_delete_database_future(driver, request_settings, database_id),
                 "Database deletion timed out",
             )
         },
@@ -159,7 +157,7 @@ pub(crate) fn run_delete_database_operation<'py>(
 pub(crate) fn run_delete_database_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -172,7 +170,7 @@ pub(crate) fn run_delete_database_operation_async<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                run_delete_database_future(driver, modifiers, database_id),
+                run_delete_database_future(driver, request_settings, database_id),
                 "Database deletion timed out",
             )
         },
@@ -185,7 +183,7 @@ pub(crate) fn run_delete_database_operation_async<'py>(
 pub(crate) fn run_list_databases_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     operation_name: &str,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -194,15 +192,7 @@ pub(crate) fn run_list_databases_operation<'py>(
         py,
         driver_handle,
         operation_name,
-        // The time limit starts when the task first runs, not when it is created.
-        move |driver| async move {
-            with_timeout_error(
-                timeout,
-                run_list_databases_future(driver, modifiers),
-                "Database listing timed out",
-            )
-            .await
-        },
+        move |driver| run_list_databases_future(driver, request_settings, timeout),
         |py, result| tuple_from_database_feed_result(py, result?),
     )
 }
@@ -212,7 +202,7 @@ pub(crate) fn run_list_databases_operation<'py>(
 pub(crate) fn run_list_databases_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     operation_name: &str,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -221,15 +211,7 @@ pub(crate) fn run_list_databases_operation_async<'py>(
         py,
         driver_handle,
         operation_name,
-        // The time limit starts when the task first runs, not when it is created.
-        move |driver| async move {
-            with_timeout_error(
-                timeout,
-                run_list_databases_future(driver, modifiers),
-                "Database listing timed out",
-            )
-            .await
-        },
+        move |driver| run_list_databases_future(driver, request_settings, timeout),
         |py, result| tuple_from_database_feed_result(py, result?),
     )
 }
@@ -239,7 +221,7 @@ pub(crate) fn run_list_databases_operation_async<'py>(
 pub(crate) fn run_query_databases_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -252,7 +234,7 @@ pub(crate) fn run_query_databases_operation<'py>(
         move |driver| {
             with_page_timeout(
                 timeout,
-                run_query_databases_future(driver, modifiers, body_bytes),
+                run_query_databases_future(driver, request_settings, body_bytes),
             )
         },
         |py, result| tuple_from_query_databases_result(py, result?),
@@ -264,7 +246,7 @@ pub(crate) fn run_query_databases_operation<'py>(
 pub(crate) fn run_query_databases_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -277,69 +259,45 @@ pub(crate) fn run_query_databases_operation_async<'py>(
         move |driver| {
             with_page_timeout(
                 timeout,
-                run_query_databases_future(driver, modifiers, body_bytes),
+                run_query_databases_future(driver, request_settings, body_bytes),
             )
         },
         |py, result| tuple_from_query_databases_result(py, result?),
     )
 }
 
-/// Add the activity ID and session token when given, and build the request
-/// options.
-fn prepare_database_operation(
-    op: CosmosOperation,
-    modifiers: RequestHeadersAndOptions,
-    content_response: Option<ContentResponseOnWrite>,
-) -> (CosmosOperation, OperationOptions) {
-    let op = with_request_ids(op, modifiers.activity_header, modifiers.session_header);
-    let options = build_operation_options(
-        content_response,
-        modifiers.excluded_regions_value,
-        modifiers.configured_driver_timeout_policy,
-        modifiers.availability_strategy,
-        modifiers.throughput_control,
-        modifiers.utf8_decoding_mode,
-        modifiers
-            .read_consistency_strategy
-            .filter(|_| op.is_read_only()),
-        modifiers.custom_headers,
-    );
-    (op, options)
-}
-
 /// Send the create-database request to the service backend.
 async fn run_create_database_future(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
 ) -> Result<CosmosResponse, CosmosError> {
     let op = CosmosOperation::create_database(driver.account().clone()).with_body(body_bytes);
-    let (op, options) =
-        prepare_database_operation(op, modifiers, Some(ContentResponseOnWrite::Enabled));
+    let (op, options) = request_settings.into_operation(op, Some(ContentResponseOnWrite::Enabled));
     driver.execute_singleton_operation(op, options).await
 }
 
 /// Read a database by name.
 async fn run_read_database_future(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
 ) -> Result<CosmosResponse, CosmosError> {
     let database = DatabaseReference::from_name(driver.account().clone(), database_id);
     let (op, options) =
-        prepare_database_operation(CosmosOperation::read_database(database), modifiers, None);
+        request_settings.into_operation(CosmosOperation::read_database(database), None);
     driver.execute_singleton_operation(op, options).await
 }
 
 /// Delete a database by name.
 async fn run_delete_database_future(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     database_id: String,
 ) -> Result<CosmosResponse, CosmosError> {
     let database = DatabaseReference::from_name(driver.account().clone(), database_id);
     let (op, options) =
-        prepare_database_operation(CosmosOperation::delete_database(database), modifiers, None);
+        request_settings.into_operation(CosmosOperation::delete_database(database), None);
     driver.execute_singleton_operation(op, options).await
 }
 
@@ -347,28 +305,57 @@ async fn run_delete_database_future(
 /// page to return.
 async fn fetch_database_page(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     op: CosmosOperation,
 ) -> Result<Option<CosmosResponse>, CosmosError> {
-    let (op, options) = prepare_database_operation(op, modifiers, None);
+    let (op, options) = request_settings.into_operation(op, None);
     driver.execute_operation(op, options).await
 }
 
-/// Read one page of all databases in the account.
-async fn run_list_databases_future(
+/// Start the page deadline before the driver task is scheduled.
+fn run_list_databases_future(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
-) -> Result<Option<CosmosResponse>, CosmosError> {
-    let op = CosmosOperation::read_all_databases(driver.account().clone());
-    fetch_database_page(driver, modifiers, op).await
+    request_settings: RequestHeadersAndOptions,
+    timeout: Option<Duration>,
+) -> impl Future<Output = PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
+    with_timeout_error(
+        timeout,
+        async move {
+            let op = CosmosOperation::read_all_databases(driver.account().clone());
+            fetch_database_page(driver, request_settings, op).await
+        },
+        "Database listing timed out",
+    )
 }
 
 /// Return one page of databases that match the query body.
 async fn run_query_databases_future(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
 ) -> Result<Option<CosmosResponse>, CosmosError> {
     let op = CosmosOperation::query_databases(driver.account().clone()).with_body(body_bytes);
-    fetch_database_page(driver, modifiers, op).await
+    fetch_database_page(driver, request_settings, op).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{account, connect, single_region_emulator};
+    use pyo3::exceptions::PyTimeoutError;
+
+    #[tokio::test(start_paused = true)]
+    async fn list_databases_counts_scheduling_delay_against_the_page_timeout() {
+        Python::initialize();
+        let (emulator, url) = single_region_emulator("list-databases.emulator.local", "db", None);
+        let driver = connect(emulator.runtime_builder(), account(url)).await;
+        let page = run_list_databases_future(
+            driver,
+            RequestHeadersAndOptions::for_tests(),
+            Some(Duration::from_millis(5)),
+        );
+        tokio::time::advance(Duration::from_millis(6)).await;
+        let error = page.await.unwrap_err();
+        Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+    }
 }

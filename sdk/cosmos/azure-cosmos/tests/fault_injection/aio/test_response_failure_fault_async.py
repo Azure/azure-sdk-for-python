@@ -12,7 +12,7 @@ from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import _rust, exceptions
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_control, assert_route, emit
 from fault_injection._response_failure import OPERATION_TIMEOUT, assert_response_failure, response_failure_rule
 
@@ -37,7 +37,7 @@ async def test_point_read_response_failure_async(owned_target, inject):
         container = client.get_database_client(database_id).get_container_client(observer.id)
         await container.read(timeout=30)
         assert await fault_rule_hit_count_async(client, rule_id) == 0
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         error, returned = None, None
         start = time.perf_counter()
         try:
@@ -46,7 +46,7 @@ async def test_point_read_response_failure_async(owned_target, inject):
                 ServiceRequestError, ServiceResponseError, TimeoutError) as caught:
             error = caught
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = await fault_rule_hit_count_async(client, rule_id)
         emit("response_failure", surface="async", inject=inject, database_id=database_id,
              rule_id=rule_id, elapsed=elapsed, hits=hits,
