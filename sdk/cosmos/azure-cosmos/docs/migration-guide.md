@@ -409,6 +409,10 @@ After `delete_database()`, `delete_container()` or `delete_item()`, don't
 check for `None`. A successful delete returns an empty `CosmosDict`. You can
 still read its response headers.
 
+Remove `no_response` from `delete_item()` calls. v4 accepted it but never
+returned the deleted item. vNext raises `TypeError` even if you pass
+`no_response=False` or `no_response=None`.
+
 For `read_items`, pass a list or tuple of `(item ID, partition key)` pairs.
 Remove `max_concurrency` and `executor`.
 
@@ -590,8 +594,15 @@ write itself.
 
 vNext rejects `If-None-Match` on `upsert_item`, `replace_item`, `patch_item` and
 `delete_item`, including `MatchConditions.IfMissing` and `MatchConditions.IfModified`.
-Use `create_item` to avoid overwriting an existing item. To protect the version
-you read, pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`.
+Use `create_item` to avoid overwriting an existing item.
+
+Check whether your app sets `If-Match` in `initial_headers` on `replace_item()`
+or `delete_item()`. v4 could replace or delete an order even when the ETag no
+longer matched. vNext checks the ETag and raises `CosmosAccessConditionFailedError`
+(412) if the order has changed.
+
+To replace or delete only the version your app read, pass `etag=order["_etag"]`
+and `match_condition=MatchConditions.IfNotModified`. This works in both versions.
 
 **An ETag doesn't stop `upsert_item` from recreating a deleted item.** Suppose
 your app reads `order-42`, and then another app changes or deletes it. With
@@ -885,16 +896,36 @@ order stays Shipped.
 After a timeout, `ServiceResponseError`, `DecodeError`, or an unexpected 404, 409 or
 412, check what was saved before repeating the batch.
 
-vNext rejects `patch` entries in a batch. Use `patch_item` separately
-only if the patch doesn't need to commit or roll back with the other operations.
+vNext rejects `patch` entries in `execute_item_batch()`. If your batch uses
+`patch` to update an order and `create` to save a receipt, use `patch_item()`
+separately only if it's acceptable for the order to change without a receipt.
+
+To keep both changes in one transaction, read the order, update it in your app,
+and include `replace` and `create` in the same batch. Set `if_match_etag` on
+`replace` to the order's `_etag` from the read. If another app changed the
+order in the meantime, the replacement fails with 412 and the batch doesn't
+create the receipt.
+
+Check the IDs your app uses in batches. v4 could save an item with an ID such
+as `order/42`. vNext rejects the entire batch with HTTP 400 if an ID contains
+`/`, `\`, `?`, `#`, a tab, a line feed or a carriage return, or is exactly
+`.` or `..`.
 
 See how to run a transactional batch:
 [Sync example](../samples/transactional_batch.py) |
 [Async example](../samples/transactional_batch_async.py).
 
-For `delete_all_items_by_partition_key`, pass the full partition key through
-`partition_key`. Remove `no_response`, `content_type`, `utf8_decoding_mode`,
-and headers that specify a partition key or partition-key range.
+A successful `delete_all_items_by_partition_key()` call now returns an empty
+`CosmosDict` instead of `None`. Don't use the return value to decide whether
+all the items are gone. Cosmos DB deletes them in the background.
+
+Pass the full partition key through `partition_key`. If your app passes an
+empty list (`[]`), vNext raises `ValueError` before sending the request.
+v4 sent the request and raised `CosmosHttpResponseError` (400). Update any
+error handling that expects only the service error.
+
+Remove `no_response`, `content_type`, `utf8_decoding_mode`, and headers that
+specify a partition key or partition-key range.
 
 An item's ETag can't protect a partition-wide delete. v4 accepted `etag` with
 `MatchConditions.IfNotModified`, but deleted the orders even when the ETag was
