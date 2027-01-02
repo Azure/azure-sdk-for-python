@@ -27,13 +27,16 @@ _TRIGGER_ERROR = "{} is not supported: triggers are excluded from this SDK."
 
 
 def reject_unsupported_header(name: str, *, supports_read_consistency: bool = True) -> None:
-    if name.lower() in ("x-ms-consistency-level", "x-ms-cosmos-read-consistency-strategy"):
+    lowered = name.lower()
+    if lowered in ("x-ms-documentdb-is-upsert", "x-ms-documentdb-isquery"):
+        raise TypeError(f"{name} is not supported; the method determines the operation.")
+    if lowered in ("x-ms-consistency-level", "x-ms-cosmos-read-consistency-strategy"):
         if not supports_read_consistency:
             raise TypeError(f"Omit {name}; this operation has no per-call replacement.")
         raise TypeError(f"{name} is not supported; use read_consistency_strategy instead.")
-    if name.lower() == "x-ms-cosmos-intended-collection-rid":
+    if lowered == "x-ms-cosmos-intended-collection-rid":
         raise TypeError("x-ms-cosmos-intended-collection-rid is not supported.")
-    if name.lower() in (
+    if lowered in (
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",
         "x-ms-documentdb-pre-trigger-exclude",

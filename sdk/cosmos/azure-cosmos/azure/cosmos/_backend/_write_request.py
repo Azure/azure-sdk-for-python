@@ -48,6 +48,26 @@ _UNSUPPORTED = frozenset({
 })
 
 
+def _check_write_content_type(op, value):
+    # The gateway can interpret a write body as a query based on the media type alone.
+    if str(value).partition(";")[0].strip().lower() in ("application/query+json", "application/sql"):
+        raise TypeError(f"{op}() does not support a query content type. Omit content_type or Content-Type.")
+
+
+def _collect_write_headers(op, headers, conditions):
+    if not isinstance(headers, Mapping):
+        raise TypeError("initial_headers must be a mapping.")
+    for key, value in headers.items():
+        if not isinstance(key, str):
+            raise TypeError("Request header names must be strings.")
+        reject_unsupported_header(key, supports_read_consistency=False)
+        name = key.lower()
+        if name == "content-type":
+            _check_write_content_type(op, value)
+        elif name in ("if-match", "if-none-match") and value is not None:
+            conditions.append((name, value))
+
+
 def validate_write_options(op, kwargs):
     """Check feed_options even when request_options is given.
 
@@ -57,16 +77,6 @@ def validate_write_options(op, kwargs):
     :param dict kwargs: The keyword arguments passed to the write operation.
     """
     conditions = []
-
-    def collect_headers(headers):
-        if not isinstance(headers, Mapping):
-            raise TypeError("initial_headers must be a mapping.")
-        for key, value in headers.items():
-            if not isinstance(key, str):
-                raise TypeError("Request header names must be strings.")
-            reject_unsupported_header(key, supports_read_consistency=False)
-            if key.lower() in ("if-match", "if-none-match") and value is not None:
-                conditions.append((key.lower(), value))
 
     def collect_condition(condition, source):
         if condition is not None:
@@ -86,6 +96,8 @@ def validate_write_options(op, kwargs):
             raise TypeError(f"{op}() options must be a mapping.")
         for key in opts:
             reject_trigger_option(key)
+            if key in ("content_type", "contentType") and opts[key] is not None:
+                _check_write_content_type(op, opts[key])
             if key in _UNSUPPORTED or (
                 op in _DELETES and key in ("no_response", "responsePayloadOnWriteDisabled")
             ) or (
@@ -99,9 +111,9 @@ def validate_write_options(op, kwargs):
                 raise TypeError(f"{op}() does not support option {public!r}.")
         for name in ("initial_headers", "initialHeaders"):
             if opts.get(name) is not None:
-                collect_headers(opts[name])
+                _collect_write_headers(op, opts[name], conditions)
         if opts is not kwargs:
-            collect_headers(opts)
+            _collect_write_headers(op, opts, conditions)
             collect_condition(opts.get("accessCondition"), "accessCondition")
     collect_condition(kwargs.pop("access_condition", None), "access_condition")
     for key in ("if_match", "if_none_match"):

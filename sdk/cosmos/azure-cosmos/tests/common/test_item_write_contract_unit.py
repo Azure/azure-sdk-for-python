@@ -433,7 +433,7 @@ def test_options_for_other_operations_are_rejected_before_sending(writes, operat
 @pytest.mark.parametrize("operation,header", [
     (operation, header)
     for operation in _ALL_WRITES
-    for header in ("If-None-Match", "If-Match")
+    for header in ("If-None-Match", "If-Match", "X-MS-DocumentDB-Is-Upsert", "x-ms-documentdb-isquery")
     if not (header == "If-Match" and operation != "create_item")
 ])
 def test_headers_for_other_operations_are_rejected_before_sending(writes, operation, header):
@@ -442,6 +442,18 @@ def test_headers_for_other_operations_are_rejected_before_sending(writes, operat
     with pytest.raises(TypeError, match=f"(?i){header}"):
         writes.call(operation, *_args(operation), **kwargs)
     assert headers == {header: "1"}
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
+@pytest.mark.parametrize("kwargs", [
+    {"content_type": "application/query+json"},
+    {"initial_headers": {"cOnTeNt-TyPe": "Application/Query+Json; charset=utf-8"}},
+    {"initial_headers": {"Content-Type": "application/sql"}},
+])
+def test_item_write_rejects_query_content_type_before_sending(writes, operation, kwargs):
+    with pytest.raises(TypeError, match="(?i)content.?type"):
+        writes.call(operation, *_args(operation), **kwargs)
     assert writes.nothing_sent
 
 

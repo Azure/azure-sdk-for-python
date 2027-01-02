@@ -640,13 +640,13 @@ def test_hedging_concurrency_options_are_refused(client_module, setup_spies, fro
     {"headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE": "validateOrder"}},
     {"headers": {"x-ms-documentdb-post-trigger-exclude": "auditOrder"}},
     {"headers": {"x-ms-consistency-level": "Session"}},
+    {"headers": {"X-MS-DocumentDB-Is-Upsert": "True"}},
+    {"headers": {"x-ms-documentdb-isquery": "False"}},
 ])
 def test_constructor_rejects_unsupported_inputs_before_any_setup(
     client_module, setup_spies, from_connection_string, options,
 ):
-    """threshold_steps_ms, trigger options, trigger headers and the consistency header
-    are refused when the client is created, before any setup.
-    """
+    """Unsupported options and reserved headers fail before client setup."""
     with pytest.raises(TypeError, match="not supported"):
         construct(client_module, from_connection_string, **options)
     assert_no_setup(setup_spies)
