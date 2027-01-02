@@ -1443,6 +1443,45 @@ class TestStorageAppendBlob(StorageRecordedTestCase):
         assert blob_properties.etag == append_resp.get("etag")
         assert blob_properties.last_modified == append_resp.get("last_modified")
 
+    @pytest.mark.live_test_only
+    @BlobPreparer()
+    def test_append_blob_upload_parallel_with_access_conditions(self, **kwargs):
+        storage_account_name = kwargs.pop("storage_account_name")
+        storage_account_key = kwargs.pop("storage_account_key")
+
+        # parallel tests introduce random order of requests, can only run live
+        bsc = BlobServiceClient(
+            self.account_url(storage_account_name, "blob"), storage_account_key.secret, max_block_size=4 * 1024
+        )
+        self._setup(bsc)
+        blob = self._create_blob(bsc, tags={"tag1": "firsttag"})
+        data = self.get_random_bytes(LARGE_BLOB_SIZE)
+
+        # Act / Assert
+        with pytest.raises(ResourceModifiedError):
+            blob.upload_blob(
+                data,
+                blob_type=BlobType.AppendBlob,
+                max_concurrency=2,
+                if_tags_match_condition="\"tag1\"='wrongtag'",
+            )
+        with pytest.raises(ResourceModifiedError):
+            blob.upload_blob(
+                data,
+                blob_type=BlobType.AppendBlob,
+                max_concurrency=2,
+                etag="0x111111111111111",
+                match_condition=MatchConditions.IfNotModified,
+            )
+        with pytest.raises(ResourceModifiedError):
+            blob.upload_blob(
+                data,
+                blob_type=BlobType.AppendBlob,
+                max_concurrency=2,
+                if_unmodified_since=datetime.utcnow() - timedelta(days=1),
+            )
+        self.assertBlobEqual(blob, b"")
+
     @BlobPreparer()
     @recorded_by_proxy
     def test_append_blob_from_text(self, **kwargs):

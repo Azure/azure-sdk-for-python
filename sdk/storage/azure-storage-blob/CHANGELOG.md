@@ -15,6 +15,7 @@
 ### Bugs Fixed
 - Fixed an issue where `BlobClient.commit_block_list` sent every block in the `Latest` list of the request, ignoring `BlobBlock.state`. Blocks with `BlockState.COMMITTED` or `BlockState.UNCOMMITTED` are now sent as `Committed` or `Uncommitted`.
 - Fixed an issue where `generate_blob_sas` and `generate_container_sas` silently ignored `request_headers` and `request_query_params` when signing with an account key. Doing so now results in a `ValueError` as these keywords are only supported with a `user_delegation_key`.
+- Fixed an issue where `BlobClient.upload_blob` with `blob_type=BlobType.AppendBlob` and `max_concurrency` greater than 1 silently ignored the `etag`, `match_condition`, `if_modified_since`, `if_unmodified_since`, and `if_tags_match_condition` keywords. These access conditions are now sent with each Append Block request, matching the behavior when `max_concurrency` is 1.
 
 ## 12.32.0b1 (2026-11-05)
 
