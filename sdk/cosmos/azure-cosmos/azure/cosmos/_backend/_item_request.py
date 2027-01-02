@@ -136,9 +136,11 @@ _RESERVED_FEED_HEADERS = frozenset({
     "x-ms-documentdb-responsecontinuationtokenlimitinkb",
 })
 
-_RANGE_ROUTING_HEADERS = frozenset({"x-ms-start-epk", "x-ms-end-epk", "x-ms-read-key-type"})
+_RANGE_ROUTING_HEADERS = frozenset({
+    "x-ms-start-epk", "x-ms-end-epk", "x-ms-read-key-type", "x-ms-documentdb-partitionkeyrangeid",
+})
 _READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | _RANGE_ROUTING_HEADERS | {
-    "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+    "if-none-match", "if-match", "x-ms-documentdb-partitionkey",
     "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
 }
 _BATCH_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {"x-ms-max-item-count"}

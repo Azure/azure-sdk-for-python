@@ -751,7 +751,7 @@ def test_invalid_feed_range_fails_before_any_request(feed, feed_range, error, me
 
 
 def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
-    feed.connection.item_client._config["headers"] = {"x-client": "2"}
+    feed.connection.item_client._config["headers"] = {"x-client": "2", "X-Ms-DocumentDB-PartitionKeyRangeId": "77"}
     pager = feed.proxy.query_items_change_feed(initial_headers={"x-custom": "1"})
     iterator, read = feed.page_iterator(pager)
     read()
@@ -1048,6 +1048,7 @@ def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
     ("X-Ms-Start-Epk", "00"),
     ("x-ms-end-epk", "01"),
     ("X-MS-READ-KEY-TYPE", "EffectivePartitionKeyRange"),
+    ("X-Ms-DocumentDB-PartitionKeyRangeId", "77"),
 ])
 def test_range_routing_headers_are_rejected_before_paging(feed, name, value):
     with pytest.raises(TypeError, match=name.lower()):
