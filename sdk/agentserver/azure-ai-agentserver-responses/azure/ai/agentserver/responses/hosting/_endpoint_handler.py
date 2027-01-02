@@ -67,7 +67,7 @@ from ..models.runtime import (
 )
 from ..store._base import ResponseProviderProtocol, ResponseStoreCorruptionError
 from ..store._foundry_errors import FoundryApiError, FoundryBadRequestError, FoundryResourceNotFoundError
-from ..streaming._sse import encode_sse_any_event, with_keep_alive
+from ..streaming._sse import _encode_replay_stream, with_keep_alive
 from ..streaming._state_machine import _normalize_lifecycle_events
 from ._execution_context import _ExecutionContext
 from ._observability import (
@@ -1540,8 +1540,8 @@ class _ResponseEndpointHandler:  # pylint: disable=too-many-instance-attributes
                 # on the bg+stream path but older eviction-race conditions
                 # may leave it unset; the registry lookup is idempotent.
                 stream = await streams.get_or_create(derive_lifecycle_id(record.response_id, record.user_id_key))
-            async for event in stream.subscribe(after=_cursor):
-                yield encode_sse_any_event(event)
+            async for frame in _encode_replay_stream(stream, after=_cursor):
+                yield frame
 
         return StreamingResponse(
             with_keep_alive(_stream_from_subject(), self._runtime_options.sse_keep_alive_interval_seconds),
@@ -1609,8 +1609,8 @@ class _ResponseEndpointHandler:  # pylint: disable=too-many-instance-attributes
 
         async def _stream_events():
             try:
-                async for event in stream.subscribe(after=_cursor):
-                    yield encode_sse_any_event(event)
+                async for frame in _encode_replay_stream(stream, after=_cursor):
+                    yield frame
             except EventStreamNotFoundError:
                 return
 

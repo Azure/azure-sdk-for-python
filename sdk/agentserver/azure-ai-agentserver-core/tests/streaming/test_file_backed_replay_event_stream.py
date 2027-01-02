@@ -15,6 +15,7 @@ TEST is acceptable; the real-signal discipline applies to E2E.
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import multiprocessing
 import os
@@ -928,6 +929,51 @@ class TestAtomicEmitCloseFileBacked:
         terminal = json.loads(lines[-1])
         assert terminal.get("__terminal__") is True
         await s._on_delete()
+
+
+@pytest.mark.parametrize("operation", ["emit", "emit-and-close", "close"])
+async def test_write_failure_drains_and_wakes_replay_readers(tmp_path: Path, monkeypatch, operation: str) -> None:
+    stream = FileBackedReplayEventStream(path=tmp_path / "failed.jsonl", cursor_fn=lambda event: event["n"])
+    await stream.emit({"n": 1})
+    waiting_reader = aiter(stream.subscribe(after=1))
+    queued_reader = aiter(stream.subscribe(after=1))
+
+    async def finish_waiting_reader():
+        with pytest.raises(OSError):
+            async for _ in waiting_reader:
+                pass
+
+    waiter = asyncio.create_task(finish_waiting_reader())
+    await asyncio.sleep(0)
+    await stream.emit({"n": 2})
+    await asyncio.sleep(0)
+
+    def fail_fsync(_fd):
+        raise OSError(errno.ENOSPC, "injected write failure")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "fsync", fail_fsync)
+            with pytest.raises(OSError, match="injected write failure"):
+                if operation == "close":
+                    await stream.close()
+                else:
+                    await stream.emit({"n": 3}, close=operation == "emit-and-close")
+        await asyncio.wait_for(waiter, 1)
+        assert await anext(queued_reader) == {"n": 2}
+        with pytest.raises(OSError):
+            await asyncio.wait_for(anext(queued_reader), 1)
+        late_reader = stream.subscribe(after=1)
+        assert await anext(late_reader) == {"n": 2}
+        with pytest.raises(OSError):
+            await asyncio.wait_for(anext(late_reader), 1)
+        assert await stream.last_cursor() == 2
+        with pytest.raises(EventStreamClosedError):
+            await stream.emit({"n": 4})
+    finally:
+        waiter.cancel()
+        await asyncio.gather(waiter, return_exceptions=True)
+        await stream._on_delete()
 
 
 # ----------------------------------------------------------------

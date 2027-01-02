@@ -64,6 +64,7 @@ from ..streaming._helpers import (
 )
 from ..streaming._internals import construct_event_model
 from ..streaming._sse import (
+    _encode_replay_stream,
     encode_keep_alive_comment,
     encode_sse_any_event,
     new_stream_counter,
@@ -3148,8 +3149,8 @@ class _ResponseOrchestrator:
         """
         if not self._runtime_options.sse_keep_alive_enabled:
             try:
-                async for event in wire_stream.subscribe(after=None):
-                    yield encode_sse_any_event(event)
+                async for frame in _encode_replay_stream(wire_stream):
+                    yield frame
             except Exception:  # pylint: disable=broad-exception-caught
                 pass  # wire dropped; resilient body continues
             return
@@ -3159,8 +3160,8 @@ class _ResponseOrchestrator:
 
         async def _pump_events() -> None:
             try:
-                async for event in wire_stream.subscribe(after=None):
-                    await queue.put(encode_sse_any_event(event))
+                async for frame in _encode_replay_stream(wire_stream):
+                    await queue.put(frame)
             except Exception:  # pylint: disable=broad-exception-caught
                 pass  # wire dropped; resilient body continues
             finally:

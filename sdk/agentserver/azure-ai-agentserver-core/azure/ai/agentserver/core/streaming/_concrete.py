@@ -23,7 +23,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Any, BinaryIO, Optional
+from typing import Any, BinaryIO, NoReturn, Optional
 
 from ._protocol import (
     EventStreamClosedError,
@@ -419,6 +419,18 @@ class _ReplayIterator:  # pylint: disable=protected-access
                     self._owner._remove_subscriber(self._queue)
                 raise
 
+    def _finish(self) -> NoReturn:
+        self._terminated = True
+        if self._queue is not None:
+            self._owner._remove_subscriber(self._queue)
+        if (
+            isinstance(self._owner, FileBackedReplayEventStream)
+            and self._owner._append_failed
+            and self._owner._state != self._owner._STATE_GONE
+        ):
+            raise OSError("Replay stream could not be persisted")
+        raise StopAsyncIteration
+
     async def __anext__(self) -> Any:
         if not self._terminated:
             self._check_file_writer()
@@ -445,18 +457,14 @@ class _ReplayIterator:  # pylint: disable=protected-access
             and self._queue is not None
             and self._queue.empty()
         ):
-            self._terminated = True
-            self._owner._remove_subscriber(self._queue)
-            raise StopAsyncIteration
+            self._finish()
         # Live phase
         assert self._queue is not None
         try:
             item = await self._queue.get()
             self._check_file_writer()
             if item is _GONE_SENTINEL:
-                self._terminated = True
-                self._owner._remove_subscriber(self._queue)
-                raise StopAsyncIteration
+                self._finish()
             return item
         except (asyncio.CancelledError, GeneratorExit):
             if self._queue is not None:
@@ -564,6 +572,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         self._lock_path: Optional[Path] = None
         self._retired_files: list[BinaryIO] = []
         self._write_failed = False
+        self._append_failed = False
         self._deletion_owner: Optional[_FileBackedReplayDeletion] = None
         self._file_identity: Optional[os.stat_result] = None
         self._backing_removed = False
@@ -791,7 +800,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         if i > 0:
             del self._buffer[:i]
             self._evictions_since_compaction += i
-            if self._evictions_since_compaction >= _COMPACTION_INTERVAL:
+            if not self._append_failed and self._evictions_since_compaction >= _COMPACTION_INTERVAL:
                 self._compact_on_disk()
                 self._evictions_since_compaction = 0
 
@@ -882,6 +891,20 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         ):
             self._state = self._STATE_GONE
 
+    async def _persist_records(self, records: bytes) -> None:
+        try:
+            self._file.write(records)
+            self._file.flush()
+            os.fsync(self._file.fileno())
+        except OSError:
+            # A partial append can leave the on-disk tail unusable for further
+            # writes. Subscribers can still drain everything committed before it.
+            self._append_failed = True
+            self._state = self._STATE_CLOSED
+            self._close_time = time.time()
+            await self._fanout_terminate()
+            raise
+
     async def emit(self, payload: Any, *, close: bool = False) -> None:
         async with self._lock:
             self._evict_expired()
@@ -896,9 +919,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
             record_bytes = self._serialize(payload, emit_time)
             if close:
                 record_bytes += self._serialize_terminal()
-            self._file.write(record_bytes)
-            self._file.flush()
-            os.fsync(self._file.fileno())
+            await self._persist_records(record_bytes)
             # Now update in-memory state + fan out
             self._buffer.append(_BufferedEvent(payload, emit_time))
             if self._cursor_fn is not None:
@@ -916,9 +937,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
             self._raise_if_write_failed()
             if self._state != self._STATE_ACTIVE:
                 return
-            self._file.write(self._serialize_terminal())
-            self._file.flush()
-            os.fsync(self._file.fileno())
+            await self._persist_records(self._serialize_terminal())
             self._state = self._STATE_CLOSED
             self._close_time = time.time()
             await self._fanout_terminate()
